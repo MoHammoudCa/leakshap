@@ -1,13 +1,8 @@
-"""`python -m leakshap` starts the GUI."""
-
-from __future__ import annotations
-
-
 def main() -> None:
     try:
-        from leakshap.gui.app import run  # type: ignore[import-not-found]
+        from leakshap.gui.app import run
     except ImportError:
-        print("The leakshap GUI is not built yet (planned for week 3).")
+        print("The leakshap GUI is not built yet.")
         return
     run()
 

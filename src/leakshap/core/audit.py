@@ -1,0 +1,345 @@
+from __future__ import annotations
+
+import math
+from dataclasses import dataclass, field
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+
+from leakshap.core.detectors import (
+    ExactDuplicateDetector,
+    batch_confounding,
+    GroupLeakageDetector,
+    HiddenGroupDetector,
+    NearDuplicateDetector,
+    TargetProxyDetector,
+    TemporalLeakageDetector,
+)
+from leakshap.core.errors import InputError
+from leakshap.core.evaluate import chance_score, detect_task, fit_predict, get_metric
+from leakshap.core.game import GameResult, base_state, make_players, run_game
+from leakshap.core.sensitivity import preprocessing_sensitivity
+from leakshap.core.uncertainty import bootstrap_game, random_removal_baseline, seed_repeats
+
+
+def json_safe(value):
+    """Convert numpy numbers, arrays and NaN so the value can be saved as JSON."""
+    if isinstance(value, dict):
+        return {str(k): json_safe(v) for k, v in value.items()}
+    if isinstance(value, (list, tuple, np.ndarray)):
+        return [json_safe(v) for v in value]
+    if isinstance(value, (float, np.floating)):
+        return None if math.isnan(value) else float(value)
+    if isinstance(value, np.integer):
+        return int(value)
+    if isinstance(value, np.bool_):
+        return bool(value)
+    return value
+
+
+def scaled_progress(progress, start: float, end: float):
+    """Map a step's progress (0 to 1) onto part of the overall progress bar."""
+    if progress is None:
+        return None
+    return lambda fraction, message: progress(start + (end - start) * fraction, message)
+
+
+@dataclass
+class AuditResult:
+    """Everything the report shows."""
+
+    mode: str
+    task: str
+    metric: str
+    reported: float | None
+    game: GameResult
+    bootstrap: object = None
+    baseline: object = None
+    repeats: object = None
+    findings: dict = field(default_factory=dict)
+    warnings: list = field(default_factory=list)
+    chance: float | None = None
+
+    @property
+    def leaky(self) -> float:
+        return self.game.leaky
+
+    @property
+    def corrected(self) -> float:
+        return self.game.corrected
+
+    @property
+    def inflation(self) -> float:
+        return self.game.inflation
+
+    @property
+    def inflation_ci(self):
+        return self.bootstrap.inflation_ci if self.bootstrap else None
+
+    @property
+    def shapley(self) -> dict:
+        return self.game.shapley
+
+    @property
+    def interactions(self) -> dict:
+        return self.game.interactions
+
+    def summary(self) -> str:
+        """A few lines in plain language."""
+        line = (f"{self.metric}: leaky {self.leaky:.3f} -> corrected {self.corrected:.3f}; "
+                f"inflation {self.inflation:+.3f}")
+        if self.bootstrap and not math.isnan(self.bootstrap.inflation_ci[0]):
+            lo, hi = self.bootstrap.inflation_ci
+            line += f" [95% CI {lo:+.3f} to {hi:+.3f}]"
+        lines = [line]
+        if self.chance is not None:
+            lines.append(f"A model with no skill would score {self.chance:.3f}.")
+        if self.repeats is not None:
+            mean, sd = self.repeats.summary()["inflation"]
+            lines.append(f"Across {len(self.repeats.seeds)} seeds: inflation {mean:+.3f} (sd {sd:.3f}).")
+        if self.reported is not None:
+            lines.append(f"Reported score from the predictions file: {self.reported:.3f}")
+        for name, value in sorted(self.shapley.items(), key=lambda item: -abs(item[1])):
+            lines.append(f"  {name:<18} {value:+.3f}")
+        best = self.game.smallest_fix_set()
+        if best is not None and len(best["fixes"]) < len(self.shapley):
+            lines.append(f"Fixing only {' and '.join(best['fixes'])} removes {best['share_removed']:.0%} of the inflation.")
+        if self.baseline is not None:
+            where = "beyond" if self.baseline.significant else "within"
+            lines.append(f"Change is {where} what random removal of {self.baseline.n_removed} rows gives "
+                         f"(p = {self.baseline.p_value:.3f}).")
+        for warning in self.warnings:
+            lines.append(f"Warning: {warning}")
+        return "\n".join(lines)
+
+    def to_dict(self) -> dict:
+        """Everything as a JSON-friendly dictionary."""
+        boot = self.bootstrap
+        result = {
+            "mode": self.mode,
+            "task": self.task,
+            "metric": self.metric,
+            "scores": {"reported": self.reported, "leaky": self.leaky, "corrected": self.corrected,
+                       "chance": self.chance},
+            "inflation": {"value": self.inflation, "ci95": boot.inflation_ci if boot else None},
+            "shapley": {
+                name: {"value": value, "ci95": boot.shapley_ci[name] if boot else None}
+                for name, value in self.shapley.items()
+            },
+            "interactions": {f"{a}|{b}": value for (a, b), value in self.interactions.items()},
+            "alone": self.game.alone,
+            "leave_one_out": self.game.leave_one_out,
+            "smallest_fix_set_90": self.game.smallest_fix_set(),
+            "coalitions": self.game.coalition_table(),
+            "n_model_calls": self.game.n_model_calls,
+            "bootstrap": None,
+            "random_removal_baseline": None,
+            "seed_repeats": None,
+            "findings": [finding.to_dict() for finding in self.findings.values()],
+            "warnings": self.warnings,
+        }
+        if boot:
+            result["bootstrap"] = {"n_boot": boot.n_boot, "n_used": boot.n_used,
+                                   "leaky_ci95": boot.leaky_ci, "corrected_ci95": boot.corrected_ci}
+        if self.baseline:
+            b = self.baseline
+            result["random_removal_baseline"] = {"n_removed": b.n_removed, "n_draws": b.n_draws,
+                                                 "interval95": b.baseline_interval, "p_value": b.p_value,
+                                                 "significant": b.significant}
+        if self.repeats:
+            summary = self.repeats.summary()
+            result["seed_repeats"] = {"seeds": self.repeats.seeds,
+                                      "summary": {k: {"mean": m, "sd": s} for k, (m, s) in summary.items()}}
+        return json_safe(result)
+
+
+class Audit:
+    """One audit of one dataset and split: load, detect, confirm, quantify, export."""
+
+    def __init__(self, state, predictions=None, task=None, warnings=(), sources=None) -> None:
+        self.state = state
+        self.predictions = predictions
+        audited = np.concatenate([state.train_idx, state.test_idx])
+        self.task = task or detect_task(state.data[state.target].iloc[audited])
+        self.warnings = list(warnings)
+        self.sources = dict(sources or {})
+        self.detectors = {}
+        self.findings = {}
+        self.settings = {}
+        self.result = None
+        self.sensitivity = None
+
+    @classmethod
+    def from_files(cls, data, split, target, predictions=None, group_col=None, time_col=None,
+                   id_col=None, seed: int = 42, task=None, positive_label=None) -> Audit:
+        """Load the data, the split and (optionally) a predictions file."""
+        from leakshap.io.loaders import load_data, load_predictions
+
+        loaded = load_data(data, split, target, group_col, time_col, id_col, seed)
+        state = loaded.state
+        if task is None:
+            audited = np.concatenate([state.train_idx, state.test_idx])
+            task = detect_task(state.data[target].iloc[audited])
+        preds = None
+        if predictions is not None:
+            preds = load_predictions(predictions, state, task, positive_label)
+
+        sources = {
+            "data": as_path(data),
+            "split": as_path(split) if isinstance(split, (str, Path)) else None,
+            "predictions": as_path(predictions) if isinstance(predictions, (str, Path)) else None,
+            "target": target,
+            "group_col": group_col,
+            "time_col": time_col,
+            "id_col": id_col,
+            "seed": seed,
+            "task": task,
+            "positive_label": positive_label,
+        }
+        return cls(state, preds, task, loaded.warnings, sources)
+
+    @property
+    def mode(self) -> str:
+        """"predictions" when a predictions file was given (no retraining), else "retrain"."""
+        return "predictions" if self.predictions is not None else "retrain"
+
+    def detect(self, near_ratio: float = 0.05, temporal_gap: float = 0.0, batch_col=None) -> list:
+        """Run every detector that applies. No model is trained here.
+
+        `batch_col` (a site, plate or study column) adds a confounding check that is
+        reported but not fixed.
+        """
+        if batch_col is not None and batch_col not in self.state.data.columns:
+            raise InputError(f"The batch column '{batch_col}' is not in the data.")
+        detectors = [ExactDuplicateDetector(), NearDuplicateDetector(ratio=near_ratio)]
+        if self.state.group_col:
+            detectors.append(GroupLeakageDetector())
+        else:
+            detectors.append(HiddenGroupDetector())
+        if self.state.time_col:
+            detectors.append(TemporalLeakageDetector(gap=temporal_gap))
+        if self.mode == "retrain":
+            detectors.append(TargetProxyDetector(confirmed=[]))
+
+        self.detectors = {d.leak_type: d for d in detectors}
+        self.findings = {d.leak_type: d.detect(self.state) for d in detectors}
+        if batch_col is not None:
+            self.findings["batch_confounding"] = batch_confounding(self.state, batch_col)
+        self.settings["near_ratio"] = near_ratio
+        self.settings["temporal_gap"] = temporal_gap
+        self.settings["batch_col"] = batch_col
+        return list(self.findings.values())
+
+    def confirm_proxies(self, columns) -> None:
+        """Record which flagged target-proxy columns the user wants to drop."""
+        detector = self.detectors.get("target_proxy")
+        if detector is None:
+            if columns:
+                raise InputError("Target proxies can only be dropped in retrain mode, after detect().")
+            return
+        unknown = [c for c in columns if c not in self.state.feature_columns]
+        if unknown:
+            raise InputError(f"Not feature columns: {', '.join(unknown)}.")
+        detector.confirmed = list(columns)
+        self.settings["confirmed_proxies"] = list(columns)
+
+    def _players(self):
+        if not self.findings:
+            self.detect()
+        active = []
+        for name, detector in self.detectors.items():
+            if name == "target_proxy":
+                if detector.confirmed:
+                    active.append(detector)
+            elif self.findings[name].detected:
+                active.append(detector)
+        return make_players(active, self.mode)
+
+    def _predict(self, model: str):
+        if self.predictions is None:
+            return lambda state: fit_predict(state, self.task, model)
+        supplied = self.predictions
+        return lambda state: supplied.subset(np.isin(supplied.rows, state.test_idx))
+
+    def quantify(self, metric: str = "auto", n_boot: int = 1000, n_repeats: int = 5,
+                 model: str = "boosting", progress=None, cancel=None) -> AuditResult:
+        """Score every combination of fixes, split the inflation, and add confidence intervals.
+
+        Seed repeats re-run the game with other seeds to show split-to-split variation;
+        they only apply in retrain mode.
+        """
+        m = get_metric(metric, self.task)
+        if self.mode == "predictions" and m.needs_proba and self.predictions.proba is None:
+            raise InputError(f"The metric '{m.name}' needs a 'score' column in the predictions file.")
+        players = self._players()
+        predict = self._predict(model)
+
+        game = run_game(self.state, players, predict, m, scaled_progress(progress, 0.0, 0.5), cancel)
+
+        boot = None
+        if n_boot:
+            boot = bootstrap_game(game, m, self.state, n_boot, progress=scaled_progress(progress, 0.5, 0.8),
+                                  cancel=cancel)
+
+        baseline = None
+        if self.mode == "predictions":
+            baseline = random_removal_baseline(game, m, self.state)
+
+        repeats = None
+        if n_repeats and self.mode == "retrain" and players:
+            repeats = seed_repeats(self.state, players, predict, m, n_repeats,
+                                   scaled_progress(progress, 0.8, 1.0), cancel)
+
+        warnings = list(self.warnings)
+        if np.isnan(game.scores).any():
+            warnings.append("Some combinations of fixes left too few test rows to score; their values are missing.")
+        if boot and boot.n_boot and boot.n_skipped / boot.n_boot > 0.01:
+            warnings.append("Over 1% of bootstrap samples could not be scored; the test set may be too small.")
+        reported = m(self.predictions) if self.predictions is not None else None
+        chance = chance_score(m, self.state.data[self.state.target].iloc[self.state.test_idx])
+        if not np.isnan(game.corrected) and chance is not None and m.gain(game.corrected, chance) < 0.02:
+            warnings.append("After the fixes, the model is barely better than a model with no skill.")
+
+        self.settings.update({"metric": m.name, "n_boot": n_boot, "n_repeats": n_repeats, "model": model})
+        self.result = AuditResult(self.mode, self.task, m.name, reported, game, boot, baseline, repeats,
+                                  dict(self.findings), warnings, chance)
+        if progress is not None:
+            progress(1.0, "Done")
+        return self.result
+
+    def corrected_state(self):
+        """The data and split after every fix."""
+        players = self._players()
+        state = base_state(self.state, [p for p in players if p.kind != "test_filter"])
+        for player in players:
+            if player.kind == "test_filter":
+                state = player.apply(state)
+        return state
+
+    def preprocessing_sensitivity(self, k: int = 20, n_boot: int = 500):
+        """Leaky vs correct preprocessing on the corrected split (retrain mode only)."""
+        if self.mode != "retrain":
+            raise InputError("The preprocessing check needs retrain mode (no predictions file).")
+        metric = get_metric(self.settings.get("metric", "auto"), self.task)
+        model = self.settings.get("model", "boosting")
+        self.sensitivity = preprocessing_sensitivity(self.corrected_state(), self.task, metric, k=k,
+                                                     model=model, n_boot=n_boot)
+        return self.sensitivity
+
+    def export(self, folder) -> list[Path]:
+        """Write report.json, environment.txt, reproduce.py and fixed_split.csv."""
+        from leakshap.io.repro import export_run
+
+        if self.result is None:
+            raise InputError("Run quantify() before exporting.")
+        return export_run(self, Path(folder))
+
+
+def as_path(value):
+    """The absolute path of a file, or None for data passed in memory."""
+    if isinstance(value, (str, Path)) and Path(str(value)).suffix:
+        return str(Path(value).resolve())
+    if isinstance(value, pd.DataFrame):
+        return None
+    return value
