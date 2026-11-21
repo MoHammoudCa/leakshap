@@ -55,7 +55,7 @@ def test_with_split_returns_copy_and_clears_findings():
     state.findings["x"] = Finding("x", True, 1, 0.25, "m")
     new = state.with_split(np.arange(8), np.arange(8, 10))
     assert len(new.test_idx) == 2 and new.findings == {}
-    assert len(state.test_idx) == 4  # original untouched
+    assert len(state.test_idx) == 4
 
 
 def test_without_features():

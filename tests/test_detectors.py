@@ -18,8 +18,6 @@ def plant_rows(state: AuditState, rows: pd.DataFrame) -> AuditState:
     return AuditState(data, state.target, state.train_idx, np.concatenate([state.test_idx, new_idx]), seed=state.seed)
 
 
-# ---------- exact duplicates ----------
-
 def test_exact_duplicates_none_in_clean_data(clean_state):
     finding = ExactDuplicateDetector().detect(clean_state)
     assert not finding.detected and finding.n_affected == 0
@@ -39,12 +37,10 @@ def test_exact_duplicates_found_and_fixed(clean_state):
 
 def test_exact_duplicates_ignore_the_label(clean_state):
     copies = clean_state.train.iloc[:3].copy()
-    copies["y"] = 1 - copies["y"]  # same features, flipped label: still a leak
+    copies["y"] = 1 - copies["y"]
     state = plant_rows(clean_state, copies)
     assert ExactDuplicateDetector().detect(state).n_affected == 3
 
-
-# ---------- near duplicates ----------
 
 def test_near_duplicates_none_in_clean_data(clean_state):
     assert not NearDuplicateDetector().detect(clean_state).detected
@@ -85,8 +81,6 @@ def test_near_duplicates_rejects_bad_ratio():
     with pytest.raises(ValueError):
         NearDuplicateDetector(ratio=1.5)
 
-
-# ---------- group leakage ----------
 
 def test_group_leakage_found_in_random_split(grouped_data):
     rng = np.random.default_rng(3)
@@ -139,4 +133,4 @@ def test_group_column_given_to_detector_overrides_state(grouped_data):
 def test_suggest_group_columns(grouped_data):
     suggestions = suggest_group_columns(grouped_data, target="y")
     assert suggestions[0] == "patient_id"
-    assert "signal" not in suggestions  # float columns are never suggested
+    assert "signal" not in suggestions

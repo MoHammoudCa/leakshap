@@ -1,103 +1,116 @@
-"""Leakage detectors. Each one can ``detect`` a leak and ``fix`` it.
-
-Week 1 covers three of the five leakage types:
-
-* ``ExactDuplicateDetector``  - test rows whose features exactly match a training row
-* ``NearDuplicateDetector``   - test rows that are almost identical to a training row
-* ``GroupLeakageDetector``    - the same entity (patient, user, ...) in both splits
-
-Temporal leakage and target-proxy features follow in week 2.
-"""
-
 from __future__ import annotations
-
-from abc import ABC, abstractmethod
-from typing import ClassVar
 
 import numpy as np
 import pandas as pd
-from sklearn.model_selection import GroupShuffleSplit
+from scipy.stats import chi2_contingency
+from sklearn.metrics import roc_auc_score
+from sklearn.model_selection import (
+    GroupShuffleSplit,
+    KFold,
+    StratifiedGroupKFold,
+    StratifiedKFold,
+    cross_val_score,
+)
 from sklearn.neighbors import NearestNeighbors
+from sklearn.tree import DecisionTreeClassifier, DecisionTreeRegressor
 
+from leakshap.core.errors import InputError
+from leakshap.core.evaluate import build_pipeline, detect_task, prepare_features
 from leakshap.core.findings import Finding
-from leakshap.core.state import AuditState
+from leakshap.core.state import STREAM_DETECT, STREAM_SPLIT, AuditState
 
 
-class Detector(ABC):
-    """Base class for one leakage type."""
+class Detector:
+    """One leakage type.
 
-    leak_type: ClassVar[str]
+    `kind` says what the fix does:
+    "test_filter" removes test rows, "resplit" makes a new split,
+    "feature_drop" removes columns. Only test filters work without retraining.
+    """
 
-    @abstractmethod
+    leak_type = ""
+    kind = ""
+    supports_filter = True
+
     def detect(self, state: AuditState) -> Finding:
-        """Inspect the state and report what leaks were found."""
+        raise NotImplementedError
 
-    @abstractmethod
     def fix(self, state: AuditState) -> AuditState:
-        """Return a new state with this leak removed."""
+        raise NotImplementedError
 
-    def _no_leak(self, message: str, **details: object) -> Finding:
-        return Finding(self.leak_type, False, 0, 0.0, message, dict(details))
+    def filter(self, state: AuditState) -> AuditState:
+        """Remove the leak by dropping test rows only (used in predictions-only mode)."""
+        if self.kind == "test_filter":
+            return self.fix(state)
+        raise NotImplementedError(f"{type(self).__name__} cannot work without retraining.")
+
+    def _no_leak(self, message: str, **details) -> Finding:
+        return Finding(self.leak_type, False, 0, 0.0, message, details)
+
+    def _found(self, rows: np.ndarray, state: AuditState, message: str, **details) -> Finding:
+        share = len(rows) / len(state.test_idx)
+        return Finding(self.leak_type, True, len(rows), share, message.format(n=len(rows), share=share), details)
 
 
-def _row_hashes(frame: pd.DataFrame) -> np.ndarray:
-    """One 64-bit hash per row, independent of the row index."""
+def drop_test_rows(state: AuditState, rows: np.ndarray) -> AuditState:
+    return state.with_split(state.train_idx, np.setdiff1d(state.test_idx, rows))
+
+
+def normalise(frame: pd.DataFrame) -> pd.DataFrame:
+    """Trim and lower-case text and round floats, so tiny differences don't hide a copy."""
+    out = frame.copy()
+    for col in out.columns:
+        if pd.api.types.is_float_dtype(out[col]):
+            out[col] = out[col].round(10)
+        elif pd.api.types.is_object_dtype(out[col]) or pd.api.types.is_string_dtype(out[col]):
+            out[col] = out[col].map(lambda v: v.strip().casefold() if isinstance(v, str) else v)
+    return out
+
+
+def row_hashes(frame: pd.DataFrame) -> np.ndarray:
+    """One number per row that is equal for equal rows."""
     return pd.util.hash_pandas_object(frame, index=False).to_numpy()
 
 
 class ExactDuplicateDetector(Detector):
-    """Test rows whose feature values exactly match at least one training row.
-
-    The label is deliberately left out of the comparison: a test row with the same
-    features as a training row leaks even when the two labels differ.
-    """
+    """Test rows whose features exactly match a training row (the label is ignored)."""
 
     leak_type = "exact_duplicates"
+    kind = "test_filter"
 
-    def _leaking_test_positions(self, state: AuditState) -> np.ndarray:
-        cols = state.feature_columns
-        train_hashes = set(_row_hashes(state.train[cols]).tolist())
-        test_hashes = _row_hashes(state.test[cols])
-        mask = np.fromiter((h in train_hashes for h in test_hashes), dtype=bool, count=len(test_hashes))
-        return state.test_idx[mask]
+    def __init__(self, normalise: bool = True) -> None:
+        self.normalise = normalise
+
+    def leaking_rows(self, state: AuditState) -> np.ndarray:
+        frame = state.data[state.feature_columns]
+        if self.normalise:
+            frame = normalise(frame)
+        hashes = row_hashes(frame)
+        in_train = np.isin(hashes[state.test_idx], hashes[state.train_idx])
+        return state.test_idx[in_train]
 
     def detect(self, state: AuditState) -> Finding:
-        leaking = self._leaking_test_positions(state)
-        n = len(leaking)
-        if n == 0:
+        rows = self.leaking_rows(state)
+        if len(rows) == 0:
             return self._no_leak("No test row is an exact copy of a training row.")
-        share = n / len(state.test_idx)
-        return Finding(
-            self.leak_type,
-            True,
-            n,
-            share,
-            f"{n} test rows ({share:.1%}) are exact copies of training rows.",
-            {"test_rows": leaking},
-        )
+        return self._found(rows, state, "{n} test rows ({share:.1%}) are exact copies of training rows.",
+                           test_rows=rows)
 
     def fix(self, state: AuditState) -> AuditState:
-        leaking = self._leaking_test_positions(state)
-        return state.with_split(state.train_idx, np.setdiff1d(state.test_idx, leaking))
+        return drop_test_rows(state, self.leaking_rows(state))
 
 
 class NearDuplicateDetector(Detector):
-    """Test rows that are almost, but not exactly, copies of a training row.
+    """Test rows that are almost copies of a training row.
 
-    Numeric features are standardised with the training mean and standard deviation.
-    The typical spacing of the data is the median distance from a training row to its
-    nearest other training row. A test row is flagged when its distance to the
-    nearest training row is below ``ratio`` times that typical spacing, i.e. it sits
-    far closer to a training row than training rows sit to each other. Exact copies
-    (distance 0) are left to ``ExactDuplicateDetector`` so the two leak types never
-    overlap. Only numeric columns are compared.
-
-    Args:
-        ratio: Fraction of the typical spacing below which a test row is a near copy.
-        max_reference_rows: Training rows sampled to estimate the typical spacing.
+    A test row is flagged when its distance to the nearest training row is below
+    `ratio` times the median distance between neighbouring training rows.
+    Numbers are standardised first, and rows are only compared with rows that have
+    the same values in the text columns. Exact copies are left to ExactDuplicateDetector.
     """
 
     leak_type = "near_duplicates"
+    kind = "test_filter"
 
     def __init__(self, ratio: float = 0.05, max_reference_rows: int = 5000) -> None:
         if not 0 < ratio < 1:
@@ -105,71 +118,84 @@ class NearDuplicateDetector(Detector):
         self.ratio = ratio
         self.max_reference_rows = max_reference_rows
 
-    @staticmethod
-    def _numeric_columns(state: AuditState) -> list[str]:
+    def _columns(self, state: AuditState) -> tuple[list[str], list[str]]:
         frame = state.data[state.feature_columns]
-        return frame.select_dtypes(include="number").columns.tolist()
+        numeric = frame.select_dtypes(include="number").columns.tolist()
+        half = max(1, len(frame) // 2)
+        text = [c for c in frame.columns if c not in numeric and frame[c].nunique(dropna=False) <= half]
+        return numeric, text
+
+    def _standardise(self, state: AuditState, numeric: list[str]) -> np.ndarray:
+        values = state.data[numeric].to_numpy(dtype=float)
+        train = values[state.train_idx]
+        mean = np.nan_to_num(np.nanmean(train, axis=0))
+        std = np.nanstd(train, axis=0)
+        std[~np.isfinite(std) | (std == 0)] = 1.0
+        return np.nan_to_num((values - mean) / std)
+
+    def _threshold(self, state: AuditState, Z: np.ndarray) -> float | None:
+        n_ref = min(len(state.train_idx), self.max_reference_rows)
+        sample = state.rng(STREAM_DETECT).choice(state.train_idx, size=n_ref, replace=False)
+        distances = NearestNeighbors(n_neighbors=2).fit(Z[sample]).kneighbors(Z[sample])[0][:, 1]
+        distances = distances[distances > 0]
+        if len(distances) == 0:
+            return None
+        return float(self.ratio * np.median(distances))
 
     def _scan(self, state: AuditState) -> tuple[np.ndarray, float | None, list[str]]:
-        cols = self._numeric_columns(state)
-        if not cols or len(state.train_idx) < 3:
-            return np.array([], dtype=int), None, cols
+        numeric, text = self._columns(state)
+        empty = np.array([], dtype=int)
+        if not numeric or len(state.train_idx) < 3:
+            return empty, None, numeric
 
-        train = state.train[cols].to_numpy(dtype=float)
-        test = state.test[cols].to_numpy(dtype=float)
-        mean = np.nanmean(train, axis=0)
-        std = np.nanstd(train, axis=0)
-        std[std == 0] = 1.0
-        train = np.nan_to_num((train - mean) / std)
-        test = np.nan_to_num((test - mean) / std)
+        Z = self._standardise(state, numeric)
+        threshold = self._threshold(state, Z)
+        if threshold is None:
+            return empty, None, numeric
 
-        rng = state.rng(offset=101)
-        ref_n = min(len(train), self.max_reference_rows)
-        ref = train[rng.choice(len(train), size=ref_n, replace=False)]
-        ref_dist = NearestNeighbors(n_neighbors=2).fit(ref).kneighbors(ref)[0][:, 1]
-        positive = ref_dist[ref_dist > 0]
-        if positive.size == 0:
-            return np.array([], dtype=int), None, cols
-        threshold = float(self.ratio * np.median(positive))
+        if text:
+            blocks = row_hashes(normalise(state.data[text]))
+        else:
+            blocks = np.zeros(len(state.data), dtype=np.uint64)
 
-        dist = NearestNeighbors(n_neighbors=1).fit(train).kneighbors(test)[0][:, 0]
-        mask = (dist > 0) & (dist <= threshold)
-        return state.test_idx[mask], threshold, cols
+        flagged = []
+        for block in np.unique(blocks[state.test_idx]):
+            train_rows = state.train_idx[blocks[state.train_idx] == block]
+            test_rows = state.test_idx[blocks[state.test_idx] == block]
+            if len(train_rows) == 0:
+                continue
+            distances = NearestNeighbors(n_neighbors=1).fit(Z[train_rows]).kneighbors(Z[test_rows])[0][:, 0]
+            flagged.append(test_rows[distances <= threshold])
+
+        near = np.concatenate(flagged) if flagged else empty
+        exact = ExactDuplicateDetector().leaking_rows(state)
+        return np.setdiff1d(near, exact), threshold, numeric
+
+    def leaking_rows(self, state: AuditState) -> np.ndarray:
+        return self._scan(state)[0]
 
     def detect(self, state: AuditState) -> Finding:
-        leaking, threshold, cols = self._scan(state)
-        if not cols:
+        rows, threshold, numeric = self._scan(state)
+        if not numeric:
             return self._no_leak("Skipped: there are no numeric feature columns to compare.")
-        n = len(leaking)
-        details = {"test_rows": leaking, "threshold": threshold, "columns": cols}
-        if n == 0:
+        details = {"test_rows": rows, "threshold": threshold, "columns": numeric, "ratio": self.ratio}
+        if len(rows) == 0:
             return self._no_leak("No test row is a near copy of a training row.", **details)
-        share = n / len(state.test_idx)
-        return Finding(
-            self.leak_type,
-            True,
-            n,
-            share,
-            f"{n} test rows ({share:.1%}) are near copies of training rows.",
-            details,
-        )
+        return self._found(rows, state, "{n} test rows ({share:.1%}) are near copies of training rows.", **details)
 
     def fix(self, state: AuditState) -> AuditState:
-        leaking, _, _ = self._scan(state)
-        return state.with_split(state.train_idx, np.setdiff1d(state.test_idx, leaking))
+        return drop_test_rows(state, self.leaking_rows(state))
 
 
 class GroupLeakageDetector(Detector):
-    """The same entity (patient, customer, device, ...) appears in both splits.
+    """The same entity (patient, customer, ...) appears in both train and test.
 
-    The fix re-splits all audited rows with ``GroupShuffleSplit`` so every group lands
-    entirely in train or entirely in test, keeping the original test fraction.
-
-    Args:
-        group_col: The entity column. If ``None``, ``state.group_col`` is used.
+    The fix makes a new split where each group is entirely in train or in test.
+    Classification keeps the class balance with StratifiedGroupKFold.
     """
 
     leak_type = "group_leakage"
+    kind = "resplit"
 
     def __init__(self, group_col: str | None = None) -> None:
         self.group_col = group_col
@@ -177,57 +203,392 @@ class GroupLeakageDetector(Detector):
     def _column(self, state: AuditState) -> str | None:
         return self.group_col or state.group_col
 
+    def labels(self, state: AuditState) -> np.ndarray | None:
+        """One group label per row, or None when there are no groups."""
+        col = self._column(state)
+        return None if col is None else state.data[col].astype(str).to_numpy()
+
+    def leaking_rows(self, state: AuditState) -> np.ndarray:
+        groups = self.labels(state)
+        if groups is None:
+            return np.array([], dtype=int)
+        shared = np.isin(groups[state.test_idx], groups[state.train_idx])
+        return state.test_idx[shared]
+
     def detect(self, state: AuditState) -> Finding:
         col = self._column(state)
         if col is None:
             return self._no_leak("Skipped: no group column was chosen.")
-        train_groups = set(state.train[col].dropna().unique().tolist())
-        test_groups = state.test[col]
-        mask = test_groups.isin(train_groups).to_numpy()
-        shared = sorted(set(test_groups[mask].unique().tolist()), key=str)
-        n = int(mask.sum())
-        if n == 0:
+        rows = self.leaking_rows(state)
+        if len(rows) == 0:
             return self._no_leak(f"No value of '{col}' appears in both splits.", group_col=col)
-        share = n / len(state.test_idx)
-        return Finding(
-            self.leak_type,
-            True,
-            n,
-            share,
-            f"{len(shared)} groups of '{col}' appear in both splits, covering {n} test rows ({share:.1%}).",
-            {"group_col": col, "shared_groups": shared, "test_rows": state.test_idx[mask]},
-        )
+        shared = sorted(set(self.labels(state)[rows]))
+        message = f"{len(shared)} groups of '{col}' appear in both splits, covering {{n}} test rows ({{share:.1%}})."
+        return self._found(rows, state, message, group_col=col, shared_groups=shared, test_rows=rows)
+
+    def fix(self, state: AuditState) -> AuditState:
+        labels = self.labels(state)
+        if labels is None:
+            return state
+        rows = np.sort(np.concatenate([state.train_idx, state.test_idx]))
+        groups = labels[rows]
+        seed = state.child_seed(STREAM_SPLIT)
+        n_splits = max(2, round(1 / state.test_fraction))
+        task = detect_task(state.data[state.target].iloc[rows])
+
+        if task != "regression" and len(np.unique(groups)) >= n_splits:
+            y = state.data[state.target].astype(str).to_numpy()[rows]
+            splitter = StratifiedGroupKFold(n_splits=n_splits, shuffle=True, random_state=seed)
+            train_pos, test_pos = next(splitter.split(rows, y, groups=groups))
+        else:
+            splitter = GroupShuffleSplit(n_splits=1, test_size=state.test_fraction, random_state=seed)
+            train_pos, test_pos = next(splitter.split(rows, groups=groups))
+        return state.with_split(rows[train_pos], rows[test_pos])
+
+    def filter(self, state: AuditState) -> AuditState:
+        """Drop test rows whose group is also in train."""
+        return drop_test_rows(state, self.leaking_rows(state))
+
+
+class HiddenGroupDetector(GroupLeakageDetector):
+    """Finds an entity ID that nobody marked, such as age + sex in repeated patient visits.
+
+    Candidate keys are one or two discrete columns. A key looks like a hidden ID when rows
+    that share it are each other's nearest neighbour in the remaining numeric columns much
+    more often than chance ("lift"). The best key above `min_lift` is then used as the
+    group column. Used only when no group column was given.
+
+    A hidden key can merge several real entities into one group. The fix then stays
+    leak-free but is stricter than splitting by the true ID, so the corrected score is
+    conservative.
+    """
+
+    leak_type = "hidden_groups"
+
+    def __init__(self, min_lift: float = 3.0, min_groups: int = 5, max_candidates: int = 10,
+                 max_rows: int = 20000) -> None:
+        super().__init__()
+        self.min_lift = min_lift
+        self.min_groups = min_groups
+        self.max_candidates = max_candidates
+        self.max_rows = max_rows
+        self._cache = {}
+
+    def _candidates(self, state: AuditState) -> list[str]:
+        candidates = []
+        for col in state.feature_columns:
+            series = state.data[col]
+            n_unique = series.nunique()
+            if not 2 <= n_unique <= len(series) / 2:
+                continue
+            is_number = pd.api.types.is_numeric_dtype(series) and not pd.api.types.is_bool_dtype(series)
+            if is_number and not (series.dropna() % 1 == 0).all():
+                continue
+            candidates.append((n_unique, col))
+        candidates.sort(reverse=True)
+        return [col for _, col in candidates[:self.max_candidates]]
+
+    def search(self, state: AuditState) -> dict | None:
+        """Find the best hidden ID: its columns, lift and number of groups (or None)."""
+        cache_key = (id(state.data), state.seed)
+        if cache_key in self._cache:
+            return self._cache[cache_key]
+
+        candidates = self._candidates(state)
+        others = [c for c in state.feature_columns if c not in candidates]
+        numeric = state.data[others].select_dtypes(include="number")
+        if not candidates or numeric.shape[1] == 0:
+            self._cache[cache_key] = None
+            return None
+
+        rows = np.concatenate([state.train_idx, state.test_idx])
+        if len(rows) > self.max_rows:
+            rows = state.rng(STREAM_DETECT).choice(rows, size=self.max_rows, replace=False)
+        values = numeric.iloc[rows]
+        Z = ((values - values.mean()) / values.std().replace(0, 1)).fillna(0).to_numpy()
+        nearest = NearestNeighbors(n_neighbors=2).fit(Z).kneighbors(Z)[1][:, 1]
+
+        best = None
+        keys = [[c] for c in candidates] + [[a, b] for i, a in enumerate(candidates) for b in candidates[i + 1:]]
+        for key_cols in keys:
+            labels = state.data[key_cols].astype(str).agg("|".join, axis=1).to_numpy()[rows]
+            n_groups = len(np.unique(labels))
+            if n_groups < self.min_groups:
+                continue
+            observed = np.mean(labels[nearest] == labels)
+            shares = pd.Series(labels).value_counts(normalize=True)
+            lift = observed / float((shares ** 2).sum())
+            candidate = (lift, -len(key_cols), key_cols, n_groups)
+            if lift >= self.min_lift and (best is None or candidate[:2] > best[:2]):
+                best = candidate
+
+        result = None
+        if best is not None:
+            result = {"columns": best[2], "lift": float(best[0]), "n_groups": best[3]}
+        self._cache[cache_key] = result
+        return result
+
+    def labels(self, state: AuditState) -> np.ndarray | None:
+        found = self.search(state)
+        if found is None:
+            return None
+        return state.data[found["columns"]].astype(str).agg("|".join, axis=1).to_numpy()
+
+    def detect(self, state: AuditState) -> Finding:
+        found = self.search(state)
+        if found is None:
+            return self._no_leak("No hidden ID columns were found.")
+        names = " + ".join(f"'{c}'" for c in found["columns"])
+        rows = self.leaking_rows(state)
+        details = {"key_columns": found["columns"], "lift": found["lift"], "n_groups": found["n_groups"],
+                   "test_rows": rows}
+        if len(rows) == 0:
+            return self._no_leak(f"{names} looks like a hidden ID, but no value appears in both splits.", **details)
+        message = (f"Rows sharing {names} look like repeated measurements of the same entity "
+                   f"({found['lift']:.1f}x more similar than chance); {{n}} test rows ({{share:.1%}}) "
+                   f"share a value with training rows. If this is right, add the real ID as the group "
+                   f"column; grouping by {names} is stricter and gives a conservative estimate.")
+        return self._found(rows, state, message, **details)
+
+
+def to_time(series: pd.Series) -> np.ndarray:
+    """Read a time column as numbers (seconds for dates)."""
+    if series.isna().any():
+        raise InputError(f"The time column '{series.name}' has missing values.")
+    if pd.api.types.is_numeric_dtype(series) and not pd.api.types.is_bool_dtype(series):
+        values = series.to_numpy(dtype=float)
+    else:
+        try:
+            values = pd.to_datetime(series, errors="raise").astype("int64").to_numpy(dtype=float) / 1e9
+        except (ValueError, TypeError) as exc:
+            raise InputError(f"The time column '{series.name}' could not be read as dates or numbers.") from exc
+    return values
+
+
+class TemporalLeakageDetector(Detector):
+    """Some test rows are older than some training rows, so the model learns from the future.
+
+    The fix puts the newest rows in test. `gap` optionally drops training rows
+    just before the cutoff (seconds for dates, column units for numbers).
+    """
+
+    leak_type = "temporal_leakage"
+    kind = "resplit"
+
+    def __init__(self, time_col: str | None = None, tolerance: float = 0.0, gap: float = 0.0) -> None:
+        if not 0 <= tolerance < 1:
+            raise ValueError("tolerance must be between 0 and 1.")
+        self.time_col = time_col
+        self.tolerance = tolerance
+        self.gap = gap
+
+    def _column(self, state: AuditState) -> str | None:
+        return self.time_col or state.time_col
+
+    def _early_test_rows(self, state: AuditState, t: np.ndarray) -> np.ndarray:
+        latest_train = t[state.train_idx].max()
+        return state.test_idx[t[state.test_idx] < latest_train]
+
+    def detect(self, state: AuditState) -> Finding:
+        col = self._column(state)
+        if col is None:
+            return self._no_leak("Skipped: no time column was chosen.")
+        rows = self._early_test_rows(state, to_time(state.data[col]))
+        if len(rows) / len(state.test_idx) <= self.tolerance:
+            return self._no_leak(f"Every test row is at or after the latest training row in '{col}'.", time_col=col)
+        message = f"{{n}} test rows ({{share:.1%}}) are older than some training rows in '{col}'."
+        return self._found(rows, state, message, time_col=col, test_rows=rows)
 
     def fix(self, state: AuditState) -> AuditState:
         col = self._column(state)
         if col is None:
             return state
-        rows = np.sort(np.concatenate([state.train_idx, state.test_idx]))
-        groups = state.data[col].iloc[rows].astype(str).to_numpy()
-        splitter = GroupShuffleSplit(n_splits=1, test_size=state.test_fraction, random_state=state.seed)
-        train_pos, test_pos = next(splitter.split(rows, groups=groups))
-        return state.with_split(rows[train_pos], rows[test_pos])
+        t = to_time(state.data[col])
+        rows = np.concatenate([state.train_idx, state.test_idx])
+        rows = rows[np.argsort(t[rows], kind="stable")]
+        n_test = max(1, round(state.test_fraction * len(rows)))
+        cutoff = t[rows[len(rows) - n_test]]
+        test = rows[t[rows] >= cutoff]
+        train = rows[t[rows] < cutoff - self.gap]
+        if len(train) == 0 or len(test) == 0:
+            raise InputError("A time-based split is impossible: all rows share the same timestamp.")
+        return state.with_split(np.sort(train), np.sort(test))
+
+    def filter(self, state: AuditState) -> AuditState:
+        """Keep only test rows at or after the latest training row."""
+        col = self._column(state)
+        if col is None:
+            return state
+        return drop_test_rows(state, self._early_test_rows(state, to_time(state.data[col])))
+
+
+class TargetProxyDetector(Detector):
+    """Features that predict the target almost perfectly on their own.
+
+    Each feature is scored alone with a small decision tree and 5-fold cross-validation,
+    on training rows only. A feature is flagged when its score reaches the threshold, or
+    when it is nearly as good as the full model. The user confirms which ones to drop.
+    With many features, a quick rank-based screen picks the `max_tree_features` most
+    suspicious ones for the tree check.
+    """
+
+    leak_type = "target_proxy"
+    kind = "feature_drop"
+    supports_filter = False
+
+    def __init__(
+        self,
+        auc_threshold: float = 0.95,
+        r2_threshold: float = 0.90,
+        relative: float = 0.98,
+        min_full: float = 0.80,
+        confirmed=None,
+        max_rows: int = 20000,
+        check_full_model: bool = True,
+        max_tree_features: int = 50,
+    ) -> None:
+        self.auc_threshold = auc_threshold
+        self.r2_threshold = r2_threshold
+        self.relative = relative
+        self.min_full = min_full
+        self.confirmed = list(confirmed) if confirmed is not None else None
+        self.max_rows = max_rows
+        self.check_full_model = check_full_model
+        self.max_tree_features = max_tree_features
+
+    @staticmethod
+    def _encode(series: pd.Series) -> np.ndarray:
+        """One feature as model input: numbers plus a missing flag, or text as category codes."""
+        col = prepare_features(series.to_frame()).iloc[:, 0]
+        if pd.api.types.is_numeric_dtype(col):
+            values = col.to_numpy(dtype=float)
+            missing = np.isnan(values)
+            fill = np.nanmedian(values) if (~missing).any() else 0.0
+            return np.column_stack([np.where(missing, fill, values), missing])
+        codes = pd.Categorical(col.astype(str).where(col.notna(), "<missing>")).codes
+        return codes.reshape(-1, 1).astype(float)
+
+    @staticmethod
+    def quick_score(x: np.ndarray, y: np.ndarray, task: str) -> float:
+        """A fast 0-to-1 proxy score: rank AUC distance from 0.5, or |Spearman correlation|.
+
+        Text columns and multiclass targets get 1.0, so they always go to the tree check.
+        """
+        if x.shape[1] == 1:
+            return 1.0
+        values = x[:, 0]
+        if task == "binary":
+            positive = y == np.unique(y)[-1]
+            return abs(roc_auc_score(positive, values) - 0.5) * 2
+        if task == "regression":
+            correlation = pd.Series(values).corr(pd.Series(y.astype(float)), method="spearman")
+            return 0.0 if np.isnan(correlation) else abs(correlation)
+        return 1.0
+
+    def scores(self, state: AuditState) -> dict:
+        """Score each feature alone; return the scores, the full-model score and the flagged columns."""
+        rows = state.train_idx
+        if len(rows) > self.max_rows:
+            rows = np.sort(state.rng(STREAM_DETECT).choice(rows, size=self.max_rows, replace=False))
+        y = state.data[state.target].to_numpy()[rows]
+        task = detect_task(pd.Series(y))
+        seed = state.child_seed(STREAM_DETECT)
+        leaf = max(1, min(20, len(rows) // 20))
+
+        if task == "regression":
+            cv = KFold(n_splits=min(5, len(rows)), shuffle=True, random_state=seed)
+            scoring = "r2"
+            tree = DecisionTreeRegressor(max_depth=4, min_samples_leaf=leaf, random_state=seed)
+            threshold = self.r2_threshold
+        else:
+            smallest_class = int(pd.Series(y).value_counts().min())
+            if smallest_class < 2:
+                return {"scores": {}, "full": None, "flagged": [], "metric": None, "screened_out": []}
+            cv = StratifiedKFold(n_splits=min(5, smallest_class), shuffle=True, random_state=seed)
+            scoring = "roc_auc" if task == "binary" else "roc_auc_ovr"
+            tree = DecisionTreeClassifier(max_depth=4, min_samples_leaf=leaf, random_state=seed)
+            threshold = self.auc_threshold
+
+        encoded = {col: self._encode(state.data[col].iloc[rows]) for col in state.feature_columns}
+        to_check = list(encoded)
+        if len(to_check) > self.max_tree_features:
+            quick = {col: self.quick_score(X, y, task) for col, X in encoded.items()}
+            to_check = sorted(quick, key=quick.get, reverse=True)[:self.max_tree_features]
+
+        per_feature = {}
+        for col in to_check:
+            per_feature[col] = float(np.mean(cross_val_score(tree, encoded[col], y, cv=cv, scoring=scoring)))
+
+        full = None
+        if self.check_full_model and state.feature_columns:
+            X = prepare_features(state.data[state.feature_columns].iloc[rows])
+            model = build_pipeline(X, task, seed=seed)
+            full = float(np.mean(cross_val_score(model, X, y, cv=cv, scoring=scoring)))
+
+        flagged = []
+        for col, score in per_feature.items():
+            near_full = full is not None and full >= self.min_full and score >= self.relative * full
+            if score >= threshold or near_full:
+                flagged.append(col)
+        screened_out = [col for col in encoded if col not in per_feature]
+        return {"scores": per_feature, "full": full, "flagged": flagged, "metric": scoring,
+                "screened_out": screened_out}
+
+    def detect(self, state: AuditState) -> Finding:
+        result = self.scores(state)
+        flagged = result["flagged"]
+        if not flagged:
+            return self._no_leak("No single feature predicts the target suspiciously well.", **result)
+        names = ", ".join(f"'{c}'" for c in flagged)
+        message = f"{len(flagged)} feature(s) predict the target almost on their own: {names}. Please confirm."
+        return Finding(self.leak_type, True, len(flagged), 0.0, message, result)
+
+    def columns_to_drop(self, state: AuditState) -> list[str]:
+        if self.confirmed is not None:
+            return [c for c in self.confirmed if c in state.data.columns]
+        return self.scores(state)["flagged"]
+
+    def fix(self, state: AuditState) -> AuditState:
+        columns = self.columns_to_drop(state)
+        return state.without_features(columns) if columns else state
+
+
+def batch_confounding(state: AuditState, batch_col: str) -> Finding:
+    """Check whether batches (sites, plates, studies) are unevenly spread over train and test.
+
+    Uses a chi-square test and Cramér's V. This is reported only; it is not a fix.
+    """
+    rows = np.concatenate([state.train_idx, state.test_idx])
+    split = np.array(["train"] * len(state.train_idx) + ["test"] * len(state.test_idx))
+    batches = state.data[batch_col].astype(str).to_numpy()[rows]
+    table = pd.crosstab(split, batches)
+    if table.shape[1] < 2:
+        return Finding("batch_confounding", False, 0, 0.0, f"'{batch_col}' has a single value.",
+                       {"batch_col": batch_col})
+
+    chi2, p_value, _, _ = chi2_contingency(table)
+    cramers_v = float(np.sqrt(chi2 / (table.to_numpy().sum() * (min(table.shape) - 1))))
+    test_only = [b for b in table.columns if table.loc["train", b] == 0]
+    details = {"batch_col": batch_col, "p_value": float(p_value), "cramers_v": cramers_v,
+               "test_only_batches": test_only}
+    if p_value < 0.05 and cramers_v >= 0.1:
+        message = (f"Train and test have different mixes of '{batch_col}' "
+                   f"(Cramér's V {cramers_v:.2f}, p = {p_value:.3g}).")
+        if test_only:
+            message += f" {len(test_only)} value(s) appear only in test."
+        return Finding("batch_confounding", True, len(test_only), 0.0, message, details)
+    return Finding("batch_confounding", False, 0, 0.0,
+                   f"'{batch_col}' is spread evenly over train and test (Cramér's V {cramers_v:.2f}).", details)
 
 
 def suggest_group_columns(data: pd.DataFrame, target: str, max_suggestions: int = 3) -> list[str]:
-    """Guess which columns identify entities, so the GUI can pre-select one.
-
-    A good candidate is a non-float column whose values repeat (several rows per
-    value) but which still has many distinct values. Candidates are ranked by how
-    close the number of distinct values is to the number of rows, among columns that
-    repeat on average at least twice.
-    """
-    n = len(data)
-    scored: list[tuple[float, str]] = []
+    """Guess which columns identify entities: non-float columns whose values repeat."""
+    candidates = []
     for col in data.columns:
-        if col == target:
+        if col == target or pd.api.types.is_float_dtype(data[col]):
             continue
-        series = data[col]
-        if pd.api.types.is_float_dtype(series):
-            continue
-        n_unique = series.nunique(dropna=True)
-        if n_unique < 2 or n_unique > n / 2:
-            continue
-        scored.append((n_unique / n, col))
-    scored.sort(reverse=True)
-    return [col for _, col in scored[:max_suggestions]]
+        n_unique = data[col].nunique(dropna=True)
+        if 2 <= n_unique <= len(data) / 2:
+            candidates.append((n_unique, col))
+    candidates.sort(reverse=True)
+    return [col for _, col in candidates[:max_suggestions]]
