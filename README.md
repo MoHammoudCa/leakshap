@@ -4,7 +4,7 @@
 
 leakshap audits a dataset and its train/test split for data leakage. It fixes each leak it finds, re-scores the model, and splits the inflation between the leakage types with Shapley values. It works from files alone, so it can audit work done in any language or tool, and its desktop interface needs no programming.
 
-> Status: early development (v0.1.0.dev0). The core detectors for exact duplicates, near-duplicates and group leakage are in place. Temporal leakage, target-proxy features, re-scoring, Shapley attribution and the GUI are coming next.
+> Status: early development (v0.1.0.dev0). All five detectors, the re-scoring engine and the Shapley game are in place. Bootstrap confidence intervals, file loading, reports and the GUI are coming next.
 
 ## Installation
 
@@ -47,8 +47,8 @@ fixed = GroupLeakageDetector().fix(state)           # a new, leak-free split
 | Exact duplicates | Row hashes of the features shared by train and test | Drop the test copies |
 | Near-duplicates | Test rows far closer to a training row than training rows are to each other | Drop the near copies |
 | Group leakage | The same entity (patient, user, ...) in both splits | Re-split by group |
-| Temporal leakage | (planned) | Re-split at a time cutoff |
-| Target-proxy features | (planned) | Drop the proxy features |
+| Temporal leakage | Test rows older than some training rows | Re-split at a time cutoff |
+| Target-proxy features | One feature alone predicts the target almost perfectly | Drop the features you confirm |
 
 ## License
 

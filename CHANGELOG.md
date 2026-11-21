@@ -8,3 +8,48 @@
 - Detectors with `detect()` and `fix()`: exact duplicates, near-duplicates, group leakage.
 - `suggest_group_columns()` to pre-select likely entity columns.
 - Test suite and GitHub Actions CI on Windows and Linux.
+- `TemporalLeakageDetector` (time-based re-split with optional gap) and `TargetProxyDetector`
+  (single-feature cross-validation on training rows, user-confirmed drops).
+- `filter()` on every detector that can work without retraining, for predictions-only mode.
+- `core/evaluate.py`: task detection, reference model pipeline, `PredictionSet`, metrics with a
+  sign convention so positive inflation always means "the leak made the model look better".
+- `core/game.py`: coalitions of fixes, at most one model fit per re-split/feature-drop
+  configuration, exact Shapley values, pairwise interaction index, alone and leave-one-out effects.
+- `core/errors.py`: `LeakshapError`, `InputError`, `AuditCancelled`.
+- `core/uncertainty.py`: coherent bootstrap CIs for the leaky and corrected scores, the inflation and every
+  Shapley value; seed repeats; a random-removal baseline with a p-value for predictions-only mode.
+
+- `core/sensitivity.py`: leaky vs correct preprocessing (imputation, scaling, feature selection) with a
+  paired bootstrap CI, reported separately from the Shapley game.
+- `io/loaders.py`: CSV/TSV/Excel/Parquet loading; split as a column, a file or a list; predictions files
+  with `row_id`, `prediction` and optional `score`; clear errors and missing-target warnings.
+- `core/audit.py`: the `Audit` class (`from_files`, `detect`, `confirm_proxies`, `quantify`,
+  `preprocessing_sensitivity`, `export`) and `AuditResult` with `summary()` and `to_dict()`.
+- `io/repro.py`: `report.json`, `environment.txt` (with `pip freeze`), `reproduce.py` and `fixed_split.csv`.
+  A test runs the generated `reproduce.py` and checks it reproduces the report.
+
+- Seed repeats (5) run by default in retrain mode, so split-to-split variation is reported next to the bootstrap CI.
+- Target-proxy scan pre-screens features with rank AUC or Spearman correlation when there are more than 50.
+- `batch_confounding()`: chi-square and Cramér's V check for sites, plates or studies spread unevenly over
+  train and test; reported, not fixed (`Audit.detect(batch_col=...)`).
+- `chance_score()`: the score of a no-skill model, shown next to the corrected score, with a warning when
+  the corrected model is barely better.
+
+- `GameResult.smallest_fix_set()`: the fewest fixes that remove at least 90% of the inflation, shown in the
+  summary and saved in `report.json`.
+
+- `HiddenGroupDetector`: finds an unmarked entity ID (one or two discrete columns, e.g. age + sex) when rows
+  sharing it are each other's nearest neighbours far more often than chance. Runs when no group column is
+  given and re-splits by the hidden key. On Parkinson's telemonitoring without `subject#` it finds age + sex
+  (lift 19.1) and keeps all 42 patients on one side of the split.
+- `.data` and `.dat` files load as CSV.
+
+### Changed
+- The bootstrap scores all resamples at once (weighted AUC, accuracy, R², MAE, RMSE) and computes all Shapley
+  values with one matrix product: 1,000 resamples take about 0.02 s instead of 8 s. Other metrics fall back to
+  scoring each resample.
+- Seeds now come from a `numpy.random.SeedSequence` tree with one stream per random step.
+- Group re-splits keep class proportions for classification (`StratifiedGroupKFold`).
+- Exact-duplicate matching normalises strings and floats; near-duplicate matching only compares
+  rows with the same categorical values and never overlaps with exact duplicates.
+- States produced by fixes may have an empty test set; their score is undefined (NaN).
