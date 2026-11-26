@@ -8,6 +8,10 @@
   coverage import numpy early. The source is now the folder `src/leakshap/core` in pyproject.toml, CI and README.
 
 ### Added
+- Desktop interface (`leakshap-gui` or `python -m leakshap`) built on the standard library's Tkinter: inputs,
+  findings with target-proxy confirmation, and results with confidence intervals, Shapley interactions and a
+  chart. Long steps run in a background thread with progress and cancel. `gui/controller.py` holds the
+  Tkinter-free logic and is unit-tested; the window itself is tested when a display is available.
 - `AuditState`, the shared state holding data, split, column roles and the global seed.
 - `Finding`, the result object every detector returns.
 - Detectors with `detect()` and `fix()`: exact duplicates, near-duplicates, group leakage.
@@ -50,6 +54,8 @@
 - `.data` and `.dat` files load as CSV.
 
 ### Changed
+- The `gui` extra now only needs matplotlib (for the chart); the interface uses Tkinter's ttk widgets instead
+  of customtkinter.
 - The bootstrap scores all resamples at once (weighted AUC, accuracy, R², MAE, RMSE) and computes all Shapley
   values with one matrix product: 1,000 resamples take about 0.02 s instead of 8 s. Other metrics fall back to
   scoring each resample.

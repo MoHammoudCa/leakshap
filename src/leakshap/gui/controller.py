@@ -1,0 +1,254 @@
+"""The parts of the desktop interface that do not need Tkinter, so they can be tested anywhere."""
+from __future__ import annotations
+
+import math
+from dataclasses import dataclass
+from pathlib import Path
+
+from leakshap.core.audit import Audit, AuditResult
+from leakshap.core.detectors import suggest_group_columns
+from leakshap.core.errors import InputError
+from leakshap.core.evaluate import METRICS
+from leakshap.io.loaders import read_table
+
+NONE = "(none)"
+
+LEAK_LABELS = {
+    "exact_duplicates": "Exact duplicates",
+    "near_duplicates": "Near-duplicates",
+    "group_leakage": "Group leakage",
+    "hidden_groups": "Hidden groups",
+    "temporal_leakage": "Temporal leakage",
+    "target_proxy": "Target proxies",
+    "batch_confounding": "Batch confounding",
+}
+
+METRIC_CHOICES = ["auto", *METRICS]
+MODEL_CHOICES = ["boosting", "linear"]
+
+
+def label(leak_type: str) -> str:
+    """A readable name for a leakage type."""
+    return LEAK_LABELS.get(leak_type, leak_type.replace("_", " ").capitalize())
+
+
+def optional(value):
+    """Turn an empty choice or "(none)" into None."""
+    if value is None:
+        return None
+    value = str(value).strip()
+    return None if value in ("", NONE) else value
+
+
+@dataclass
+class TableInfo:
+    """What the form needs to know about a data file."""
+
+    columns: list[str]
+    n_rows: int
+    split_guess: str | None
+
+
+def inspect_table(path) -> TableInfo:
+    """Read a data file and guess which column holds the split."""
+    frame = read_table(path)
+    columns = list(frame.columns)
+    split_guess = next((c for c in columns if c.lower() in ("split", "set", "fold", "partition")), None)
+    return TableInfo(columns, len(frame), split_guess)
+
+
+def group_suggestions(path, target: str) -> list[str]:
+    """Columns that look like entity IDs (patients, users, ...), best first."""
+    frame = read_table(path)
+    if target not in frame.columns:
+        return []
+    return suggest_group_columns(frame, target)
+
+
+@dataclass
+class AuditRequest:
+    """Everything the form collects before an audit starts."""
+
+    data_path: str
+    target: str
+    split_column: str | None = None
+    split_file: str | None = None
+    group_col: str | None = None
+    time_col: str | None = None
+    id_col: str | None = None
+    batch_col: str | None = None
+    predictions_path: str | None = None
+    seed: int = 42
+    metric: str = "auto"
+    model: str = "boosting"
+    n_boot: int = 1000
+    n_repeats: int = 5
+
+    def validate(self) -> None:
+        """Raise InputError with a plain message when the form is incomplete."""
+        if not self.data_path:
+            raise InputError("Choose a data file.")
+        if not Path(self.data_path).exists():
+            raise InputError(f"Data file not found: {self.data_path}")
+        if not self.target:
+            raise InputError("Choose the target column.")
+        if bool(self.split_column) == bool(self.split_file):
+            raise InputError("Give the split either as a column of the data file or as a separate split file.")
+        if self.split_file and not Path(self.split_file).exists():
+            raise InputError(f"Split file not found: {self.split_file}")
+        if self.predictions_path and not Path(self.predictions_path).exists():
+            raise InputError(f"Predictions file not found: {self.predictions_path}")
+        roles = {"target": self.target, "split": self.split_column, "group": self.group_col,
+                 "time": self.time_col, "ID": self.id_col, "batch": self.batch_col}
+        used = {}
+        for role, column in roles.items():
+            if column is None:
+                continue
+            if column in used:
+                raise InputError(f"The column '{column}' is chosen as both the {used[column]} and the {role} column.")
+            used[column] = role
+        if self.n_boot < 0 or self.n_repeats < 0:
+            raise InputError("The numbers of bootstrap samples and seed repeats cannot be negative.")
+        if self.metric not in METRIC_CHOICES:
+            raise InputError(f"Unknown metric '{self.metric}'.")
+        if self.model not in MODEL_CHOICES:
+            raise InputError(f"Unknown model '{self.model}'.")
+
+
+def build_audit(request: AuditRequest) -> Audit:
+    """Load the files named in the form."""
+    request.validate()
+    return Audit.from_files(
+        request.data_path,
+        split=request.split_column or request.split_file,
+        target=request.target,
+        predictions=request.predictions_path,
+        group_col=request.group_col,
+        time_col=request.time_col,
+        id_col=request.id_col,
+        seed=request.seed,
+    )
+
+
+def finding_rows(findings) -> list[tuple[str, str, str, str]]:
+    """One row per finding: type, status, rows affected, message."""
+    rows = []
+    for finding in findings:
+        if finding.leak_type == "batch_confounding":
+            status = "Reported" if finding.detected else "No"
+        else:
+            status = "Yes" if finding.detected else "No"
+        affected = str(finding.n_affected) if finding.detected else ""
+        rows.append((label(finding.leak_type), status, affected, finding.message))
+    return rows
+
+
+def flagged_proxies(audit: Audit) -> list[str]:
+    """Features the target-proxy scan flagged, waiting for the user to confirm."""
+    finding = audit.findings.get("target_proxy")
+    if finding is None or not finding.detected:
+        return []
+    return list(finding.details.get("flagged", []))
+
+
+def active_fixes(audit: Audit) -> list[str]:
+    """The leaks that will become players in the Shapley game."""
+    names = []
+    for name, detector in audit.detectors.items():
+        if name == "target_proxy":
+            if detector.confirmed:
+                names.append(name)
+        elif audit.findings[name].detected:
+            names.append(name)
+    return names
+
+
+def fmt(value, signed: bool = False) -> str:
+    """A score with three decimals, or a dash when it is missing."""
+    if value is None or (isinstance(value, float) and math.isnan(value)):
+        return "–"
+    return f"{value:+.3f}" if signed else f"{value:.3f}"
+
+
+def fmt_ci(ci, signed: bool = True) -> str:
+    """A confidence interval as "[lo, hi]", or a dash."""
+    if ci is None or any(v is None or math.isnan(v) for v in ci):
+        return "–"
+    return f"[{fmt(ci[0], signed)}, {fmt(ci[1], signed)}]"
+
+
+def headline(result: AuditResult) -> dict[str, str]:
+    """The numbers at the top of the results page."""
+    boot = result.bootstrap
+    return {
+        "metric": result.metric,
+        "mode": "Predictions file (no retraining)" if result.mode == "predictions" else "Retrain reference model",
+        "reported": fmt(result.reported),
+        "leaky": fmt(result.leaky) + (f"  {fmt_ci(boot.leaky_ci, False)}" if boot else ""),
+        "corrected": fmt(result.corrected) + (f"  {fmt_ci(boot.corrected_ci, False)}" if boot else ""),
+        "inflation": fmt(result.inflation, True) + (f"  {fmt_ci(boot.inflation_ci)}" if boot else ""),
+        "chance": fmt(result.chance),
+    }
+
+
+def share_rows(result: AuditResult) -> list[tuple[str, str, str, str, str]]:
+    """One row per leak: Shapley share, its CI, effect when fixed alone, effect of leaving it unfixed."""
+    boot = result.bootstrap
+    rows = []
+    for name, value in sorted(result.shapley.items(), key=lambda item: -abs(item[1])):
+        ci = boot.shapley_ci.get(name) if boot else None
+        rows.append((label(name), fmt(value, True), fmt_ci(ci),
+                     fmt(result.game.alone.get(name), True), fmt(result.game.leave_one_out.get(name), True)))
+    return rows
+
+
+def describe_interaction(value: float, inflation: float, tolerance: float = 0.05) -> str:
+    """Plain-language meaning of a pairwise interaction."""
+    if value is None or math.isnan(value):
+        return "Could not be computed"
+    scale = abs(inflation) if inflation and not math.isnan(inflation) else 1.0
+    if abs(value) < tolerance * scale:
+        return "Roughly independent"
+    if value < 0:
+        return "Overlap: fixing one partly fixes the other"
+    return "Mask each other: effect shows when both are fixed"
+
+
+def interaction_rows(result: AuditResult) -> list[tuple[str, str, str]]:
+    """One row per pair of leaks."""
+    rows = []
+    for (a, b), value in sorted(result.interactions.items(), key=lambda item: -abs(item[1])):
+        rows.append((f"{label(a)} × {label(b)}", fmt(value, True), describe_interaction(value, result.inflation)))
+    return rows
+
+
+def chart_data(result: AuditResult):
+    """Names, Shapley values and CI half-widths (lower, upper) for the bar chart."""
+    boot = result.bootstrap
+    names, values, lower, upper = [], [], [], []
+    for name, value in sorted(result.shapley.items(), key=lambda item: item[1]):
+        names.append(label(name))
+        values.append(value)
+        ci = boot.shapley_ci.get(name) if boot else None
+        if ci is None or any(math.isnan(v) for v in ci):
+            lower.append(0.0)
+            upper.append(0.0)
+        else:
+            lower.append(max(value - ci[0], 0.0))
+            upper.append(max(ci[1] - value, 0.0))
+    return names, values, lower, upper
+
+
+def sensitivity_text(sensitivity) -> str:
+    """The preprocessing check in a few lines."""
+    lines = [
+        f"{sensitivity.metric}: leaky preprocessing {fmt(sensitivity.leaky)}, "
+        f"correct preprocessing {fmt(sensitivity.correct)}",
+        f"Difference {fmt(sensitivity.delta, True)} {fmt_ci(sensitivity.delta_ci)}",
+    ]
+    if sensitivity.selection_active:
+        lines.append(f"Feature selection kept {sensitivity.k_selected} of {sensitivity.n_encoded_features} features.")
+    else:
+        lines.append("Every feature was kept, so only imputation and scaling differ.")
+    lines.append("This is a sensitivity check with leakshap's own model, not a detection of the original pipeline.")
+    return "\n".join(lines)

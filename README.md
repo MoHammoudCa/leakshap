@@ -4,7 +4,7 @@
 
 leakshap audits a dataset and its train/test split for data leakage. It fixes each leak it finds, re-scores the model, and splits the inflation between the leakage types with Shapley values. It works from files alone, so it can audit work done in any language or tool, and its desktop interface needs no programming.
 
-> Status: early development (v0.1.0.dev0). All five detectors, the re-scoring engine and the Shapley game are in place. Bootstrap confidence intervals, file loading, reports and the GUI are coming next.
+> Status: early development (v0.1.0.dev0). The detectors, the re-scoring engine, the Shapley game with pairwise interactions, bootstrap confidence intervals, file loading, reproducible reports and the desktop interface are in place.
 
 ## Installation
 
@@ -21,6 +21,26 @@ cd leakshap
 pip install -e ".[dev]"
 pytest --cov=src/leakshap/core
 ```
+
+## Desktop interface
+
+```bash
+pip install "leakshap[gui]"
+leakshap-gui              # or: python -m leakshap
+```
+
+The window follows the audit in three tabs:
+
+1. **Inputs**: choose the data file, the split (a column or a separate file with `row_id` and `split`),
+   the target and, if you have them, the group, time, row-ID and batch columns. Add a predictions file
+   (`row_id`, `prediction`, optional `score`) to audit your own model without retraining.
+2. **Findings**: what each detector found. Tick the flagged target proxies you confirm are not available at
+   prediction time.
+3. **Results**: the leaky and corrected scores with 95% confidence intervals, each leak's Shapley share with its
+   interval, how pairs of leaks combine, a chart, and buttons to run the preprocessing check and export
+   `report.json`, `reproduce.py` and `fixed_split.csv`.
+
+Long steps run in the background and can be cancelled.
 
 ## Quick start
 
