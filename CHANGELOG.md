@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+### Fixed
+- Coverage runs crashed before any test ran ("cannot load module more than once per process" with numpy 2.5,
+  `_NoValueType` errors with older numpy): naming the coverage source as the package `leakshap.core` made
+  coverage import numpy early. The source is now the folder `src/leakshap/core` in pyproject.toml, CI and README.
+
 ### Added
 - `AuditState`, the shared state holding data, split, column roles and the global seed.
 - `Finding`, the result object every detector returns.

@@ -19,7 +19,7 @@ For development:
 git clone https://github.com/MoHammoudCa/leakshap.git
 cd leakshap
 pip install -e ".[dev]"
-pytest --cov=leakshap.core
+pytest --cov=src/leakshap/core
 ```
 
 ## Quick start

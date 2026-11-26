@@ -40,7 +40,7 @@ where = ["src"]
 testpaths = ["tests"]
 
 [tool.coverage.run]
-source = ["leakshap.core"]
+source = ["src/leakshap/core"]
 
 [tool.coverage.report]
 fail_under = 70
