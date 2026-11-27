@@ -34,7 +34,8 @@ audit = Audit.from_files(
 )
 audit.detect(near_ratio={near_ratio!r}, temporal_gap={temporal_gap!r}, batch_col={batch_col!r})
 audit.confirm_proxies({confirmed!r})
-result = audit.quantify(metric={metric!r}, n_boot={n_boot!r}, n_repeats={n_repeats!r}, model={model!r})
+result = audit.quantify(metric={metric!r}, n_boot={n_boot!r}, n_repeats={n_repeats!r}, model={model!r},
+                        ci_unit={ci_unit!r})
 print(result.summary())
 audit.export(Path(__file__).parent / "reproduced")
 '''
@@ -116,6 +117,7 @@ def reproduce_script(audit) -> str:
         n_boot=settings.get("n_boot", 1000),
         n_repeats=settings.get("n_repeats", 5),
         model=settings.get("model", "boosting"),
+        ci_unit=settings.get("ci_unit", "auto"),
     )
 
 

@@ -178,9 +178,21 @@ def fmt_ci(ci, signed: bool = True) -> str:
     return f"[{fmt(ci[0], signed)}, {fmt(ci[1], signed)}]"
 
 
+def interval_text(result: AuditResult) -> str:
+    """What the intervals resample, in a few words."""
+    boot = result.interval
+    if boot is None:
+        return "No bootstrap"
+    what = "test rows" if boot.unit == "rows" else f"groups of {boot.unit}"
+    if boot.scope == "pooled" and result.repeats is not None:
+        return f"Resampling {what}, pooled over {len(result.repeats.seeds) + 1} splits"
+    return f"Resampling {what}, this split only"
+
+
 def headline(result: AuditResult) -> dict[str, str]:
     """The numbers at the top of the results page."""
-    boot = result.bootstrap
+    boot = result.interval
+    single = result.bootstrap if result.pooled is not None else None
     return {
         "metric": result.metric,
         "mode": "Predictions file (no retraining)" if result.mode == "predictions" else "Retrain reference model",
@@ -189,12 +201,14 @@ def headline(result: AuditResult) -> dict[str, str]:
         "corrected": fmt(result.corrected) + (f"  {fmt_ci(boot.corrected_ci, False)}" if boot else ""),
         "inflation": fmt(result.inflation, True) + (f"  {fmt_ci(boot.inflation_ci)}" if boot else ""),
         "chance": fmt(result.chance),
+        "basis": interval_text(result),
+        "single": fmt_ci(single.inflation_ci) if single else "–",
     }
 
 
 def share_rows(result: AuditResult) -> list[tuple[str, str, str, str, str]]:
     """One row per leak: Shapley share, its CI, effect when fixed alone, effect of leaving it unfixed."""
-    boot = result.bootstrap
+    boot = result.interval
     rows = []
     for name, value in sorted(result.shapley.items(), key=lambda item: -abs(item[1])):
         ci = boot.shapley_ci.get(name) if boot else None
@@ -225,7 +239,7 @@ def interaction_rows(result: AuditResult) -> list[tuple[str, str, str]]:
 
 def chart_data(result: AuditResult):
     """Names, Shapley values and CI half-widths (lower, upper) for the bar chart."""
-    boot = result.bootstrap
+    boot = result.interval
     names, values, lower, upper = [], [], [], []
     for name, value in sorted(result.shapley.items(), key=lambda item: item[1]):
         names.append(label(name))

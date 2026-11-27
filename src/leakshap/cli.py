@@ -26,6 +26,8 @@ def build_parser() -> argparse.ArgumentParser:
                         help="flagged target proxies to drop: none, all, or a comma-separated list of columns")
     parser.add_argument("--n-boot", type=int, default=1000, help="bootstrap resamples (default 1000)")
     parser.add_argument("--repeats", type=int, default=5, help="seed repeats in retrain mode (default 5)")
+    parser.add_argument("--ci-unit", choices=["auto", "rows", "groups"], default="auto",
+                        help="what the bootstrap resamples: groups when there are any (auto), rows, or groups")
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--out", help="folder for report.json, reproduce.py and the other exports")
     parser.add_argument("--fail-above", type=float,
@@ -58,7 +60,7 @@ def run(args: argparse.Namespace) -> int:
         to_drop = [c.strip() for c in args.drop_proxies.split(",") if c.strip()]
     audit.confirm_proxies(to_drop)
 
-    result = audit.quantify(metric=args.metric, n_boot=args.n_boot, n_repeats=args.repeats)
+    result = audit.quantify(metric=args.metric, n_boot=args.n_boot, n_repeats=args.repeats, ci_unit=args.ci_unit)
     print("\n" + result.summary())
 
     if args.out:

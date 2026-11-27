@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 
 import numpy as np
 
@@ -21,7 +21,12 @@ def percentile_interval(samples, level: float = 0.95) -> tuple[float, float]:
 
 @dataclass
 class BootstrapResult:
-    """Confidence intervals from resampling the test rows (the models are not refitted)."""
+    """Confidence intervals from resampling the test set (the models are not refitted).
+
+    `unit` is "rows" or the name of the column whose groups were resampled. `scope` is
+    "test sample" for one split, or "pooled" when the draws of several seed repeats
+    were combined, so the interval also covers split-to-split variation.
+    """
 
     n_boot: int
     n_used: int
@@ -32,41 +37,67 @@ class BootstrapResult:
     shapley_ci: dict[str, tuple[float, float]]
     inflation_samples: np.ndarray
     shapley_samples: np.ndarray
+    leaky_samples: np.ndarray = None
+    corrected_samples: np.ndarray = None
+    unit: str = "rows"
+    n_units: int = 0
+    scope: str = "test sample"
 
     @property
     def n_skipped(self) -> int:
         return self.n_boot - self.n_used
 
 
-def bootstrap_game(game: GameResult, metric, state, n_boot: int = 1000, level: float = 0.95,
-                   progress=None, cancel=None) -> BootstrapResult:
-    """Resample the test rows and recompute every coalition score and Shapley value.
+def test_rows(game: GameResult, mask: int | None = None) -> np.ndarray:
+    """The test rows that a combination of fixes scores (by default, all fixes)."""
+    if mask is None:
+        mask = 2 ** len(game.players) - 1
+    preds, removed = game.configs[game.config_key(mask)]
+    dropped = [removed[name] for name in game.filters_of(mask)]
+    if not dropped:
+        return preds.rows
+    return preds.rows[~np.isin(preds.rows, np.concatenate(dropped))]
 
-    In each round, the test rows of each model are resampled once with replacement, and
-    every coalition keeps the resampled rows that survive its filters. So each round is a
-    complete game, and its Shapley values still add up to its inflation. All rounds are
-    scored together, as weights on the predictions.
+
+def unit_codes(labels, rows: np.ndarray) -> tuple[np.ndarray, int]:
+    """One integer code per row for its resampling unit (its group, or the row itself)."""
+    if labels is None:
+        _, codes = np.unique(rows, return_inverse=True)
+    else:
+        _, codes = np.unique(np.asarray(labels, dtype=str)[rows], return_inverse=True)
+    return codes, int(codes.max()) + 1 if len(codes) else 0
+
+
+def bootstrap_game(game: GameResult, metric, state, n_boot: int = 1000, level: float = 0.95,
+                   units=None, unit_name: str = "rows", progress=None, cancel=None) -> BootstrapResult:
+    """Resample the test set and recompute every coalition score and Shapley value.
+
+    `units` gives each data row a group label (a patient, a user). Whole groups are
+    then drawn instead of single rows, because rows of the same group are not
+    independent. Without it, single rows are drawn.
+
+    One draw per round is shared by every combination of fixes: each unit in any of
+    their test sets gets a weight, and each combination scores its own test rows with
+    those weights. So the leaky and corrected scores move together, each round is a
+    complete game, and its Shapley values still add up to its inflation.
     """
     rng = state.rng(STREAM_BOOTSTRAP)
     n_players = len(game.players)
     n_masks = 2 ** n_players
 
-    counts = {}
-    for key, (preds, _) in game.configs.items():
-        n = len(preds)
-        draws = rng.integers(0, n, size=(n_boot, n))
-        offsets = np.arange(n_boot)[:, None] * n
-        counts[key] = np.bincount((draws + offsets).ravel(), minlength=n_boot * n).reshape(n_boot, n)
+    all_rows = np.unique(np.concatenate([preds.rows for preds, _ in game.configs.values()]))
+    codes, n_units = unit_codes(units, all_rows)
+    counts = rng.multinomial(n_units, np.full(n_units, 1 / n_units), size=n_boot).astype(np.int32)
 
     scores = np.empty((n_boot, n_masks))
     for mask in range(n_masks):
         if cancel is not None and cancel.is_set():
             raise AuditCancelled("The audit was cancelled.")
-        key = game.config_key(mask)
-        preds, removed = game.configs[key]
+        preds, removed = game.configs[game.config_key(mask)]
         dropped = [removed[name] for name in game.filters_of(mask)]
         keep = ~np.isin(preds.rows, np.concatenate(dropped)) if dropped else np.ones(len(preds), dtype=bool)
-        weights = counts[key] * keep
+        row_codes = codes[np.searchsorted(all_rows, preds.rows)]
+        weights = counts[:, row_codes] * keep
         fast = weighted_scores(metric, preds, weights)
         if fast is None:
             fast = np.array([metric(preds.subset(np.repeat(np.arange(len(preds)), row))) for row in weights])
@@ -80,17 +111,41 @@ def bootstrap_game(game: GameResult, metric, state, n_boot: int = 1000, level: f
     else:
         values = scores - scores[:, :1]
     shapley = values @ shapley_matrix(n_players)
+    return summarise_draws(game.players, n_boot, level, scores[:, 0], scores[:, -1], values[:, -1], shapley,
+                           unit_name if units is not None else "rows", n_units)
 
+
+def summarise_draws(players, n_boot, level, leaky, corrected, inflation, shapley, unit, n_units,
+                    scope="test sample") -> BootstrapResult:
+    """Turn bootstrap draws into percentile intervals."""
     return BootstrapResult(
         n_boot=n_boot,
-        n_used=len(scores),
+        n_used=len(inflation),
         level=level,
-        leaky_ci=percentile_interval(scores[:, 0], level),
-        corrected_ci=percentile_interval(scores[:, -1], level),
-        inflation_ci=percentile_interval(values[:, -1], level),
-        shapley_ci={name: percentile_interval(shapley[:, k], level) for k, name in enumerate(game.players)},
-        inflation_samples=values[:, -1],
+        leaky_ci=percentile_interval(leaky, level),
+        corrected_ci=percentile_interval(corrected, level),
+        inflation_ci=percentile_interval(inflation, level),
+        shapley_ci={name: percentile_interval(shapley[:, k], level) for k, name in enumerate(players)},
+        inflation_samples=inflation,
         shapley_samples=shapley,
+        leaky_samples=leaky,
+        corrected_samples=corrected,
+        unit=unit,
+        n_units=n_units,
+        scope=scope,
+    )
+
+
+def pool(results: list[BootstrapResult], players, level: float = 0.95) -> BootstrapResult:
+    """Combine the draws of several seed repeats into one interval."""
+    first = results[0]
+    return summarise_draws(
+        players, sum(r.n_boot for r in results), level,
+        np.concatenate([r.leaky_samples for r in results]),
+        np.concatenate([r.corrected_samples for r in results]),
+        np.concatenate([r.inflation_samples for r in results]),
+        np.vstack([r.shapley_samples for r in results]),
+        first.unit, first.n_units, scope="pooled",
     )
 
 
@@ -101,6 +156,7 @@ class RepeatResult:
     seeds: list[int]
     inflation: np.ndarray
     shapley: dict[str, np.ndarray]
+    boots: list = field(default_factory=list)
 
     def summary(self) -> dict[str, tuple[float, float]]:
         """Mean and standard deviation of the inflation and each Shapley value."""
@@ -110,21 +166,30 @@ class RepeatResult:
         return out
 
 
-def seed_repeats(state0, players, predict, metric, n_repeats: int = 5, progress=None, cancel=None) -> RepeatResult:
-    """Run the whole game again with `n_repeats` different seeds."""
+def seed_repeats(state0, players, predict, metric, n_repeats: int = 5, progress=None, cancel=None,
+                 bootstrap=None) -> RepeatResult:
+    """Run the whole game again with `n_repeats` different seeds.
+
+    When `bootstrap` is given (a function of a game and a state), each repeat is also
+    bootstrapped, and its draws are kept in `boots` for the pooled interval.
+    """
     seeds = [int(s) for s in state0.rng(STREAM_REPEAT).integers(0, 2**31 - 1, n_repeats)]
     inflation = np.empty(n_repeats)
     shapley = {p.name: np.empty(n_repeats) for p in players}
+    boots = []
     for r, seed in enumerate(seeds):
         if progress is not None:
             progress(r / n_repeats, f"Seed repeat {r + 1} of {n_repeats}")
-        game = run_game(replace(state0, seed=seed), players, predict, metric, cancel=cancel)
+        state = replace(state0, seed=seed)
+        game = run_game(state, players, predict, metric, cancel=cancel)
         inflation[r] = game.inflation
         for name in shapley:
             shapley[name][r] = game.shapley[name]
+        if bootstrap is not None:
+            boots.append(bootstrap(game, state))
     if progress is not None:
         progress(1.0, "Done")
-    return RepeatResult(seeds, inflation, shapley)
+    return RepeatResult(seeds, inflation, shapley, boots)
 
 
 @dataclass

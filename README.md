@@ -36,7 +36,8 @@ The window follows the audit in three tabs:
    (`row_id`, `prediction`, optional `score`) to audit your own model without retraining.
 2. **Findings**: what each detector found. Tick the flagged target proxies you confirm are not available at
    prediction time.
-3. **Results**: the leaky and corrected scores with 95% confidence intervals, each leak's Shapley share with its
+3. **Results**: the leaky and corrected scores with 95% confidence intervals (whole patients or users are
+   resampled when there is a group column, and seed repeats are pooled in), each leak's Shapley share with its
    interval, how pairs of leaks combine, a chart, and buttons to run the preprocessing check and export
    `report.json`, `reproduce.py`, `fixed_split.csv`, `safe_pipeline.py` and `model_info_sheet.md`.
 

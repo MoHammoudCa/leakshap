@@ -3,6 +3,13 @@
 ## [Unreleased]
 
 ### Fixed
+- Confidence intervals were too narrow for grouped data. The bootstrap treated every test row as
+  independent, so on Parkinson's (about 150 rows per patient) the single-split interval was +1.70 to +1.88
+  while seed repeats ranged from +0.74 to +3.86. It now resamples whole groups (the group column or a
+  detected hidden ID) and uses one shared draw for every combination of fixes, so each round is still a
+  complete game. With seed repeats, the main interval pools the draws of every repeat, and the
+  single-split interval is shown beside it. `quantify(ci_unit=...)` and `--ci-unit` choose rows or groups.
+  A warning appears when fewer than 10 groups are left in the corrected test set.
 - Coverage runs crashed before any test ran ("cannot load module more than once per process" with numpy 2.5,
   `_NoValueType` errors with older numpy): naming the coverage source as the package `leakshap.core` made
   coverage import numpy early. The source is now the folder `src/leakshap/core` in pyproject.toml, CI and README.

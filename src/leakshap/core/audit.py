@@ -21,7 +21,7 @@ from leakshap.core.errors import InputError
 from leakshap.core.evaluate import chance_score, detect_task, fit_predict, get_metric
 from leakshap.core.game import GameResult, base_state, make_players, run_game
 from leakshap.core.sensitivity import preprocessing_sensitivity
-from leakshap.core.uncertainty import bootstrap_game, random_removal_baseline, seed_repeats
+from leakshap.core.uncertainty import bootstrap_game, pool, random_removal_baseline, seed_repeats, test_rows
 
 
 def json_safe(value):
@@ -46,6 +46,18 @@ def scaled_progress(progress, start: float, end: float):
     return lambda fraction, message: progress(start + (end - start) * fraction, message)
 
 
+MIN_TEST_GROUPS = 10
+
+
+def interval_basis(boot, repeats=None) -> str:
+    """Plain words for what an interval resamples."""
+    what = "test rows" if boot.unit == "rows" else f"groups of '{boot.unit}'"
+    text = f"bootstrap of {what}"
+    if boot.scope == "pooled" and repeats is not None:
+        text += f", pooled over {len(repeats.seeds) + 1} splits"
+    return text
+
+
 @dataclass
 class AuditResult:
     """Everything the report shows."""
@@ -61,6 +73,12 @@ class AuditResult:
     findings: dict = field(default_factory=dict)
     warnings: list = field(default_factory=list)
     chance: float | None = None
+    pooled: object = None
+
+    @property
+    def interval(self):
+        """The main intervals: pooled over seed repeats when there are any, else this split's."""
+        return self.pooled if self.pooled is not None else self.bootstrap
 
     @property
     def leaky(self) -> float:
@@ -76,7 +94,7 @@ class AuditResult:
 
     @property
     def inflation_ci(self):
-        return self.bootstrap.inflation_ci if self.bootstrap else None
+        return self.interval.inflation_ci if self.interval else None
 
     @property
     def shapley(self) -> dict:
@@ -90,10 +108,16 @@ class AuditResult:
         """A few lines in plain language."""
         line = (f"{self.metric}: leaky {self.leaky:.3f} -> corrected {self.corrected:.3f}; "
                 f"inflation {self.inflation:+.3f}")
-        if self.bootstrap and not math.isnan(self.bootstrap.inflation_ci[0]):
-            lo, hi = self.bootstrap.inflation_ci
+        main = self.interval
+        if main and not math.isnan(main.inflation_ci[0]):
+            lo, hi = main.inflation_ci
             line += f" [95% CI {lo:+.3f} to {hi:+.3f}]"
         lines = [line]
+        if main:
+            lines.append(f"Interval: {interval_basis(main, self.repeats)}.")
+        if self.pooled is not None and not math.isnan(self.bootstrap.inflation_ci[0]):
+            lo, hi = self.bootstrap.inflation_ci
+            lines.append(f"This split only (test sample): {lo:+.3f} to {hi:+.3f}.")
         if self.chance is not None:
             lines.append(f"A model with no skill would score {self.chance:.3f}.")
         if self.repeats is not None:
@@ -116,7 +140,7 @@ class AuditResult:
 
     def to_dict(self) -> dict:
         """Everything as a JSON-friendly dictionary."""
-        boot = self.bootstrap
+        boot = self.interval
         result = {
             "mode": self.mode,
             "task": self.task,
@@ -142,7 +166,14 @@ class AuditResult:
         }
         if boot:
             result["bootstrap"] = {"n_boot": boot.n_boot, "n_used": boot.n_used,
-                                   "leaky_ci95": boot.leaky_ci, "corrected_ci95": boot.corrected_ci}
+                                   "leaky_ci95": boot.leaky_ci, "corrected_ci95": boot.corrected_ci,
+                                   "ci_unit": boot.unit, "ci_scope": boot.scope, "n_units": boot.n_units}
+            if self.pooled is not None:
+                single = self.bootstrap
+                result["bootstrap"]["test_sample"] = {
+                    "n_boot": single.n_boot, "n_used": single.n_used, "inflation_ci95": single.inflation_ci,
+                    "leaky_ci95": single.leaky_ci, "corrected_ci95": single.corrected_ci,
+                    "shapley_ci95": single.shapley_ci}
         if self.baseline:
             b = self.baseline
             result["random_removal_baseline"] = {"n_removed": b.n_removed, "n_draws": b.n_draws,
@@ -265,12 +296,34 @@ class Audit:
         supplied = self.predictions
         return lambda state: supplied.subset(np.isin(supplied.rows, state.test_idx))
 
+    def bootstrap_units(self, unit: str = "auto"):
+        """Group labels for the bootstrap and their name, or (None, "rows").
+
+        With "auto", the group column is used when one was given, else the hidden ID
+        when one was found, else single rows. "groups" insists on groups.
+        """
+        if unit not in ("auto", "rows", "groups"):
+            raise InputError("The bootstrap unit must be 'auto', 'rows' or 'groups'.")
+        if unit == "rows":
+            return None, "rows"
+        if self.state.group_col:
+            return self.state.data[self.state.group_col].astype(str).to_numpy(), self.state.group_col
+        hidden = self.findings.get("hidden_groups")
+        if hidden is not None and hidden.detected:
+            labels = self.detectors["hidden_groups"].labels(self.state)
+            return labels, " + ".join(hidden.details["key_columns"])
+        if unit == "groups":
+            raise InputError("Resampling by groups needs a group column or a detected hidden ID.")
+        return None, "rows"
+
     def quantify(self, metric: str = "auto", n_boot: int = 1000, n_repeats: int = 5,
-                 model: str = "boosting", progress=None, cancel=None) -> AuditResult:
+                 model: str = "boosting", ci_unit: str = "auto", progress=None, cancel=None) -> AuditResult:
         """Score every combination of fixes, split the inflation, and add confidence intervals.
 
-        Seed repeats re-run the game with other seeds to show split-to-split variation;
-        they only apply in retrain mode.
+        The bootstrap resamples whole groups when there is a group column or a hidden ID
+        (`ci_unit`). Seed repeats re-run the game with other seeds to show split-to-split
+        variation; they only apply in retrain mode. With both, the main interval pools the
+        bootstrap draws of every repeat, and the single-split interval is kept beside it.
         """
         m = get_metric(metric, self.task)
         if self.mode == "predictions" and m.needs_proba and self.predictions.proba is None:
@@ -280,33 +333,48 @@ class Audit:
 
         game = run_game(self.state, players, predict, m, scaled_progress(progress, 0.0, 0.5), cancel)
 
+        units, unit_name = self.bootstrap_units(ci_unit)
         boot = None
         if n_boot:
-            boot = bootstrap_game(game, m, self.state, n_boot, progress=scaled_progress(progress, 0.5, 0.8),
-                                  cancel=cancel)
+            boot = bootstrap_game(game, m, self.state, n_boot, units=units, unit_name=unit_name,
+                                  progress=scaled_progress(progress, 0.5, 0.8), cancel=cancel)
 
         baseline = None
         if self.mode == "predictions":
             baseline = random_removal_baseline(game, m, self.state)
 
         repeats = None
+        pooled = None
         if n_repeats and self.mode == "retrain" and players:
+            again = None
+            if n_boot:
+                def again(repeat_game, state):
+                    return bootstrap_game(repeat_game, m, state, n_boot, units=units, unit_name=unit_name,
+                                          cancel=cancel)
             repeats = seed_repeats(self.state, players, predict, m, n_repeats,
-                                   scaled_progress(progress, 0.8, 1.0), cancel)
+                                   scaled_progress(progress, 0.8, 1.0), cancel, bootstrap=again)
+            if boot is not None and repeats.boots:
+                pooled = pool([boot, *repeats.boots], game.players)
 
         warnings = list(self.warnings)
         if np.isnan(game.scores).any():
             warnings.append("Some combinations of fixes left too few test rows to score; their values are missing.")
         if boot and boot.n_boot and boot.n_skipped / boot.n_boot > 0.01:
             warnings.append("Over 1% of bootstrap samples could not be scored; the test set may be too small.")
+        if boot is not None and units is not None:
+            n_groups = len(np.unique(units[test_rows(game)]))
+            if n_groups < MIN_TEST_GROUPS:
+                warnings.append(f"Only {n_groups} groups of '{unit_name}' are in the corrected test set; "
+                                "the interval is unreliable.")
         reported = m(self.predictions) if self.predictions is not None else None
         chance = chance_score(m, self.state.data[self.state.target].iloc[self.state.test_idx])
         if not np.isnan(game.corrected) and chance is not None and m.gain(game.corrected, chance) < 0.02:
             warnings.append("After the fixes, the model is barely better than a model with no skill.")
 
         self.settings.update({"metric": m.name, "n_boot": n_boot, "n_repeats": n_repeats, "model": model})
+        self.settings["ci_unit"] = ci_unit
         self.result = AuditResult(self.mode, self.task, m.name, reported, game, boot, baseline, repeats,
-                                  dict(self.findings), warnings, chance)
+                                  dict(self.findings), warnings, chance, pooled)
         if progress is not None:
             progress(1.0, "Done")
         return self.result
