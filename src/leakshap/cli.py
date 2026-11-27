@@ -1,0 +1,84 @@
+from __future__ import annotations
+
+import argparse
+import sys
+
+from leakshap.core.audit import Audit
+from leakshap.core.errors import LeakshapError
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        prog="leakshap",
+        description="Measure how much data leakage inflates a score and which leak caused it.",
+    )
+    parser.add_argument("data", help="data file (CSV, TSV, Excel or Parquet)")
+    parser.add_argument("--split", required=True,
+                        help="split file with row_id and split columns, or the name of a split column in the data")
+    parser.add_argument("--target", required=True, help="name of the target column")
+    parser.add_argument("--predictions", help="predictions file (row_id, prediction, optional score): reviewer mode")
+    parser.add_argument("--group", help="column that identifies entities (patient, customer, ...)")
+    parser.add_argument("--time", help="column with timestamps")
+    parser.add_argument("--id", help="row identifier column that row_id refers to")
+    parser.add_argument("--batch", help="site, plate or study column to check for confounding")
+    parser.add_argument("--metric", default="auto", help="auto, roc_auc, accuracy, f1, balanced_accuracy, r2, mae or rmse")
+    parser.add_argument("--drop-proxies", default="none",
+                        help="flagged target proxies to drop: none, all, or a comma-separated list of columns")
+    parser.add_argument("--n-boot", type=int, default=1000, help="bootstrap resamples (default 1000)")
+    parser.add_argument("--repeats", type=int, default=5, help="seed repeats in retrain mode (default 5)")
+    parser.add_argument("--seed", type=int, default=42)
+    parser.add_argument("--out", help="folder for report.json, reproduce.py and the other exports")
+    parser.add_argument("--fail-above", type=float,
+                        help="exit with code 1 when the inflation is above this value (for CI pipelines)")
+    return parser
+
+
+def run(args: argparse.Namespace) -> int:
+    audit = Audit.from_files(args.data, split=args.split, target=args.target, predictions=args.predictions,
+                             group_col=args.group, time_col=args.time, id_col=args.id, seed=args.seed)
+    print(f"Mode: {audit.mode} | task: {audit.task} | "
+          f"{len(audit.state.train_idx)} train rows, {len(audit.state.test_idx)} test rows\n")
+
+    for finding in audit.detect(batch_col=args.batch):
+        mark = "!" if finding.detected else "-"
+        print(f" {mark} {finding.message}")
+
+    flagged = []
+    proxy = audit.findings.get("target_proxy")
+    if proxy is not None:
+        flagged = proxy.details.get("flagged", [])
+    if args.drop_proxies == "all":
+        to_drop = flagged
+    elif args.drop_proxies == "none":
+        to_drop = []
+        if flagged:
+            print(f"\n Target proxies were flagged but kept. Use --drop-proxies all or "
+                  f"--drop-proxies {','.join(flagged)} to drop them.")
+    else:
+        to_drop = [c.strip() for c in args.drop_proxies.split(",") if c.strip()]
+    audit.confirm_proxies(to_drop)
+
+    result = audit.quantify(metric=args.metric, n_boot=args.n_boot, n_repeats=args.repeats)
+    print("\n" + result.summary())
+
+    if args.out:
+        paths = audit.export(args.out)
+        print(f"\nSaved {len(paths)} files to {args.out}")
+
+    if args.fail_above is not None and result.inflation > args.fail_above:
+        print(f"\nInflation {result.inflation:+.3f} is above the limit {args.fail_above}.")
+        return 1
+    return 0
+
+
+def main(argv=None) -> int:
+    args = build_parser().parse_args(argv)
+    try:
+        return run(args)
+    except LeakshapError as error:
+        print(f"Error: {error}", file=sys.stderr)
+        return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main())

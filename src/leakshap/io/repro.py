@@ -137,7 +137,9 @@ def fixed_split_frame(audit) -> pd.DataFrame:
 
 
 def export_run(audit, folder: Path) -> list[Path]:
-    """Write the four reproducibility files and return their paths."""
+    """Write the reproducibility files, the safe pipeline script and the model info sheet."""
+    from leakshap.io.templates import model_info_sheet, safe_pipeline_script
+
     folder.mkdir(parents=True, exist_ok=True)
     report_path = folder / "report.json"
     environment_path = folder / "environment.txt"
@@ -154,4 +156,9 @@ def export_run(audit, folder: Path) -> list[Path]:
 
     script_path.write_text(reproduce_script(audit), encoding="utf-8")
     fixed_split_frame(audit).to_csv(split_path, index=False)
-    return [report_path, environment_path, script_path, split_path]
+
+    pipeline_path = folder / "safe_pipeline.py"
+    sheet_path = folder / "model_info_sheet.md"
+    pipeline_path.write_text(safe_pipeline_script(audit), encoding="utf-8")
+    sheet_path.write_text(model_info_sheet(audit), encoding="utf-8")
+    return [report_path, environment_path, script_path, split_path, pipeline_path, sheet_path]

@@ -12,7 +12,8 @@ from leakshap.core.state import AuditState
 
 ProgressFn = Callable[[float, str], None]
 
-ORDER = ["group_leakage", "hidden_groups", "temporal_leakage", "target_proxy", "exact_duplicates", "near_duplicates"]
+ORDER = ["group_leakage", "hidden_groups", "temporal_leakage", "target_proxy", "oversampling",
+         "exact_duplicates", "near_duplicates"]
 
 
 @dataclass(frozen=True)
@@ -47,7 +48,7 @@ def make_players(detectors, mode: str = "retrain") -> list[Player]:
 
 
 def base_state(state0: AuditState, players) -> AuditState:
-    """Apply the re-splits and feature drops of a coalition (not its test filters).
+    """Apply the re-splits, feature drops and train filters of a coalition (not its test filters).
 
     With both group and temporal leakage, the data is split by time and then test rows
     whose group is still in train are dropped.
@@ -65,7 +66,7 @@ def base_state(state0: AuditState, players) -> AuditState:
         state = temporal.apply(state)
 
     for p in players:
-        if p.kind == "feature_drop":
+        if p.kind in ("feature_drop", "train_filter"):
             state = p.apply(state)
     return state
 

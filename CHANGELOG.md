@@ -53,6 +53,14 @@
   (lift 19.1) and keeps all 42 patients on one side of the split.
 - `.data` and `.dat` files load as CSV.
 
+- `OversamplingDetector`: finds SMOTE-style synthetic rows (a row on the straight line between two rows of
+  its class) that cross the train/test split. The fix removes synthetic training rows made from test rows and
+  synthetic test rows made from training rows (new player kind `train_filter`, needs a refit); reviewer mode
+  removes only the test rows. A control against the least affected class avoids flagging naturally collinear data.
+- Command-line interface: `leakshap DATA --split ... --target ...`, with `--fail-above` for CI pipelines.
+- Exports `safe_pipeline.py` (a runnable scikit-learn script on the corrected split) and `model_info_sheet.md`
+  (Kapoor and Narayanan's leakage questions, answered from the audit).
+
 ### Changed
 - The `gui` extra now only needs matplotlib (for the chart); the interface uses Tkinter's ttk widgets instead
   of customtkinter.

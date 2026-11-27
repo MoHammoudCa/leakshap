@@ -13,6 +13,7 @@ from leakshap.core.detectors import (
     GroupLeakageDetector,
     HiddenGroupDetector,
     NearDuplicateDetector,
+    OversamplingDetector,
     TargetProxyDetector,
     TemporalLeakageDetector,
 )
@@ -219,6 +220,8 @@ class Audit:
             detectors.append(HiddenGroupDetector())
         if self.state.time_col:
             detectors.append(TemporalLeakageDetector(gap=temporal_gap))
+        if self.task != "regression":
+            detectors.append(OversamplingDetector())
         if self.mode == "retrain":
             detectors.append(TargetProxyDetector(confirmed=[]))
 
@@ -328,7 +331,7 @@ class Audit:
         return self.sensitivity
 
     def export(self, folder) -> list[Path]:
-        """Write report.json, environment.txt, reproduce.py and fixed_split.csv."""
+        """Write report.json, environment.txt, reproduce.py, fixed_split.csv, safe_pipeline.py and model_info_sheet.md."""
         from leakshap.io.repro import export_run
 
         if self.result is None:

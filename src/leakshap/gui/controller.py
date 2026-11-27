@@ -20,6 +20,7 @@ LEAK_LABELS = {
     "hidden_groups": "Hidden groups",
     "temporal_leakage": "Temporal leakage",
     "target_proxy": "Target proxies",
+    "oversampling": "Oversampling before the split",
     "batch_confounding": "Batch confounding",
 }
 

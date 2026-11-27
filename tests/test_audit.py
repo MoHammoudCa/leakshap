@@ -79,7 +79,13 @@ def test_export_and_reproduce(tmp_path):
     audit.preprocessing_sensitivity(n_boot=50)
     out = case / "out"
     paths = audit.export(out)
-    assert {p.name for p in paths} == {"report.json", "environment.txt", "reproduce.py", "fixed_split.csv"}
+    assert {p.name for p in paths} == {"report.json", "environment.txt", "reproduce.py", "fixed_split.csv",
+                                       "safe_pipeline.py", "model_info_sheet.md"}
+    safe = subprocess.run([sys.executable, str(out / "safe_pipeline.py")], capture_output=True, text=True, timeout=300)
+    assert safe.returncode == 0, safe.stderr
+    assert "on the corrected test set" in safe.stdout
+    sheet = (out / "model_info_sheet.md").read_text()
+    assert "L3.2" in sheet and "Leak found" in sheet
 
     report = json.loads((out / "report.json").read_text())
     assert report["results"]["inflation"]["value"] == pytest.approx(result.inflation)

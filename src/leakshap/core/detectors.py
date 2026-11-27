@@ -24,8 +24,8 @@ class Detector:
     """One leakage type.
 
     `kind` says what the fix does:
-    "test_filter" removes test rows, "resplit" makes a new split,
-    "feature_drop" removes columns. Only test filters work without retraining.
+    "test_filter" removes test rows, "resplit" makes a new split, "feature_drop" removes
+    columns, "train_filter" removes training rows. Only test filters work without retraining.
     """
 
     leak_type = ""
@@ -551,6 +551,148 @@ class TargetProxyDetector(Detector):
     def fix(self, state: AuditState) -> AuditState:
         columns = self.columns_to_drop(state)
         return state.without_features(columns) if columns else state
+
+
+class OversamplingDetector(Detector):
+    """Synthetic rows from oversampling (such as SMOTE) applied before the split.
+
+    SMOTE places each synthetic row on the straight line between two real rows of the
+    same class. Real data almost never does this, so such rows can be found from the data
+    alone. A synthetic training row whose parent is a test row means the model has seen
+    an interpolation of that test row; a synthetic test row with training parents is
+    partly a copy of training data. The fix removes both and needs a refit; without
+    retraining, only the test rows can be removed.
+
+    Only classification, with at least two numeric columns, is checked. To avoid flagging
+    data that is collinear by nature, a class only counts as oversampled when its share
+    of "between two others" rows is far above that of the least affected class.
+    """
+
+    leak_type = "oversampling"
+    kind = "train_filter"
+
+    def __init__(self, n_neighbors: int = 15, tolerance: float = 1e-6, min_share: float = 0.05,
+                 min_ratio: float = 10.0, max_rows: int = 50000) -> None:
+        self.n_neighbors = n_neighbors
+        self.tolerance = tolerance
+        self.min_share = min_share
+        self.min_ratio = min_ratio
+        self.max_rows = max_rows
+        self._cache = {}
+
+    def _numeric(self, state: AuditState) -> list[str]:
+        frame = state.data[state.feature_columns].select_dtypes(include="number")
+        return [c for c in frame.columns if frame[c].nunique() > 10]
+
+    def _on_segment(self, Z: np.ndarray, members: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+        """For each member row, whether it lies between two other members, and those two parents."""
+        k = min(self.n_neighbors, len(members) - 1)
+        parents = np.full((len(members), 2), -1)
+        found = np.zeros(len(members), dtype=bool)
+        if k < 2:
+            return found, parents
+        points = Z[members]
+        neighbours = NearestNeighbors(n_neighbors=k + 1).fit(points).kneighbors(points)[1][:, 1:]
+        first, second = np.triu_indices(k, 1)
+        for start in range(0, len(members), 2000):
+            block = slice(start, start + 2000)
+            s = points[block][:, None, :]
+            a = points[neighbours[block][:, first]]
+            b = points[neighbours[block][:, second]]
+            direction = b - a
+            length2 = (direction ** 2).sum(axis=2)
+            safe = np.where(length2 > 0, length2, 1.0)
+            t = ((s - a) * direction).sum(axis=2) / safe
+            residual = np.sqrt(((s - a - t[:, :, None] * direction) ** 2).sum(axis=2))
+            ok = (length2 > 0) & (t > 1e-6) & (t < 1 - 1e-6) & (residual <= self.tolerance * np.sqrt(safe))
+            hit = ok.any(axis=1)
+            best = np.argmax(ok, axis=1)
+            rows = np.arange(start, min(start + 2000, len(members)))
+            found[rows] = hit
+            parents[rows, 0] = neighbours[rows, first[best]]
+            parents[rows, 1] = neighbours[rows, second[best]]
+        return found, np.where(found[:, None], members[parents], -1)
+
+    def scan(self, state: AuditState) -> dict | None:
+        """Find synthetic rows: returns their parents and the leaking train and test rows."""
+        cache_key = (id(state.data), tuple(state.train_idx[:5]), len(state.train_idx), len(state.test_idx))
+        if cache_key in self._cache:
+            return self._cache[cache_key]
+        result = None
+        numeric = self._numeric(state)
+        rows = np.concatenate([state.train_idx, state.test_idx])
+        y = state.data[state.target]
+        task = detect_task(y.iloc[rows])
+        if task != "regression" and len(numeric) >= 2 and len(rows) <= self.max_rows:
+            values = state.data[numeric].to_numpy(dtype=float)
+            mean = np.nanmean(values[rows], axis=0)
+            std = np.nanstd(values[rows], axis=0)
+            std[std == 0] = 1.0
+            Z = np.nan_to_num((values - mean) / std)
+            labels = y.astype(str).to_numpy()
+
+            per_class = {}
+            for label in np.unique(labels[rows]):
+                members = rows[labels[rows] == label]
+                found, parents = self._on_segment(Z, members)
+                per_class[label] = (members, found, parents)
+            cleanest = min(per_class, key=lambda c: per_class[c][1].mean())
+            baseline = per_class[cleanest][1].mean()
+
+            synthetic, parent_pairs = [], []
+            shares = {}
+            for label, (members, found, parents) in per_class.items():
+                share = found.mean()
+                shares[label] = float(share)
+                if label != cleanest and share >= self.min_share and share >= self.min_ratio * max(baseline, 1e-4):
+                    synthetic.append(members[found])
+                    parent_pairs.append(parents[found])
+            if synthetic:
+                synthetic = np.concatenate(synthetic)
+                parent_pairs = np.concatenate(parent_pairs)
+                in_train = np.isin(synthetic, state.train_idx)
+                in_test = np.isin(synthetic, state.test_idx)
+                parent_in_test = np.isin(parent_pairs, state.test_idx).any(axis=1)
+                parent_in_train = np.isin(parent_pairs, state.train_idx).any(axis=1)
+                result = {
+                    "synthetic_rows": synthetic,
+                    "leaking_train_rows": synthetic[in_train & parent_in_test],
+                    "leaking_test_rows": synthetic[in_test & parent_in_train],
+                    "class_shares": shares,
+                    "columns": numeric,
+                }
+        self._cache[cache_key] = result
+        return result
+
+    def detect(self, state: AuditState) -> Finding:
+        result = self.scan(state)
+        if result is None:
+            return self._no_leak("No sign of oversampling before the split.")
+        n_train = len(result["leaking_train_rows"])
+        n_test = len(result["leaking_test_rows"])
+        details = {k: v for k, v in result.items()}
+        if n_train + n_test == 0:
+            return self._no_leak(f"{len(result['synthetic_rows'])} rows look synthetic, but none cross the split.",
+                                 **details)
+        share = n_test / len(state.test_idx)
+        message = (f"{len(result['synthetic_rows'])} rows look like SMOTE-style synthetic rows: {n_train} training "
+                   f"rows were made from test rows, and {n_test} test rows ({share:.1%}) from training rows.")
+        return Finding(self.leak_type, True, n_test, share, message, details)
+
+    def fix(self, state: AuditState) -> AuditState:
+        result = self.scan(state)
+        if result is None:
+            return state
+        train = np.setdiff1d(state.train_idx, result["leaking_train_rows"])
+        test = np.setdiff1d(state.test_idx, result["leaking_test_rows"])
+        return state.with_split(train, test)
+
+    def filter(self, state: AuditState) -> AuditState:
+        """Without retraining, only the synthetic test rows can be removed."""
+        result = self.scan(state)
+        if result is None:
+            return state
+        return drop_test_rows(state, result["leaking_test_rows"])
 
 
 def batch_confounding(state: AuditState, batch_col: str) -> Finding:

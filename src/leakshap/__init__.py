@@ -7,6 +7,7 @@ from leakshap.core.detectors import (
     GroupLeakageDetector,
     HiddenGroupDetector,
     NearDuplicateDetector,
+    OversamplingDetector,
     TargetProxyDetector,
     TemporalLeakageDetector,
     suggest_group_columns,

@@ -4,7 +4,7 @@
 
 leakshap audits a dataset and its train/test split for data leakage. It fixes each leak it finds, re-scores the model, and splits the inflation between the leakage types with Shapley values. It works from files alone, so it can audit work done in any language or tool, and its desktop interface needs no programming.
 
-> Status: early development (v0.1.0.dev0). The detectors, the re-scoring engine, the Shapley game with pairwise interactions, bootstrap confidence intervals, file loading, reproducible reports and the desktop interface are in place.
+> Status: early development (v0.1.0.dev0). The detectors, the re-scoring engine, the Shapley game with pairwise interactions, bootstrap confidence intervals, file loading, reproducible reports, the command line and the desktop interface are in place.
 
 ## Installation
 
@@ -38,26 +38,36 @@ The window follows the audit in three tabs:
    prediction time.
 3. **Results**: the leaky and corrected scores with 95% confidence intervals, each leak's Shapley share with its
    interval, how pairs of leaks combine, a chart, and buttons to run the preprocessing check and export
-   `report.json`, `reproduce.py` and `fixed_split.csv`.
+   `report.json`, `reproduce.py`, `fixed_split.csv`, `safe_pipeline.py` and `model_info_sheet.md`.
 
 Long steps run in the background and can be cancelled.
 
 ## Quick start
 
 ```python
-import pandas as pd
-from leakshap import AuditState, ExactDuplicateDetector, NearDuplicateDetector, GroupLeakageDetector
+from leakshap import Audit
 
-data = pd.read_csv("data.csv")
-split = pd.read_csv("split.csv")["split"]          # one "train" / "test" label per row
-
-state = AuditState.from_split_labels(data, target="y", split=split, group_col="patient_id", seed=42)
-
-for detector in (ExactDuplicateDetector(), NearDuplicateDetector(), GroupLeakageDetector()):
-    finding = detector.detect(state)
+audit = Audit.from_files(
+    "data.csv", split="split.csv", target="y",
+    group_col="patient_id", id_col="row_id", seed=42,
+)
+for finding in audit.detect():          # no model training here
     print(finding.message)
+audit.confirm_proxies([])               # your decision on any target-proxy flags
+result = audit.quantify(n_boot=1000)    # every combination of fixes + bootstrap CIs
+print(result.summary())
+audit.export("out/")                    # report.json, environment.txt, reproduce.py, fixed_split.csv
+```
 
-fixed = GroupLeakageDetector().fix(state)           # a new, leak-free split
+`split.csv` has two columns, `row_id` and `split` (`train` or `test`). Add
+`predictions="preds.csv"` (columns `row_id`, `prediction`, optional `score`) to audit
+someone else's model without retraining it (reviewer mode).
+
+From the command line:
+
+```bash
+leakshap data.csv --split split.csv --target y --group patient_id --out results/
+leakshap data.csv --split split.csv --target y --fail-above 0.02   # exit code 1 in CI if inflated
 ```
 
 ## Leakage types
@@ -69,6 +79,8 @@ fixed = GroupLeakageDetector().fix(state)           # a new, leak-free split
 | Group leakage | The same entity (patient, user, ...) in both splits | Re-split by group |
 | Temporal leakage | Test rows older than some training rows | Re-split at a time cutoff |
 | Target-proxy features | One feature alone predicts the target almost perfectly | Drop the features you confirm |
+| Hidden groups | Columns such as age + sex act as an unmarked entity ID | Re-split by that key |
+| Oversampling before the split | SMOTE-style synthetic rows whose parents are on the other side | Remove those synthetic rows |
 
 ## License
 
