@@ -60,6 +60,9 @@
 - Command-line interface: `leakshap DATA --split ... --target ...`, with `--fail-above` for CI pipelines.
 - Exports `safe_pipeline.py` (a runnable scikit-learn script on the corrected split) and `model_info_sheet.md`
   (Kapoor and Narayanan's leakage questions, answered from the audit).
+- `benchmarks/leakbench.py` (LeakBench): plants duplicates, group overlap, target proxies and pre-split SMOTE
+  at known strengths in four public datasets and measures detection, false alarms, ranking, interactions and
+  how much one-at-a-time attribution depends on the order. Results in `benchmarks/results/`.
 
 ### Changed
 - The `gui` extra now only needs matplotlib (for the chart); the interface uses Tkinter's ttk widgets instead

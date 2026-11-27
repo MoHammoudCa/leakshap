@@ -82,6 +82,12 @@ leakshap data.csv --split split.csv --target y --fail-above 0.02   # exit code 1
 | Hidden groups | Columns such as age + sex act as an unmarked entity ID | Re-split by that key |
 | Oversampling before the split | SMOTE-style synthetic rows whose parents are on the other side | Remove those synthetic rows |
 
+## Benchmark
+
+`benchmarks/leakbench.py` plants leaks of known strength in four public datasets and checks what leakshap reports
+against the truth. Over 190 audits, planted duplicates, group overlap and strong proxies were always found, with no
+false alarms on runs where they were not planted. See `benchmarks/README.md` and `benchmarks/results/leakbench_summary.md`.
+
 ## License
 
 MIT. See [LICENSE](LICENSE).

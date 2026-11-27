@@ -1,0 +1,57 @@
+# LeakBench
+
+LeakBench plants leaks of known strength in clean public datasets, audits them with leakshap, and checks the answers against the known truth.
+
+```bash
+python benchmarks/leakbench.py            # 4 datasets x 5 seeds, about 10 minutes
+python benchmarks/leakbench.py --quick    # synthetic data, 2 seeds, under a minute
+```
+
+## Datasets
+
+All four come with scikit-learn, so nothing needs to be downloaded:
+
+| Dataset | Task | Notes |
+| --- | --- | --- |
+| breast_cancer | binary | AUC close to 1, so leaks have little room to inflate it |
+| digits | binary (digit >= 5) | integer pixels, used to test hidden-group false alarms |
+| diabetes | regression (R²) | the hardest task, where leaks inflate the score most |
+| synthetic | binary, 85/15 | imbalanced, used for oversampling |
+
+Each run uses 500 base rows and a random 75/25 split.
+
+## Planted leaks
+
+| Leak | Low | High |
+| --- | --- | --- |
+| Exact duplicates: training rows copied into the test set | 10% of the test set | 40% of the test set |
+| Group overlap: every row repeated with 5% jitter, as repeated measurements of one entity | 3 repeats | 8 repeats |
+| Target proxy: the target plus noise | noise 1.5 × sd(y) | noise 0.4 × sd(y) |
+| SMOTE before the split | half the class gap filled | the whole gap filled |
+
+## Measurements
+
+- **Detection and false alarms.** Each detector is checked on runs where its leak was planted and on runs where it was not.
+- **Ranking.** When one leak is planted strong and another weak, the strong one should get the larger Shapley value.
+- **Interactions.** The pairwise interaction index for every pair of fixes.
+- **Order dependence.** For every order of applying the fixes one at a time, each leak's credit is recorded. The largest change, as a share of the total inflation, shows how much a one-at-a-time report depends on the order chosen.
+- **Proxy sensitivity.** How often a planted proxy is found as its noise grows.
+
+The results are in `results/leakbench_summary.md`, with every run in `results/leakbench_runs.csv` and the proxy sweep in `results/leakbench_proxy_sweep.csv`.
+
+## Notes
+
+- The benchmark confirms only the planted proxy column. Other flagged features are counted as review flags. In the real workflow the user reviews every flag before anything is dropped.
+- Inflation on breast_cancer and digits is small because their AUC is already close to 1.
+
+## Tests
+
+Two test files guard the benchmark and what it found:
+
+- `tests/test_leakbench.py` runs one planted-duplicate scenario and one clean scenario from LeakBench. The duplicate must be found and measured, the Shapley values must add up to the inflation, and the clean run must have no false alarms.
+- `tests/test_benchmark_fixes.py` covers the three detector problems the first benchmark run exposed:
+  1. Exact duplicates were taken for a hidden ID. The hidden-group search now counts each distinct row once.
+  2. Image pixels were taken for a hidden ID. A key must now be nominal: equal values must matter at least 4 times more than nearby values.
+  3. A proxy was missed when group leakage was also present. The proxy check now uses grouped cross-validation when a group column is given.
+
+The full benchmark is not part of the test suite because it takes about 10 minutes.
