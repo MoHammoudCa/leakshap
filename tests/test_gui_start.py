@@ -1,0 +1,30 @@
+import pytest
+
+import leakshap.__main__ as entry
+
+
+def test_missing_tk_gives_install_help(monkeypatch, capsys):
+    monkeypatch.setattr(entry, "missing_parts", lambda: (False, True))
+    monkeypatch.setattr(entry.sys, "platform", "linux")
+    assert entry.main() == 1
+    err = capsys.readouterr().err
+    assert "needs Tk" in err and "python3-tk" in err
+
+
+def test_missing_matplotlib_is_only_a_note(monkeypatch, capsys):
+    pytest.importorskip("tkinter")
+    opened = []
+    monkeypatch.setattr(entry, "missing_parts", lambda: (True, False))
+    import leakshap.gui.app as app
+    monkeypatch.setattr(app, "run", lambda: opened.append(True))
+    assert entry.main() == 0
+    assert opened and "matplotlib" in capsys.readouterr().err
+
+
+def test_tk_check_matches_this_python():
+    has_tk, _ = entry.missing_parts()
+    try:
+        import tkinter
+        assert has_tk and tkinter
+    except ImportError:
+        assert not has_tk

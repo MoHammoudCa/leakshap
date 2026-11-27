@@ -32,7 +32,7 @@ dev = ["pytest>=7.4", "pytest-cov>=4.1"]
 
 [project.scripts]
 leakshap = "leakshap.cli:main"
-leakshap-gui = "leakshap.gui.app:run"
+leakshap-gui = "leakshap.__main__:main"
 
 [project.urls]
 Repository = "https://github.com/MoHammoudCa/leakshap"

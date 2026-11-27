@@ -29,6 +29,9 @@ pip install "leakshap[gui]"
 leakshap-gui              # or: python -m leakshap
 ```
 
+The window uses Tk, which comes with Python on Windows and macOS (python.org installers). On Linux you may
+need to add it first, for example `sudo apt install python3-tk`.
+
 The window follows the audit in three tabs:
 
 1. **Inputs**: choose the data file, the split (a column or a separate file with `row_id` and `split`),

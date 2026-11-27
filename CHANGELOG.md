@@ -97,3 +97,6 @@
   works after the data and the export folder are moved together; an absolute path is used only when no
   relative one exists (another drive on Windows). `export(folder, copy_inputs=True)` and `--copy-inputs` copy
   the input files into `folder/inputs`, so the folder alone reproduces the audit.
+- `leakshap-gui` and `python -m leakshap` say what is missing instead of failing with a traceback: without Tk
+  they print how to install it for the operating system; without matplotlib the window opens with a note
+  that the chart needs `pip install "leakshap[gui]"`.
