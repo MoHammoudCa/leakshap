@@ -5,6 +5,7 @@ import pandas as pd
 from scipy.stats import chi2_contingency
 from sklearn.metrics import roc_auc_score
 from sklearn.model_selection import (
+    GroupKFold,
     GroupShuffleSplit,
     KFold,
     StratifiedGroupKFold,
@@ -258,6 +259,11 @@ class HiddenGroupDetector(GroupLeakageDetector):
     more often than chance ("lift"). The best key above `min_lift` is then used as the
     group column. Used only when no group column was given.
 
+    A real ID is nominal: rows with nearby values (age 71 and age 72) belong to different
+    entities. So the lift for equal values must be at least `min_nominal_ratio` times the
+    "near-lift" for nearby-but-different values. This rules out smooth measurements, such
+    as neighbouring pixels in images, where nearby values match almost as well as equal ones.
+
     A hidden key can merge several real entities into one group. The fix then stays
     leak-free but is stricter than splitting by the true ID, so the corrected score is
     conservative.
@@ -266,9 +272,10 @@ class HiddenGroupDetector(GroupLeakageDetector):
     leak_type = "hidden_groups"
 
     def __init__(self, min_lift: float = 3.0, min_groups: int = 5, max_candidates: int = 10,
-                 max_rows: int = 20000) -> None:
+                 max_rows: int = 20000, min_nominal_ratio: float = 4.0) -> None:
         super().__init__()
         self.min_lift = min_lift
+        self.min_nominal_ratio = min_nominal_ratio
         self.min_groups = min_groups
         self.max_candidates = max_candidates
         self.max_rows = max_rows
@@ -288,6 +295,27 @@ class HiddenGroupDetector(GroupLeakageDetector):
         candidates.sort(reverse=True)
         return [col for _, col in candidates[:self.max_candidates]]
 
+    @staticmethod
+    def near_lift(keys: pd.DataFrame, nearest: np.ndarray, rng) -> float:
+        """How much more often neighbours share nearby-but-different key values than random pairs."""
+        def near_share(other: np.ndarray) -> float:
+            equal = np.ones(len(keys), dtype=bool)
+            near = np.ones(len(keys), dtype=bool)
+            for col in keys.columns:
+                a = keys[col].to_numpy()
+                b = a[other]
+                equal &= a == b
+                if pd.api.types.is_numeric_dtype(keys[col]):
+                    near &= np.abs(a.astype(float) - b.astype(float)) <= 1
+                else:
+                    near &= a == b
+            return float(np.mean(near & ~equal))
+
+        chance = near_share(rng.permutation(len(keys)))
+        if chance == 0:
+            return 0.0
+        return near_share(nearest) / chance
+
     def search(self, state: AuditState) -> dict | None:
         """Find the best hidden ID: its columns, lift and number of groups (or None)."""
         cache_key = (id(state.data), state.seed)
@@ -302,6 +330,8 @@ class HiddenGroupDetector(GroupLeakageDetector):
             return None
 
         rows = np.concatenate([state.train_idx, state.test_idx])
+        repeated = pd.Series(row_hashes(state.data[state.feature_columns].iloc[rows])).duplicated().to_numpy()
+        rows = rows[~repeated]
         if len(rows) > self.max_rows:
             rows = state.rng(STREAM_DETECT).choice(rows, size=self.max_rows, replace=False)
         values = numeric.iloc[rows]
@@ -319,12 +349,16 @@ class HiddenGroupDetector(GroupLeakageDetector):
             shares = pd.Series(labels).value_counts(normalize=True)
             lift = observed / float((shares ** 2).sum())
             candidate = (lift, -len(key_cols), key_cols, n_groups)
-            if lift >= self.min_lift and (best is None or candidate[:2] > best[:2]):
-                best = candidate
+            if lift < self.min_lift or (best is not None and candidate[:2] <= best[:2]):
+                continue
+            keys = state.data[key_cols].iloc[rows].reset_index(drop=True)
+            near = self.near_lift(keys, nearest, state.rng(STREAM_DETECT))
+            if lift >= self.min_nominal_ratio * near:
+                best = candidate + (near,)
 
         result = None
         if best is not None:
-            result = {"columns": best[2], "lift": float(best[0]), "n_groups": best[3]}
+            result = {"columns": best[2], "lift": float(best[0]), "n_groups": best[3], "near_lift": float(best[4])}
         self._cache[cache_key] = result
         return result
 
@@ -494,6 +528,9 @@ class TargetProxyDetector(Detector):
         task = detect_task(pd.Series(y))
         seed = state.child_seed(STREAM_DETECT)
         leaf = max(1, min(20, len(rows) // 20))
+        groups = state.data[state.group_col].to_numpy()[rows] if state.group_col else None
+        if groups is not None and len(np.unique(groups)) < 2:
+            groups = None
 
         if task == "regression":
             cv = KFold(n_splits=min(5, len(rows)), shuffle=True, random_state=seed)
@@ -509,6 +546,13 @@ class TargetProxyDetector(Detector):
             tree = DecisionTreeClassifier(max_depth=4, min_samples_leaf=leaf, random_state=seed)
             threshold = self.auc_threshold
 
+        if groups is not None:
+            n_splits = min(5, len(np.unique(groups)))
+            if task == "regression":
+                cv = GroupKFold(n_splits=n_splits)
+            else:
+                cv = StratifiedGroupKFold(n_splits=min(n_splits, smallest_class), shuffle=True, random_state=seed)
+
         encoded = {col: self._encode(state.data[col].iloc[rows]) for col in state.feature_columns}
         to_check = list(encoded)
         if len(to_check) > self.max_tree_features:
@@ -517,13 +561,13 @@ class TargetProxyDetector(Detector):
 
         per_feature = {}
         for col in to_check:
-            per_feature[col] = float(np.mean(cross_val_score(tree, encoded[col], y, cv=cv, scoring=scoring)))
+            per_feature[col] = float(np.mean(cross_val_score(tree, encoded[col], y, groups=groups, cv=cv, scoring=scoring)))
 
         full = None
         if self.check_full_model and state.feature_columns:
             X = prepare_features(state.data[state.feature_columns].iloc[rows])
             model = build_pipeline(X, task, seed=seed)
-            full = float(np.mean(cross_val_score(model, X, y, cv=cv, scoring=scoring)))
+            full = float(np.mean(cross_val_score(model, X, y, groups=groups, cv=cv, scoring=scoring)))
 
         flagged = []
         for col, score in per_feature.items():

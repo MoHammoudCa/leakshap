@@ -72,3 +72,8 @@
 - Exact-duplicate matching normalises strings and floats; near-duplicate matching only compares
   rows with the same categorical values and never overlaps with exact duplicates.
 - States produced by fixes may have an empty test set; their score is undefined (NaN).
+- Hidden-group search counts each distinct row once, so exact duplicates no longer look like a hidden ID.
+- Hidden-group search requires a nominal key: equal key values must matter at least 4 times more than
+  nearby values. This stops smooth measurements (such as image pixels) from being taken for an ID.
+- Target-proxy cross-validation is grouped when a group column is given, so group leakage no longer
+  inflates the full-model score and hides a proxy.
