@@ -87,3 +87,7 @@
   nearby values. This stops smooth measurements (such as image pixels) from being taken for an ID.
 - Target-proxy cross-validation is grouped when a group column is given, so group leakage no longer
   inflates the full-model score and hides a proxy.
+- Target-proxy check has a third rule: a feature is flagged when it carries at least 90% of the full model's
+  skill above chance, so a proxy is caught even when the other features are weak (a 91%-accurate proxy next to
+  a full model at 0.94 AUC). It applies only when the full model scores at least 0.80. The finding lists the
+  three best single features, and the message asks whether each flagged feature exists at prediction time.

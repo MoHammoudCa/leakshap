@@ -456,12 +456,20 @@ class TemporalLeakageDetector(Detector):
         return drop_test_rows(state, self._early_test_rows(state, to_time(state.data[col])))
 
 
+def skill(score: float, task: str) -> float:
+    """How far a score is above chance: (AUC - 0.5) / 0.5, or the R² itself."""
+    return score if task == "regression" else (score - 0.5) / 0.5
+
+
 class TargetProxyDetector(Detector):
     """Features that predict the target almost perfectly on their own.
 
     Each feature is scored alone with a small decision tree and 5-fold cross-validation,
-    on training rows only. A feature is flagged when its score reaches the threshold, or
-    when it is nearly as good as the full model. The user confirms which ones to drop.
+    on training rows only. A feature is flagged when its score reaches the threshold, when
+    it is nearly as good as the full model, or when it carries most of the full model's
+    skill above chance (`dominance`; skill is (AUC - 0.5) / 0.5, or the R² itself). The
+    last two rules apply only when the full model scores at least `min_full`, so the best
+    feature of a weak model is not flagged. The user confirms which ones to drop.
     With many features, a quick rank-based screen picks the `max_tree_features` most
     suspicious ones for the tree check.
     """
@@ -475,6 +483,7 @@ class TargetProxyDetector(Detector):
         auc_threshold: float = 0.95,
         r2_threshold: float = 0.90,
         relative: float = 0.98,
+        dominance: float = 0.90,
         min_full: float = 0.80,
         confirmed=None,
         max_rows: int = 20000,
@@ -484,6 +493,7 @@ class TargetProxyDetector(Detector):
         self.auc_threshold = auc_threshold
         self.r2_threshold = r2_threshold
         self.relative = relative
+        self.dominance = dominance
         self.min_full = min_full
         self.confirmed = list(confirmed) if confirmed is not None else None
         self.max_rows = max_rows
@@ -570,21 +580,28 @@ class TargetProxyDetector(Detector):
             full = float(np.mean(cross_val_score(model, X, y, groups=groups, cv=cv, scoring=scoring)))
 
         flagged = []
+        strong_model = full is not None and full >= self.min_full
         for col, score in per_feature.items():
-            near_full = full is not None and full >= self.min_full and score >= self.relative * full
-            if score >= threshold or near_full:
+            near_full = strong_model and score >= self.relative * full
+            dominant = strong_model and skill(score, task) >= self.dominance * skill(full, task)
+            if score >= threshold or near_full or dominant:
                 flagged.append(col)
         screened_out = [col for col in encoded if col not in per_feature]
+        top = sorted(per_feature.items(), key=lambda item: -item[1])[:3]
         return {"scores": per_feature, "full": full, "flagged": flagged, "metric": scoring,
-                "screened_out": screened_out}
+                "screened_out": screened_out, "top_features": dict(top)}
 
     def detect(self, state: AuditState) -> Finding:
         result = self.scores(state)
         flagged = result["flagged"]
         if not flagged:
-            return self._no_leak("No single feature predicts the target suspiciously well.", **result)
+            message = "No single feature predicts the target suspiciously well."
+            if result["top_features"] and result["full"] is not None:
+                best, score = next(iter(result["top_features"].items()))
+                message += f" Best single feature: '{best}' ({score:.3f}; full model {result['full']:.3f})."
+            return self._no_leak(message, **result)
         names = ", ".join(f"'{c}'" for c in flagged)
-        message = f"{len(flagged)} feature(s) predict the target almost on their own: {names}. Please confirm."
+        message = f"{len(flagged)} feature(s) predict the target almost on their own: {names}. Check whether each one is available at prediction time before dropping it."
         return Finding(self.leak_type, True, len(flagged), 0.0, message, result)
 
     def columns_to_drop(self, state: AuditState) -> list[str]:
