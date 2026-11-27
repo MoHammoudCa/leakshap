@@ -93,3 +93,7 @@
   three best single features, and the message asks whether each flagged feature exists at prediction time.
 - A corrected score below the no-skill score now gets its own warning ("worse than a model with no skill")
   instead of "barely better"; the Parkinson's case (R² -0.79) now reads correctly.
+- `reproduce.py` and `safe_pipeline.py` find the input files relative to their own folder, so an export still
+  works after the data and the export folder are moved together; an absolute path is used only when no
+  relative one exists (another drive on Windows). `export(folder, copy_inputs=True)` and `--copy-inputs` copy
+  the input files into `folder/inputs`, so the folder alone reproduces the audit.

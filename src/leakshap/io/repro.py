@@ -1,7 +1,9 @@
 from __future__ import annotations
 
 import json
+import os
 import platform
+import shutil
 import subprocess
 import sys
 from datetime import datetime, timezone
@@ -20,11 +22,12 @@ from pathlib import Path
 
 from leakshap import Audit
 
-audit = Audit.from_files(
-    {data!r},
-    split={split!r},
+HERE = Path(__file__).parent
+{path_notes}audit = Audit.from_files(
+    {data},
+    split={split},
     target={target!r},
-    predictions={predictions!r},
+    predictions={predictions},
     group_col={group_col!r},
     time_col={time_col!r},
     id_col={id_col!r},
@@ -37,7 +40,7 @@ audit.confirm_proxies({confirmed!r})
 result = audit.quantify(metric={metric!r}, n_boot={n_boot!r}, n_repeats={n_repeats!r}, model={model!r},
                         ci_unit={ci_unit!r})
 print(result.summary())
-audit.export(Path(__file__).parent / "reproduced")
+audit.export(HERE / "reproduced")
 '''
 
 
@@ -88,21 +91,51 @@ def report_dict(audit) -> dict:
     return json_safe(report)
 
 
-def reproduce_script(audit) -> str:
-    """Python code that runs the same audit again."""
+def is_file_path(value) -> bool:
+    return isinstance(value, str) and Path(value).is_absolute()
+
+
+def path_in_script(value, folder, notes: list, base: str = "HERE"):
+    """Code for an input in a generated script.
+
+    A file is written relative to the script's folder, so the export still works after
+    the data and the export folder are moved together. An absolute path is used only
+    when there is no relative one (another drive on Windows), and a note says so.
+    Column names and None are written as they are.
+    """
+    if not is_file_path(value):
+        return repr(value)
+    if folder is None:
+        return repr(value)
+    try:
+        relative = os.path.relpath(value, Path(folder).resolve())
+    except ValueError:
+        notes.append(f"# {Path(value).name} is on another drive, so its absolute path is used below.\n")
+        return repr(value)
+    return f"{base} / {Path(relative).as_posix()!r}"
+
+
+def reproduce_script(audit, folder=None, sources=None) -> str:
+    """Python code that runs the same audit again, from `folder`."""
     from leakshap import __version__
 
-    sources, settings = audit.sources, audit.settings
+    sources = dict(audit.sources if sources is None else sources)
+    settings = audit.settings
     note = ""
     if not sources.get("data") or sources.get("split") is None:
         note = "# The data or split was passed in memory, so fill in the file paths below.\n"
+    notes = []
+    data = path_in_script(sources.get("data"), folder, notes)
+    split = path_in_script(sources.get("split"), folder, notes)
+    predictions = path_in_script(sources.get("predictions"), folder, notes)
     return note + REPRODUCE_TEMPLATE.format(
         version=__version__,
         date=datetime.now(timezone.utc).date().isoformat(),
-        data=sources.get("data"),
-        split=sources.get("split"),
+        path_notes="".join(notes),
+        data=data,
+        split=split,
         target=sources.get("target"),
-        predictions=sources.get("predictions"),
+        predictions=predictions,
         group_col=sources.get("group_col"),
         time_col=sources.get("time_col"),
         id_col=sources.get("id_col"),
@@ -138,11 +171,33 @@ def fixed_split_frame(audit) -> pd.DataFrame:
     return frame[frame["split"] != "unused"].reset_index(drop=True)
 
 
-def export_run(audit, folder: Path) -> list[Path]:
-    """Write the reproducibility files, the safe pipeline script and the model info sheet."""
+def copy_input_files(audit, folder: Path) -> dict:
+    """Copy the data, split and predictions files into `folder / "inputs"`; return the new sources."""
+    sources = dict(audit.sources)
+    inputs = folder / "inputs"
+    for key in ("data", "split", "predictions"):
+        value = sources.get(key)
+        if is_file_path(value) and Path(value).exists():
+            inputs.mkdir(exist_ok=True)
+            target = inputs / Path(value).name
+            if target.exists() and key != "data":
+                target = inputs / f"{key}_{Path(value).name}"
+            shutil.copy2(value, target)
+            sources[key] = str(target.resolve())
+    return sources
+
+
+def export_run(audit, folder: Path, copy_inputs: bool = False) -> list[Path]:
+    """Write the reproducibility files, the safe pipeline script and the model info sheet.
+
+    With `copy_inputs`, the input files are copied into the export folder first, so the
+    folder alone reproduces the audit.
+    """
     from leakshap.io.templates import model_info_sheet, safe_pipeline_script
 
     folder.mkdir(parents=True, exist_ok=True)
+    folder = folder.resolve()
+    sources = copy_input_files(audit, folder) if copy_inputs else dict(audit.sources)
     report_path = folder / "report.json"
     environment_path = folder / "environment.txt"
     script_path = folder / "reproduce.py"
@@ -156,11 +211,11 @@ def export_run(audit, folder: Path) -> list[Path]:
     lines += ["", "pip freeze:", pip_freeze()]
     environment_path.write_text("\n".join(lines), encoding="utf-8")
 
-    script_path.write_text(reproduce_script(audit), encoding="utf-8")
+    script_path.write_text(reproduce_script(audit, folder, sources), encoding="utf-8")
     fixed_split_frame(audit).to_csv(split_path, index=False)
 
     pipeline_path = folder / "safe_pipeline.py"
     sheet_path = folder / "model_info_sheet.md"
-    pipeline_path.write_text(safe_pipeline_script(audit), encoding="utf-8")
+    pipeline_path.write_text(safe_pipeline_script(audit, folder, sources), encoding="utf-8")
     sheet_path.write_text(model_info_sheet(audit), encoding="utf-8")
     return [report_path, environment_path, script_path, split_path, pipeline_path, sheet_path]

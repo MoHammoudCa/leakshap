@@ -30,6 +30,8 @@ def build_parser() -> argparse.ArgumentParser:
                         help="what the bootstrap resamples: groups when there are any (auto), rows, or groups")
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--out", help="folder for report.json, reproduce.py and the other exports")
+    parser.add_argument("--copy-inputs", action="store_true",
+                        help="copy the input files into the --out folder so it reproduces on its own")
     parser.add_argument("--fail-above", type=float,
                         help="exit with code 1 when the inflation is above this value (for CI pipelines)")
     return parser
@@ -64,7 +66,7 @@ def run(args: argparse.Namespace) -> int:
     print("\n" + result.summary())
 
     if args.out:
-        paths = audit.export(args.out)
+        paths = audit.export(args.out, copy_inputs=args.copy_inputs)
         print(f"\nSaved {len(paths)} files to {args.out}")
 
     if args.fail_above is not None and result.inflation > args.fail_above:

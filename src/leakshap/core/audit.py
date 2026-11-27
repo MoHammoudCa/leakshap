@@ -403,13 +403,18 @@ class Audit:
                                                      model=model, n_boot=n_boot)
         return self.sensitivity
 
-    def export(self, folder) -> list[Path]:
-        """Write report.json, environment.txt, reproduce.py, fixed_split.csv, safe_pipeline.py and model_info_sheet.md."""
+    def export(self, folder, copy_inputs: bool = False) -> list[Path]:
+        """Write report.json, environment.txt, reproduce.py, fixed_split.csv, safe_pipeline.py and model_info_sheet.md.
+
+        The scripts find the input files relative to `folder`, so the export still works after
+        the data and the folder are moved together. With `copy_inputs`, the input files are
+        copied into `folder/inputs`, so the folder alone reproduces the audit.
+        """
         from leakshap.io.repro import export_run
 
         if self.result is None:
             raise InputError("Run quantify() before exporting.")
-        return export_run(self, Path(folder))
+        return export_run(self, Path(folder), copy_inputs=copy_inputs)
 
 
 def as_path(value):

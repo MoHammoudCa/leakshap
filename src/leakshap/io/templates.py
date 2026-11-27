@@ -26,14 +26,14 @@ from sklearn.metrics import get_scorer
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import OneHotEncoder, StandardScaler
 
-DATA = {data!r}
+here = Path(__file__).parent
+DATA = {data}
 TARGET = {target!r}
 ID_COLUMN = {id_col!r}
 NOT_FEATURES = {not_features!r}
 DROPPED_PROXIES = {proxies!r}
 SCORER = {scorer!r}
 
-here = Path(__file__).parent
 data = pd.read_csv(DATA, sep=None, engine="python")
 split = pd.read_csv(here / "fixed_split.csv")
 
@@ -63,8 +63,13 @@ print(f"{{SCORER}} on the corrected test set: {{score:.3f}}")
 '''
 
 
-def safe_pipeline_script(audit) -> str:
-    """A runnable scikit-learn script that trains on the corrected split."""
+def safe_pipeline_script(audit, folder=None, sources=None) -> str:
+    """A runnable scikit-learn script that trains on the corrected split, written for `folder`."""
+    from leakshap.io.repro import path_in_script
+
+    sources = audit.sources if sources is None else sources
+    notes = []
+    data = path_in_script(sources.get("data"), folder, notes, base="here") if sources.get("data") else repr("data.csv")
     state = audit.state
     metric = audit.result.metric
     scorer = SCORERS.get(metric, metric)
@@ -74,7 +79,7 @@ def safe_pipeline_script(audit) -> str:
     not_features = [c for c in (state.target, state.group_col, state.time_col, state.id_col) if c]
     return SAFE_PIPELINE_TEMPLATE.format(
         model_class=model_class,
-        data=audit.sources.get("data") or "data.csv",
+        data=data,
         target=state.target,
         id_col=state.id_col,
         not_features=not_features,
