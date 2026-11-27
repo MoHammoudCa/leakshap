@@ -91,3 +91,5 @@
   skill above chance, so a proxy is caught even when the other features are weak (a 91%-accurate proxy next to
   a full model at 0.94 AUC). It applies only when the full model scores at least 0.80. The finding lists the
   three best single features, and the message asks whether each flagged feature exists at prediction time.
+- A corrected score below the no-skill score now gets its own warning ("worse than a model with no skill")
+  instead of "barely better"; the Parkinson's case (R² -0.79) now reads correctly.

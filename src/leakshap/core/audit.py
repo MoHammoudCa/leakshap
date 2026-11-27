@@ -368,8 +368,13 @@ class Audit:
                                 "the interval is unreliable.")
         reported = m(self.predictions) if self.predictions is not None else None
         chance = chance_score(m, self.state.data[self.state.target].iloc[self.state.test_idx])
-        if not np.isnan(game.corrected) and chance is not None and m.gain(game.corrected, chance) < 0.02:
-            warnings.append("After the fixes, the model is barely better than a model with no skill.")
+        if not np.isnan(game.corrected) and chance is not None:
+            margin = m.gain(game.corrected, chance)
+            if margin < 0:
+                warnings.append(f"After the fixes, the model scores worse than a model with no skill "
+                                f"({game.corrected:.3f} against {chance:.3f}).")
+            elif margin < 0.02:
+                warnings.append("After the fixes, the model is barely better than a model with no skill.")
 
         self.settings.update({"metric": m.name, "n_boot": n_boot, "n_repeats": n_repeats, "model": model})
         self.settings["ci_unit"] = ci_unit

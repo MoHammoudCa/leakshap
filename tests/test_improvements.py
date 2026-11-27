@@ -2,6 +2,7 @@ import numpy as np
 import pandas as pd
 import pytest
 from test_audit import _write_case
+from test_cluster_bootstrap import grouped_data
 
 from leakshap import Audit, InputError
 from leakshap.core.detectors import TargetProxyDetector, batch_confounding
@@ -143,3 +144,12 @@ def test_smallest_fix_set():
     assert best["fixes"] == ["b"] and best["share_removed"] == pytest.approx(0.95)
     assert game([0, 0.03, 0.03, 0.06, 0.03, 0.06, 0.06, 0.1]).smallest_fix_set(0.9)["fixes"] == ["a", "b", "c"]
     assert game([0] * 8).smallest_fix_set() is None
+
+
+def test_warning_when_corrected_model_is_worse_than_no_skill():
+    audit = Audit(grouped_data())
+    audit.detect()
+    result = audit.quantify(n_boot=0, n_repeats=0)
+    assert result.corrected < 0
+    assert any("worse than a model with no skill" in w for w in result.warnings)
+    assert not any("barely better" in w for w in result.warnings)
