@@ -80,7 +80,7 @@ class App(tk.Tk):
         self.fixes_text = tk.StringVar()
         self.headline_vars = {key: tk.StringVar(value="–") for key in
                               ("metric", "mode", "reported", "leaky", "corrected", "inflation", "chance",
-                               "basis", "single")}
+                               "basis", "single", "without_oversampling")}
 
     # ----------------------------------------------------------------- layout
     def _make_layout(self) -> None:
@@ -232,7 +232,8 @@ class App(tk.Tk):
         items = [("Metric", "metric"), ("Mode", "mode"), ("Reported (predictions file)", "reported"),
                  ("Leaky score [95% CI]", "leaky"), ("Corrected score [95% CI]", "corrected"),
                  ("Inflation [95% CI]", "inflation"), ("No-skill score", "chance"),
-                 ("Interval", "basis"), ("Inflation, this split only", "single")]
+                 ("Interval", "basis"), ("Inflation, this split only", "single"),
+                 ("Corrected, without oversampling", "without_oversampling")]
         for i, (text, key) in enumerate(items):
             ttk.Label(head, text=text + ":").grid(row=i // 2, column=(i % 2) * 2, sticky="w", padx=PAD, pady=1)
             style = "Big.TLabel" if key == "inflation" else "TLabel"

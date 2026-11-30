@@ -120,7 +120,8 @@ def model_info_sheet(audit) -> str:
         ("L3.1 Is there temporal leakage?", status("temporal_leakage", "Not checked: no time column was given.")),
         ("L3.2 Are train and test independent (no shared entities)?",
          (("Leak found. " if group.detected else "No leak found. ") + group.message) if group else "Not checked."),
-        ("L1.2 Was oversampling applied before the split?", status("oversampling", "Not checked (regression).")),
+        ("L1.2 Is resampling (such as SMOTE oversampling) done on training data only?",
+         status("oversampling", "Not checked (regression).")),
         ("Batch or site confounding", status("batch_confounding", "Not checked: no batch column was given.")),
         ("L3.3 Is there sampling bias?", "Not checked: this needs domain knowledge."),
     ]

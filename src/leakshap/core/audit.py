@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import math
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 import numpy as np
@@ -74,6 +74,7 @@ class AuditResult:
     warnings: list = field(default_factory=list)
     chance: float | None = None
     pooled: object = None
+    extra_scores: dict = field(default_factory=dict)
 
     @property
     def interval(self):
@@ -120,6 +121,10 @@ class AuditResult:
             lines.append(f"This split only (test sample): {lo:+.3f} to {hi:+.3f}.")
         if self.chance is not None:
             lines.append(f"A model with no skill would score {self.chance:.3f}.")
+        without = self.extra_scores.get("corrected_without_oversampling")
+        if without is not None:
+            lines.append(f"Corrected score without oversampling (for comparison): {without:.3f}. "
+                         "The main corrected score re-applies oversampling to the training rows only.")
         if self.repeats is not None:
             mean, sd = self.repeats.summary()["inflation"]
             lines.append(f"Across {len(self.repeats.seeds)} seeds: inflation {mean:+.3f} (sd {sd:.3f}).")
@@ -146,7 +151,7 @@ class AuditResult:
             "task": self.task,
             "metric": self.metric,
             "scores": {"reported": self.reported, "leaky": self.leaky, "corrected": self.corrected,
-                       "chance": self.chance},
+                       "chance": self.chance, **self.extra_scores},
             "inflation": {"value": self.inflation, "ci95": boot.inflation_ci if boot else None},
             "shapley": {
                 name: {"value": value, "ci95": boot.shapley_ci[name] if boot else None}
@@ -376,10 +381,16 @@ class Audit:
             elif margin < 0.02:
                 warnings.append("After the fixes, the model is barely better than a model with no skill.")
 
+        extra_scores = {}
+        if self.mode == "retrain" and any(p.name == "oversampling" for p in players):
+            final = self.corrected_state()
+            if final.resample:
+                extra_scores["corrected_without_oversampling"] = float(m(predict(replace(final, resample=None))))
+
         self.settings.update({"metric": m.name, "n_boot": n_boot, "n_repeats": n_repeats, "model": model})
         self.settings["ci_unit"] = ci_unit
         self.result = AuditResult(self.mode, self.task, m.name, reported, game, boot, baseline, repeats,
-                                  dict(self.findings), warnings, chance, pooled)
+                                  dict(self.findings), warnings, chance, pooled, extra_scores)
         if progress is not None:
             progress(1.0, "Done")
         return self.result
