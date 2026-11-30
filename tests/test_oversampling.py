@@ -213,3 +213,29 @@ def test_audit_reports_both_corrected_scores():
     assert "corrected_without_oversampling" in extra
     assert extra["corrected_without_oversampling"] is not None
     assert "without oversampling" in result.summary()
+
+
+def test_export_reapplies_oversampling_in_safe_pipeline(tmp_path):
+    import json
+    import subprocess
+    import sys
+
+    state, _ = imbalanced()
+    split = np.where(np.isin(np.arange(len(state.data)), state.train_idx), "train", "test")
+    state.data.assign(split=split).to_csv(tmp_path / "data.csv", index=False)
+    audit = Audit.from_files(tmp_path / "data.csv", split="split", target="y")
+    audit.detect()
+    audit.confirm_proxies([])
+    audit.quantify(n_boot=50, n_repeats=0)
+    out = tmp_path / "out"
+    audit.export(out)
+
+    report = json.loads((out / "report.json").read_text())
+    assert report["oversampling_fix"]["method"] == "smote"
+    assert report["oversampling_fix"]["targets"] == {"1": pytest.approx(1.0, abs=0.05)}
+    script = (out / "safe_pipeline.py").read_text()
+    assert "RESAMPLE = {" in script
+    run = subprocess.run([sys.executable, str(out / "safe_pipeline.py")], capture_output=True, text=True,
+                         timeout=300)
+    assert run.returncode == 0, run.stderr
+    assert "after re-applying oversampling to the training rows" in run.stdout

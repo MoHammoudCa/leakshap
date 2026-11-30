@@ -76,6 +76,11 @@ def report_dict(audit) -> dict:
         "results": audit.result.to_dict(),
         "environment": environment_info(),
     }
+    from leakshap.io.templates import oversampling_fix
+
+    fix = oversampling_fix(audit)
+    if fix is not None:
+        report["oversampling_fix"] = fix
     s = audit.sensitivity
     if s is not None:
         report["preprocessing_sensitivity"] = {
