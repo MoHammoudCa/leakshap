@@ -2,6 +2,28 @@
 
 ## [Unreleased]
 
+### Changed
+- The oversampling detector was rebuilt (`OversamplingDetector`). Before, it missed SMOTE in files rounded
+  to 4 or 3 decimals, flagged clean iris as oversampled, and found about 80% of the synthetic rows. Now:
+  - each column's stored precision sets how far a row may sit from the line between two others, so
+    rounded files work;
+  - parents are searched the way SMOTE builds rows (a row's nearest rows, then their nearest rows), in
+    passes that look further when synthetic rows crowd around their parents;
+  - a class counts as oversampled only when its hits beat two measured chance rates (the least affected
+    class and the same class with its columns shuffled) by a one-sided binomial test, with at least
+    10 hits. Outcomes are detected, no sign, after the split (correct, not a leak) and cannot assess;
+  - `allow_extrapolation` (off) also accepts rows placed beyond a parent, as SVM-SMOTE does.
+
+  On the robustness benchmark it finds 99% of SMOTE, Borderline-SMOTE, ADASYN, SMOTE-NC and SMOTE-Tomek
+  rows (96% for SMOTE-ENN) at full precision with no wrong rows, still finds 98% at 2 decimals, raises
+  no false alarm on 8 clean datasets or on the LeakBench scenarios without SMOTE, and takes 7 to 8 s for
+  33,850 rows.
+- The oversampling fix removes every synthetic row and re-applies oversampling to the training rows only
+  (main corrected score). Without retraining, it drops synthetic test rows and test rows that are parents
+  of synthetic training rows.
+- The model info sheet asks the oversampling question as part of Kapoor and Narayanan's L1.2
+  (pre-processing, including resampling, done on training data only).
+
 ### Fixed
 - Confidence intervals were too narrow for grouped data. The bootstrap treated every test row as
   independent, so on Parkinson's (about 150 rows per patient) the single-split interval was +1.70 to +1.88
@@ -15,6 +37,15 @@
   coverage import numpy early. The source is now the folder `src/leakshap/core` in pyproject.toml, CI and README.
 
 ### Added
+- `core/resample.py`: a small numpy SMOTE used to re-oversample training rows, with its own random stream;
+  `AuditState.resample` asks `fit_predict` to apply it after preprocessing.
+- `corrected_without_oversampling`: the corrected score without re-oversampling, reported for comparison
+  in `report.json`, the summary and the GUI (not a Shapley player). `report.json` also records the
+  oversampling that was re-applied (`oversampling_fix`), and `safe_pipeline.py` re-applies it to the
+  training rows.
+- `benchmarks/oversampling_robustness.py`: detector robustness across SMOTE variants, rounding,
+  transforms, sizes, imbalance, clean datasets and LeakBench scenarios, with the fix checked against an
+  oracle.
 - Desktop interface (`leakshap-gui` or `python -m leakshap`) built on the standard library's Tkinter: inputs,
   findings with target-proxy confirmation, and results with confidence intervals, Shapley interactions and a
   chart. Long steps run in a background thread with progress and cancel. `gui/controller.py` holds the
