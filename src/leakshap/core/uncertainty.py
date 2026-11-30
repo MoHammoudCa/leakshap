@@ -5,7 +5,7 @@ from dataclasses import dataclass, field, replace
 import numpy as np
 
 from leakshap.core.errors import AuditCancelled
-from leakshap.core.evaluate import weighted_scores
+from leakshap.core.evaluate import detect_task, weighted_scores
 from leakshap.core.game import GameResult, run_game, shapley_matrix
 from leakshap.core.state import STREAM_BASELINE, STREAM_BOOTSTRAP, STREAM_REPEAT
 
@@ -59,6 +59,37 @@ def test_rows(game: GameResult, mask: int | None = None) -> np.ndarray:
     return preds.rows[~np.isin(preds.rows, np.concatenate(dropped))]
 
 
+def draw_counts(strata, n_boot: int, rng) -> np.ndarray:
+    """How often each unit is drawn in each round, drawing every stratum separately.
+
+    `strata` gives each unit a stratum number. Each round draws as many units from a
+    stratum as it holds, so every stratum keeps its size. With one stratum this is the
+    ordinary bootstrap.
+    """
+    strata = np.asarray(strata)
+    counts = np.zeros((n_boot, len(strata)), dtype=np.int32)
+    for stratum in np.unique(strata):
+        members = np.flatnonzero(strata == stratum)
+        counts[:, members] = rng.multinomial(len(members), np.full(len(members), 1 / len(members)), size=n_boot)
+    return counts
+
+
+def unit_strata(codes: np.ndarray, n_units: int, y) -> np.ndarray:
+    """Each unit's stratum: its class when all its rows share one class, else one mixed stratum.
+
+    Drawing each class separately keeps both classes in every round (so the AUC can always
+    be computed) and keeps their counts as observed. Units holding rows of several classes
+    (a patient with positive and negative visits) are drawn together in their own stratum.
+    """
+    _, classes = np.unique(np.asarray(y).astype(str), return_inverse=True)
+    n_classes = int(classes.max()) + 1 if len(classes) else 0
+    low = np.full(n_units, n_classes)
+    high = np.full(n_units, -1)
+    np.minimum.at(low, codes, classes)
+    np.maximum.at(high, codes, classes)
+    return np.where(low == high, low, n_classes)
+
+
 def unit_codes(labels, rows: np.ndarray) -> tuple[np.ndarray, int]:
     """One integer code per row for its resampling unit (its group, or the row itself)."""
     if labels is None:
@@ -69,12 +100,16 @@ def unit_codes(labels, rows: np.ndarray) -> tuple[np.ndarray, int]:
 
 
 def bootstrap_game(game: GameResult, metric, state, n_boot: int = 1000, level: float = 0.95,
-                   units=None, unit_name: str = "rows", progress=None, cancel=None) -> BootstrapResult:
+                   units=None, unit_name: str = "rows", progress=None, cancel=None,
+                   stratify: bool | None = None) -> BootstrapResult:
     """Resample the test set and recompute every coalition score and Shapley value.
 
     `units` gives each data row a group label (a patient, a user). Whole groups are
     then drawn instead of single rows, because rows of the same group are not
     independent. Without it, single rows are drawn.
+
+    For classification (`stratify`, on by default when the target is a class), each
+    class is drawn separately, so every round keeps both classes and their counts.
 
     One draw per round is shared by every combination of fixes: each unit in any of
     their test sets gets a weight, and each combination scores its own test rows with
@@ -87,7 +122,11 @@ def bootstrap_game(game: GameResult, metric, state, n_boot: int = 1000, level: f
 
     all_rows = np.unique(np.concatenate([preds.rows for preds, _ in game.configs.values()]))
     codes, n_units = unit_codes(units, all_rows)
-    counts = rng.multinomial(n_units, np.full(n_units, 1 / n_units), size=n_boot).astype(np.int32)
+    if stratify is None:
+        stratify = detect_task(state.data[state.target]) != "regression"
+    y = state.data[state.target].to_numpy()
+    strata = unit_strata(codes, n_units, y[all_rows]) if stratify else np.zeros(n_units, dtype=int)
+    counts = draw_counts(strata, n_boot, rng)
 
     scores = np.empty((n_boot, n_masks))
     for mask in range(n_masks):

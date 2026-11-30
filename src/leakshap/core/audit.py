@@ -339,10 +339,12 @@ class Audit:
         game = run_game(self.state, players, predict, m, scaled_progress(progress, 0.0, 0.5), cancel)
 
         units, unit_name = self.bootstrap_units(ci_unit)
+        stratify = self.task != "regression"
         boot = None
         if n_boot:
             boot = bootstrap_game(game, m, self.state, n_boot, units=units, unit_name=unit_name,
-                                  progress=scaled_progress(progress, 0.5, 0.8), cancel=cancel)
+                                  progress=scaled_progress(progress, 0.5, 0.8), cancel=cancel,
+                                  stratify=stratify)
 
         baseline = None
         if self.mode == "predictions":
@@ -355,7 +357,7 @@ class Audit:
             if n_boot:
                 def again(repeat_game, state):
                     return bootstrap_game(repeat_game, m, state, n_boot, units=units, unit_name=unit_name,
-                                          cancel=cancel)
+                                          cancel=cancel, stratify=stratify)
             repeats = seed_repeats(self.state, players, predict, m, n_repeats,
                                    scaled_progress(progress, 0.8, 1.0), cancel, bootstrap=again)
             if boot is not None and repeats.boots:
