@@ -22,7 +22,7 @@ from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import OneHotEncoder, StandardScaler
 
 from leakshap.core.errors import InputError
-from leakshap.core.state import STREAM_MODEL, AuditState
+from leakshap.core.state import STREAM_MODEL, STREAM_RESAMPLE, AuditState
 
 Task = Literal["binary", "multiclass", "regression"]
 ModelKind = Literal["boosting", "linear"]
@@ -273,7 +273,16 @@ def fit_predict(state: AuditState, task: Task, kind: ModelKind = "boosting") -> 
         raise InputError("The training rows contain only one target value; the model cannot learn.")
 
     pipeline = build_pipeline(X, task, kind, seed=state.child_seed(STREAM_MODEL))
-    pipeline.fit(X_train, y_train)
+    if state.resample and task != "regression":
+        # Oversample the training rows only, after preprocessing, then fit the model.
+        from leakshap.core.resample import smote_resample
+
+        features = pipeline.named_steps["preprocess"].fit_transform(X_train, y_train)
+        features, y_fit = smote_resample(features, y_train, state.resample["targets"],
+                                         state.rng(STREAM_RESAMPLE), k=state.resample.get("k", 5))
+        pipeline.named_steps["model"].fit(features, y_fit)
+    else:
+        pipeline.fit(X_train, y_train)
 
     if task == "regression":
         return PredictionSet(rows=state.test_idx, y_true=y_test, values=pipeline.predict(X_test))

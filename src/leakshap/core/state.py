@@ -16,6 +16,7 @@ STREAM_MODEL = 3
 STREAM_BOOTSTRAP = 4
 STREAM_BASELINE = 5
 STREAM_REPEAT = 6
+STREAM_RESAMPLE = 7
 
 
 @dataclass
@@ -23,7 +24,9 @@ class AuditState:
     """The data, the train/test split and the column roles for one audit.
 
     Rows are referred to by position (0 to n-1). Fixes never change a state;
-    they return a new one.
+    they return a new one. `resample` asks the model to oversample the training rows
+    before fitting (set by the oversampling fix), e.g. {"method": "smote", "k": 5,
+    "targets": {"1": 1.0}}.
     """
 
     data: pd.DataFrame
@@ -36,6 +39,7 @@ class AuditState:
     id_col: str | None = None
     findings: dict[str, Finding] = field(default_factory=dict)
     allow_empty_test: bool = field(default=False, repr=False)
+    resample: dict | None = None
 
     def __post_init__(self) -> None:
         self.data = self.data.reset_index(drop=True)
