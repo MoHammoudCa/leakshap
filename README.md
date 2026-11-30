@@ -40,8 +40,9 @@ The window follows the audit in three tabs:
 2. **Findings**: what each detector found. Tick the flagged target proxies you confirm are not available at
    prediction time.
 3. **Results**: the leaky and corrected scores with 95% confidence intervals (whole patients or users are
-   resampled when there is a group column, and seed repeats are pooled in), each leak's Shapley share with its
-   interval, how pairs of leaks combine, a chart, and buttons to run the preprocessing check and export
+   resampled when there is a group column, each class is drawn separately for classification, and seed repeats
+   are pooled in; the single-split interval is BCa by default, the pooled one percentile), each leak's Shapley
+   share with its interval, how pairs of leaks combine, a chart, and buttons to run the preprocessing check and export
    `report.json`, `reproduce.py`, `fixed_split.csv`, `safe_pipeline.py` and `model_info_sheet.md`.
 
 Long steps run in the background and can be cancelled.
@@ -58,7 +59,7 @@ audit = Audit.from_files(
 for finding in audit.detect():          # no model training here
     print(finding.message)
 audit.confirm_proxies([])               # your decision on any target-proxy flags
-result = audit.quantify(n_boot=1000)    # every combination of fixes + bootstrap CIs
+result = audit.quantify()               # every combination of fixes + bootstrap CIs (BCa, 2,000 rounds)
 print(result.summary())
 audit.export("out/")                    # report.json, environment.txt, reproduce.py, fixed_split.csv
 ```
@@ -72,6 +73,7 @@ From the command line:
 ```bash
 leakshap data.csv --split split.csv --target y --group patient_id --out results/
 leakshap data.csv --split split.csv --target y --fail-above 0.02   # exit code 1 in CI if inflated
+leakshap data.csv --split split.csv --target y --ci-method percentile   # percentile instead of BCa
 ```
 
 ## Leakage types

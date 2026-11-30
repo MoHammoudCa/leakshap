@@ -49,10 +49,15 @@ def scaled_progress(progress, start: float, end: float):
 MIN_TEST_GROUPS = 10
 
 
+def method_name(boot) -> str:
+    """The interval method in a word or two."""
+    return "BCa" if boot.method == "bca" else "percentile"
+
+
 def interval_basis(boot, repeats=None) -> str:
-    """Plain words for what an interval resamples."""
+    """Plain words for what an interval resamples and how it is read off."""
     what = "test rows" if boot.unit == "rows" else f"groups of '{boot.unit}'"
-    text = f"bootstrap of {what}"
+    text = f"{method_name(boot)} bootstrap of {what}"
     if boot.scope == "pooled" and repeats is not None:
         text += f", pooled over {len(repeats.seeds) + 1} splits"
     return text
@@ -118,7 +123,9 @@ class AuditResult:
             lines.append(f"Interval: {interval_basis(main, self.repeats)}.")
         if self.pooled is not None and not math.isnan(self.bootstrap.inflation_ci[0]):
             lo, hi = self.bootstrap.inflation_ci
-            lines.append(f"This split only (test sample): {lo:+.3f} to {hi:+.3f}.")
+            lines.append(f"This split only (test sample, {method_name(self.bootstrap)}): {lo:+.3f} to {hi:+.3f}.")
+        if self.bootstrap is not None:
+            lines += [f"Interval note: {note}" for note in self.bootstrap.notes]
         if self.chance is not None:
             lines.append(f"A model with no skill would score {self.chance:.3f}.")
         without = self.extra_scores.get("corrected_without_oversampling")
@@ -172,13 +179,14 @@ class AuditResult:
         if boot:
             result["bootstrap"] = {"n_boot": boot.n_boot, "n_used": boot.n_used,
                                    "leaky_ci95": boot.leaky_ci, "corrected_ci95": boot.corrected_ci,
-                                   "ci_unit": boot.unit, "ci_scope": boot.scope, "n_units": boot.n_units}
+                                   "ci_unit": boot.unit, "ci_scope": boot.scope, "n_units": boot.n_units,
+                                   "ci_method": boot.method, "ci_notes": boot.notes}
             if self.pooled is not None:
                 single = self.bootstrap
                 result["bootstrap"]["test_sample"] = {
                     "n_boot": single.n_boot, "n_used": single.n_used, "inflation_ci95": single.inflation_ci,
                     "leaky_ci95": single.leaky_ci, "corrected_ci95": single.corrected_ci,
-                    "shapley_ci95": single.shapley_ci}
+                    "shapley_ci95": single.shapley_ci, "ci_method": single.method, "ci_notes": single.notes}
         if self.baseline:
             b = self.baseline
             result["random_removal_baseline"] = {"n_removed": b.n_removed, "n_draws": b.n_draws,
@@ -322,14 +330,19 @@ class Audit:
         return None, "rows"
 
     def quantify(self, metric: str = "auto", n_boot: int = 2000, n_repeats: int = 5,
-                 model: str = "boosting", ci_unit: str = "auto", progress=None, cancel=None) -> AuditResult:
+                 model: str = "boosting", ci_unit: str = "auto", ci_method: str = "bca", progress=None,
+                 cancel=None) -> AuditResult:
         """Score every combination of fixes, split the inflation, and add confidence intervals.
 
         The bootstrap resamples whole groups when there is a group column or a hidden ID
-        (`ci_unit`). Seed repeats re-run the game with other seeds to show split-to-split
-        variation; they only apply in retrain mode. With both, the main interval pools the
-        bootstrap draws of every repeat, and the single-split interval is kept beside it.
+        (`ci_unit`), and draws each class separately for classification. Seed repeats
+        re-run the game with other seeds to show split-to-split variation; they only apply
+        in retrain mode. With both, the main interval pools the bootstrap draws of every
+        repeat (percentile), and the single-split interval is kept beside it. `ci_method`
+        sets the single-split interval: "bca" (default) or "percentile".
         """
+        if ci_method not in ("bca", "percentile"):
+            raise InputError("The interval method must be 'bca' or 'percentile'.")
         m = get_metric(metric, self.task)
         if self.mode == "predictions" and m.needs_proba and self.predictions.proba is None:
             raise InputError(f"The metric '{m.name}' needs a 'score' column in the predictions file.")
@@ -344,7 +357,7 @@ class Audit:
         if n_boot:
             boot = bootstrap_game(game, m, self.state, n_boot, units=units, unit_name=unit_name,
                                   progress=scaled_progress(progress, 0.5, 0.8), cancel=cancel,
-                                  stratify=stratify)
+                                  method=ci_method, stratify=stratify)
 
         baseline = None
         if self.mode == "predictions":
@@ -392,6 +405,7 @@ class Audit:
 
         self.settings.update({"metric": m.name, "n_boot": n_boot, "n_repeats": n_repeats, "model": model})
         self.settings["ci_unit"] = ci_unit
+        self.settings["ci_method"] = ci_method
         self.result = AuditResult(self.mode, self.task, m.name, reported, game, boot, baseline, repeats,
                                   dict(self.findings), warnings, chance, pooled, extra_scores)
         if progress is not None:

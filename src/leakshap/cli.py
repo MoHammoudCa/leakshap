@@ -24,10 +24,13 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--metric", default="auto", help="auto, roc_auc, accuracy, f1, balanced_accuracy, r2, mae or rmse")
     parser.add_argument("--drop-proxies", default="none",
                         help="flagged target proxies to drop: none, all, or a comma-separated list of columns")
-    parser.add_argument("--n-boot", type=int, default=1000, help="bootstrap resamples (default 1000)")
+    parser.add_argument("--n-boot", type=int, default=2000, help="bootstrap resamples (default 2000)")
     parser.add_argument("--repeats", type=int, default=5, help="seed repeats in retrain mode (default 5)")
     parser.add_argument("--ci-unit", choices=["auto", "rows", "groups"], default="auto",
                         help="what the bootstrap resamples: groups when there are any (auto), rows, or groups")
+    parser.add_argument("--ci-method", choices=["bca", "percentile"], default="bca",
+                        help="single-split interval: bias-corrected and accelerated (bca, default) or percentile; "
+                             "the interval pooled over seed repeats is always percentile")
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--out", help="folder for report.json, reproduce.py and the other exports")
     parser.add_argument("--copy-inputs", action="store_true",
@@ -62,7 +65,8 @@ def run(args: argparse.Namespace) -> int:
         to_drop = [c.strip() for c in args.drop_proxies.split(",") if c.strip()]
     audit.confirm_proxies(to_drop)
 
-    result = audit.quantify(metric=args.metric, n_boot=args.n_boot, n_repeats=args.repeats, ci_unit=args.ci_unit)
+    result = audit.quantify(metric=args.metric, n_boot=args.n_boot, n_repeats=args.repeats, ci_unit=args.ci_unit,
+                            ci_method=args.ci_method)
     print("\n" + result.summary())
 
     if args.out:

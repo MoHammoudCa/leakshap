@@ -26,6 +26,7 @@ LEAK_LABELS = {
 
 METRIC_CHOICES = ["auto", *METRICS]
 MODEL_CHOICES = ["boosting", "linear"]
+CI_METHOD_CHOICES = ["bca", "percentile"]
 
 
 def label(leak_type: str) -> str:
@@ -82,8 +83,9 @@ class AuditRequest:
     seed: int = 42
     metric: str = "auto"
     model: str = "boosting"
-    n_boot: int = 1000
+    n_boot: int = 2000
     n_repeats: int = 5
+    ci_method: str = "bca"
 
     def validate(self) -> None:
         """Raise InputError with a plain message when the form is incomplete."""
@@ -114,6 +116,8 @@ class AuditRequest:
             raise InputError(f"Unknown metric '{self.metric}'.")
         if self.model not in MODEL_CHOICES:
             raise InputError(f"Unknown model '{self.model}'.")
+        if self.ci_method not in CI_METHOD_CHOICES:
+            raise InputError(f"Unknown interval method '{self.ci_method}': choose bca or percentile.")
 
 
 def build_audit(request: AuditRequest) -> Audit:
@@ -184,9 +188,10 @@ def interval_text(result: AuditResult) -> str:
     if boot is None:
         return "No bootstrap"
     what = "test rows" if boot.unit == "rows" else f"groups of {boot.unit}"
+    method = "BCa" if boot.method == "bca" else "Percentile"
     if boot.scope == "pooled" and result.repeats is not None:
-        return f"Resampling {what}, pooled over {len(result.repeats.seeds) + 1} splits"
-    return f"Resampling {what}, this split only"
+        return f"{method}, resampling {what}, pooled over {len(result.repeats.seeds) + 1} splits"
+    return f"{method}, resampling {what}, this split only"
 
 
 def headline(result: AuditResult) -> dict[str, str]:
