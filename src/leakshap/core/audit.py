@@ -321,7 +321,7 @@ class Audit:
             raise InputError("Resampling by groups needs a group column or a detected hidden ID.")
         return None, "rows"
 
-    def quantify(self, metric: str = "auto", n_boot: int = 1000, n_repeats: int = 5,
+    def quantify(self, metric: str = "auto", n_boot: int = 2000, n_repeats: int = 5,
                  model: str = "boosting", ci_unit: str = "auto", progress=None, cancel=None) -> AuditResult:
         """Score every combination of fixes, split the inflation, and add confidence intervals.
 
@@ -356,8 +356,9 @@ class Audit:
             again = None
             if n_boot:
                 def again(repeat_game, state):
+                    # only the draws are pooled, and the pooled interval is percentile: no jackknife
                     return bootstrap_game(repeat_game, m, state, n_boot, units=units, unit_name=unit_name,
-                                          cancel=cancel, stratify=stratify)
+                                          cancel=cancel, method="percentile", stratify=stratify)
             repeats = seed_repeats(self.state, players, predict, m, n_repeats,
                                    scaled_progress(progress, 0.8, 1.0), cancel, bootstrap=again)
             if boot is not None and repeats.boots:
