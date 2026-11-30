@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from dataclasses import replace
+
 import numpy as np
 import pandas as pd
 from scipy.stats import chi2_contingency
@@ -614,146 +616,322 @@ class TargetProxyDetector(Detector):
         return state.without_features(columns) if columns else state
 
 
+def column_quanta(values: np.ndarray, max_decimals: int = 12, sample: int = 5000) -> np.ndarray:
+    """The smallest step each column is stored with: 10 ** -d, d = most decimals any value uses.
+
+    A file saved with 2 decimals gives 0.01. Full-precision floats give 10 ** -max_decimals.
+    """
+    quanta = np.empty(values.shape[1])
+    for j in range(values.shape[1]):
+        v = values[:, j]
+        v = v[np.isfinite(v)]
+        if len(v) > sample:
+            v = v[:: len(v) // sample + 1]
+        decimals = max_decimals
+        tol = 1e-11 * np.maximum(1.0, np.abs(v))
+        for d in range(max_decimals + 1):
+            if np.all(np.abs(v - np.round(v, d)) <= tol):
+                decimals = d
+                break
+        quanta[j] = 10.0 ** -decimals
+    return quanta
+
+
 class OversamplingDetector(Detector):
     """Synthetic rows from oversampling (such as SMOTE) applied before the split.
 
-    SMOTE places each synthetic row on the straight line between two real rows of the
-    same class. Real data almost never does this, so such rows can be found from the data
-    alone. A synthetic training row whose parent is a test row means the model has seen
-    an interpolation of that test row; a synthetic test row with training parents is
-    partly a copy of training data. The fix removes both and needs a refit; without
-    retraining, only the test rows can be removed.
+    SMOTE builds each synthetic row on the straight line between a real row and one of
+    its nearest neighbours of the same class. Real data almost never does this, so such
+    rows can be found from the data alone:
 
-    Only classification, with at least two numeric columns, is checked. To avoid flagging
-    data that is collinear by nature, a class only counts as oversampled when its share
-    of "between two others" rows is far above that of the least affected class.
+    1. Precision: each column's stored step (0.01 for two decimals) sets how far a row may
+       sit from the line and still count, so rounded files are handled.
+    2. Parent search: for each row, its nearest rows are candidate first parents, and their
+       nearest rows candidate second parents, as SMOTE builds them. Later passes drop the
+       rows already found and look further, to uncover parents hidden by crowds of
+       synthetic rows.
+    3. Decision: real rows also line up by chance, especially in coarse data (iris has one
+       decimal). A class counts as oversampled only when its hits are far above two chance
+       baselines (the least affected class, and the same class with its columns shuffled),
+       by a one-sided binomial test.
+
+    The leak is synthetic rows that cross the split. Synthetic rows whose parents are all
+    training rows come from oversampling after the split, which is correct and not flagged.
+    The fix removes every synthetic row and re-applies oversampling to the training rows
+    only; without retraining, the synthetic test rows and the test rows that are parents of
+    synthetic training rows are removed instead.
     """
 
     leak_type = "oversampling"
     kind = "train_filter"
 
-    def __init__(self, n_neighbors: int = 15, tolerance: float = 1e-6, min_share: float = 0.05,
-                 min_ratio: float = 10.0, max_rows: int = 50000) -> None:
-        self.n_neighbors = n_neighbors
-        self.tolerance = tolerance
-        self.min_share = min_share
-        self.min_ratio = min_ratio
+    def __init__(self, n_candidates: int = 20, n_partners: int = 10, max_rows: int = 50000,
+                 alpha: float = 0.001, min_hits: int = 10, chance_floor: float = 0.001,
+                 max_chance: float = 0.05, min_leak_rows: int = 3, allow_extrapolation: bool = False,
+                 max_passes: int = 5) -> None:
+        self.n_candidates = n_candidates
+        self.max_passes = max_passes
+        self.n_partners = n_partners
         self.max_rows = max_rows
+        self.alpha = alpha
+        self.min_hits = min_hits
+        self.chance_floor = chance_floor
+        self.max_chance = max_chance
+        self.min_leak_rows = min_leak_rows
+        self.allow_extrapolation = allow_extrapolation
         self._cache = {}
 
     def _numeric(self, state: AuditState) -> list[str]:
         frame = state.data[state.feature_columns].select_dtypes(include="number")
         return [c for c in frame.columns if frame[c].nunique() > 10]
 
-    def _on_segment(self, Z: np.ndarray, members: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
-        """For each member row, whether it lies between two other members, and those two parents."""
-        k = min(self.n_neighbors, len(members) - 1)
-        parents = np.full((len(members), 2), -1)
-        found = np.zeros(len(members), dtype=bool)
-        if k < 2:
+    # --- geometry ------------------------------------------------------------------------
+
+    def _pass(self, Z: np.ndarray, tol: np.ndarray, long_min: np.ndarray, rows: np.ndarray,
+              pool: np.ndarray, n_partners: int) -> tuple[np.ndarray, np.ndarray]:
+        """Test each of `rows` against pairs of `pool` rows. Returns hits and parents (data row indices).
+
+        A cheap screen comes first: if x lies within the tolerance of the line through a and b,
+        the detour |x-a| + |x-b| - |a-b| (or |x-a| + |a-b| - |x-b| beyond a) is at most twice
+        the length of the tolerance vector. Only pairs that pass the screen get the exact
+        per-column test, so the result is the same as testing every pair.
+        """
+        found = np.zeros(len(rows), dtype=bool)
+        parents = np.full((len(rows), 2), -1)
+        if len(pool) < 3 or len(rows) == 0:
             return found, parents
-        points = Z[members]
-        neighbours = NearestNeighbors(n_neighbors=k + 1).fit(points).kneighbors(points)[1][:, 1:]
-        first, second = np.triu_indices(k, 1)
-        for start in range(0, len(members), 2000):
-            block = slice(start, start + 2000)
-            s = points[block][:, None, :]
-            a = points[neighbours[block][:, first]]
-            b = points[neighbours[block][:, second]]
-            direction = b - a
-            length2 = (direction ** 2).sum(axis=2)
-            safe = np.where(length2 > 0, length2, 1.0)
-            t = ((s - a) * direction).sum(axis=2) / safe
-            residual = np.sqrt(((s - a - t[:, :, None] * direction) ** 2).sum(axis=2))
-            ok = (length2 > 0) & (t > 1e-6) & (t < 1 - 1e-6) & (residual <= self.tolerance * np.sqrt(safe))
-            hit = ok.any(axis=1)
-            best = np.argmax(ok, axis=1)
-            rows = np.arange(start, min(start + 2000, len(members)))
-            found[rows] = hit
-            parents[rows, 0] = neighbours[rows, first[best]]
-            parents[rows, 1] = neighbours[rows, second[best]]
-        return found, np.where(found[:, None], members[parents], -1)
+        k1 = min(self.n_candidates, len(pool) - 1)
+        k2 = min(n_partners, len(pool) - 1)
+        Zp = Z[pool]
+        index = NearestNeighbors().fit(Zp)
+        same = rows is pool or (len(rows) == len(pool) and np.array_equal(rows, pool))
+        if same:
+            near = index.kneighbors(Zp, n_neighbors=max(k1, k2) + 1, return_distance=False)
+            cand, partners = near[:, :k1 + 1], near[:, 1:k2 + 1]
+        else:
+            cand = index.kneighbors(Z[rows], n_neighbors=k1 + 1, return_distance=False)
+            partners = index.kneighbors(Zp, n_neighbors=k2 + 1, return_distance=False)[:, 1:]
+        position = {row: i for i, row in enumerate(pool)}
+        own_all = np.array([position.get(r, -1) for r in rows])
+        partner_length = np.sqrt(((Zp[partners] - Zp[:, None, :]) ** 2).sum(axis=2))   # |a-b|
+        screen = 2.0 * np.sqrt((tol ** 2).sum()) + 1e-9
+        t_low = -1.0 if self.allow_extrapolation else 0.01
+        d = Z.shape[1]
+        chunk = max(1, int(2e6 // (k1 * k2 * max(d, 1))))
+        for start in range(0, len(rows), chunk):
+            block = np.arange(start, min(start + chunk, len(rows)))
+            own = own_all[block]
+            a_idx = cand[block]
+            # drop the row itself from its own candidates, keep k1 of them
+            keep = a_idx != own[:, None]
+            if keep.all(axis=1).any():
+                a_idx = np.array([row[mask][:k1] for row, mask in zip(a_idx, keep)])
+            else:
+                a_idx = a_idx[keep].reshape(len(block), -1)[:, :k1]
+            b_idx = partners[a_idx]                                   # (c, k1, k2)
+            x = Z[rows[block]]
+            xa = np.sqrt(((Zp[a_idx] - x[:, None, :]) ** 2).sum(axis=2))          # (c, k1)
+            diff = Zp[b_idx]
+            diff -= x[:, None, None, :]
+            xb = np.sqrt(np.einsum("ckpd,ckpd->ckp", diff, diff))                 # (c, k1, k2)
+            ab = partner_length[a_idx]
+            detour = xa[..., None] + xb - ab
+            if self.allow_extrapolation:
+                detour = np.minimum(detour, xa[..., None] + ab - xb)
+            ci, ki, pi = np.nonzero((detour <= screen) & (b_idx != own[:, None, None]))
+            if len(ci) == 0:
+                continue
+            xs = x[ci]
+            a = Zp[a_idx[ci, ki]]
+            direction = Zp[b_idx[ci, ki, pi]] - a
+            length2 = (direction ** 2).sum(axis=1)
+            t = ((xs - a) * direction).sum(axis=1) / np.where(length2 > 0, length2, 1.0)
+            worst = (np.abs(xs - a - t[:, None] * direction) / tol).max(axis=1)
+            long_enough = (np.abs(direction) >= long_min).sum(axis=1) >= 2
+            in_range = (t >= t_low) & (t <= 0.99) & ~((t > -0.01) & (t < 0.01))
+            ok = (worst <= 1.0) & long_enough & in_range & (length2 > 0)
+            if not ok.any():
+                continue
+            ci, ki, pi, worst = ci[ok], ki[ok], pi[ok], worst[ok]
+            order = np.lexsort((worst, ci))            # best (smallest worst ratio) first per row
+            first = np.r_[True, ci[order][1:] != ci[order][:-1]]
+            pick = order[first]
+            rows_hit = block[ci[pick]]
+            found[rows_hit] = True
+            parents[rows_hit, 0] = pool[a_idx[ci[pick], ki[pick]]]
+            parents[rows_hit, 1] = pool[b_idx[ci[pick], ki[pick], pi[pick]]]
+        return found, parents
 
-    def scan(self, state: AuditState) -> dict | None:
-        """Find synthetic rows: returns their parents and the leaking train and test rows."""
-        cache_key = (id(state.data), tuple(state.train_idx[:5]), len(state.train_idx), len(state.test_idx))
-        if cache_key in self._cache:
-            return self._cache[cache_key]
-        result = None
-        numeric = self._numeric(state)
-        rows = np.concatenate([state.train_idx, state.test_idx])
+    def _search(self, Z, tol, long_min, members):
+        """Hits and parents for every member of one class.
+
+        The first pass checks each candidate parent's nearest rows as second parents.
+        Synthetic rows crowd around their parents and push the second parent down that
+        list, so later passes drop the rows already found and look twice as far, until
+        nothing new is found (at most `max_passes` passes). Crowding needs many synthetic
+        rows, so later passes run only when the first found at least `min_hits` rows.
+        """
+        found = np.zeros(len(members), dtype=bool)
+        parents = np.full((len(members), 2), -1)
+        for step in range(self.max_passes):
+            if step and (found.sum() < self.min_hits or (~found).sum() < 3):
+                break
+            idx = np.flatnonzero(~found)
+            rest = members[idx]
+            new, new_parents = self._pass(Z, tol, long_min, rest, rest, self.n_partners * 2 ** step)
+            if step and not new.any():
+                break
+            found[idx] = new
+            parents[idx] = np.where(new[:, None], new_parents, parents[idx])
+        return found, parents
+
+    # --- scan ----------------------------------------------------------------------------
+
+    def _detect_synthetic(self, state: AuditState) -> dict:
+        """Which rows look synthetic, whatever the split. Cached per data and row set."""
+        rows = np.sort(np.concatenate([state.train_idx, state.test_idx]))
+        key = (id(state.data), len(rows), int(rows.sum()))
+        cached = self._cache.get(key)
+        if cached is not None and cached[0] is state.data:
+            return cached[1]
+
         y = state.data[state.target]
-        task = detect_task(y.iloc[rows])
-        if task != "regression" and len(numeric) >= 2 and len(rows) <= self.max_rows:
-            values = state.data[numeric].to_numpy(dtype=float)
-            mean = np.nanmean(values[rows], axis=0)
-            std = np.nanstd(values[rows], axis=0)
-            std[std == 0] = 1.0
-            Z = np.nan_to_num((values - mean) / std)
-            labels = y.astype(str).to_numpy()
-
-            per_class = {}
-            for label in np.unique(labels[rows]):
-                members = rows[labels[rows] == label]
-                found, parents = self._on_segment(Z, members)
-                per_class[label] = (members, found, parents)
-            cleanest = min(per_class, key=lambda c: per_class[c][1].mean())
-            baseline = per_class[cleanest][1].mean()
-
-            synthetic, parent_pairs = [], []
-            shares = {}
-            for label, (members, found, parents) in per_class.items():
-                share = found.mean()
-                shares[label] = float(share)
-                if label != cleanest and share >= self.min_share and share >= self.min_ratio * max(baseline, 1e-4):
-                    synthetic.append(members[found])
-                    parent_pairs.append(parents[found])
-            if synthetic:
-                synthetic = np.concatenate(synthetic)
-                parent_pairs = np.concatenate(parent_pairs)
-                in_train = np.isin(synthetic, state.train_idx)
-                in_test = np.isin(synthetic, state.test_idx)
-                parent_in_test = np.isin(parent_pairs, state.test_idx).any(axis=1)
-                parent_in_train = np.isin(parent_pairs, state.train_idx).any(axis=1)
-                result = {
-                    "synthetic_rows": synthetic,
-                    "leaking_train_rows": synthetic[in_train & parent_in_test],
-                    "leaking_test_rows": synthetic[in_test & parent_in_train],
-                    "class_shares": shares,
-                    "columns": numeric,
-                }
-        self._cache[cache_key] = result
+        numeric = self._numeric(state)
+        if detect_task(y.iloc[rows]) == "regression":
+            result = {"status": "not_applicable", "reason": "regression"}
+        elif len(numeric) < 2:
+            result = {"status": "cannot_assess", "reason": "fewer than 2 informative numeric columns"}
+        elif len(rows) > self.max_rows:
+            result = {"status": "cannot_assess", "reason": f"more than {self.max_rows} rows"}
+        else:
+            result = self._scan_classes(state, rows, numeric)
+        self._cache[key] = (state.data, result)
         return result
+
+    def _scan_classes(self, state: AuditState, rows: np.ndarray, numeric: list[str]) -> dict:
+        from scipy.stats import binomtest
+
+        values = state.data[numeric].to_numpy(dtype=float)
+        quanta = column_quanta(values[rows])
+        mean = np.nanmean(values[rows], axis=0)
+        std = np.nanstd(values[rows], axis=0)
+        std[std == 0] = 1.0
+        Z = np.nan_to_num((values - mean) / std)
+        tol = quanta / std * 1.0001 + 1e-9
+        long_min = 10 * quanta / std
+        labels = state.data[state.target].astype(str).to_numpy()
+        rng = state.rng(STREAM_DETECT)
+
+        per_class, shuffled_rate = {}, {}
+        for label in np.unique(labels[rows]):
+            members = rows[labels[rows] == label]
+            per_class[label] = (members, *self._search(Z, tol, long_min, members))
+            # chance baseline: the same class with each column shuffled independently
+            Zs = Z.copy()
+            for j in range(Z.shape[1]):
+                Zs[members, j] = Z[members, j][rng.permutation(len(members))]
+            shuffled_rate[label] = float(self._search(Zs, tol, long_min, members)[0].mean())
+
+        rates = {label: float(found.mean()) for label, (_, found, _) in per_class.items()}
+        control = min(rates, key=rates.get)
+        tested = [label for label in per_class if label != control]
+        chance = {label: max(rates[control], shuffled_rate[label]) + self.chance_floor for label in per_class}
+        p_values, flagged = {}, []
+        for label in tested:
+            members, found, _ = per_class[label]
+            hits = int(found.sum())
+            p = binomtest(hits, len(members), min(chance[label], 1.0), alternative="greater").pvalue
+            p_values[label] = float(p)
+            if hits >= self.min_hits and p < self.alpha / max(len(tested), 1):
+                flagged.append(label)
+
+        decimals = int(round(-np.log10(quanta.max())))
+        base = {"columns": numeric, "decimals": decimals, "hit_rates": rates, "chance_rates": chance,
+                "p_values": p_values, "control_class": control,
+                "chance_hits": int(sum(per_class[c][1].sum() for c in per_class if c not in flagged))}
+        if not flagged:
+            if all(chance[label] > self.max_chance for label in tested) and tested:
+                return {**base, "status": "cannot_assess",
+                        "reason": f"values are too coarse (about {decimals} decimals) to separate "
+                                  "synthetic rows from chance"}
+            return {**base, "status": "clean"}
+        synthetic = np.concatenate([per_class[c][0][per_class[c][1]] for c in flagged])
+        parents = np.concatenate([per_class[c][2][per_class[c][1]] for c in flagged])
+        order = np.argsort(synthetic)
+        return {**base, "status": "synthetic", "flagged_classes": flagged,
+                "synthetic_rows": synthetic[order], "parents": parents[order]}
+
+    def scan(self, state: AuditState) -> dict:
+        """Synthetic rows and, for this split, which of them cross it."""
+        found = self._detect_synthetic(state)
+        if found["status"] != "synthetic":
+            return found
+        synthetic, parents = found["synthetic_rows"], found["parents"]
+        in_train = np.isin(synthetic, state.train_idx)
+        in_test = np.isin(synthetic, state.test_idx)
+        parent_in_test = np.isin(parents, state.test_idx).any(axis=1)
+        parent_in_train = np.isin(parents, state.train_idx).any(axis=1)
+        leaking_train = synthetic[in_train & parent_in_test]
+        test_parents = np.unique(parents[in_train & parent_in_test])
+        test_parents = test_parents[np.isin(test_parents, state.test_idx)]
+        synthetic_test = synthetic[in_test]
+        return {**found, "leaking_train_rows": leaking_train,
+                "leaking_test_rows": synthetic[in_test & parent_in_train],
+                "synthetic_test_rows": synthetic_test,
+                "test_parents_of_training_rows": test_parents,
+                "leak": len(leaking_train) + len(synthetic_test) >= self.min_leak_rows}
 
     def detect(self, state: AuditState) -> Finding:
         result = self.scan(state)
-        if result is None:
-            return self._no_leak("No sign of oversampling before the split.")
-        n_train = len(result["leaking_train_rows"])
-        n_test = len(result["leaking_test_rows"])
-        details = {k: v for k, v in result.items()}
-        if n_train + n_test == 0:
-            return self._no_leak(f"{len(result['synthetic_rows'])} rows look synthetic, but none cross the split.",
-                                 **details)
-        share = n_test / len(state.test_idx)
-        message = (f"{len(result['synthetic_rows'])} rows look like SMOTE-style synthetic rows: {n_train} training "
-                   f"rows were made from test rows, and {n_test} test rows ({share:.1%}) from training rows.")
-        return Finding(self.leak_type, True, n_test, share, message, details)
+        status = result["status"]
+        details = {k: v for k, v in result.items() if k != "leak"}
+        if status == "not_applicable":
+            return self._no_leak("Not checked: oversampling only applies to classification.", **details)
+        if status == "cannot_assess":
+            return self._no_leak(f"Cannot assess oversampling: {result['reason']}.", **details)
+        if status == "clean":
+            message = "No sign of oversampling before the split."
+            if result["chance_hits"]:
+                message += (f" {result['chance_hits']} rows line up with two others by chance, as expected "
+                            f"for data stored with about {result['decimals']} decimals.")
+            return self._no_leak(message, **details)
+        n_synthetic = len(result["synthetic_rows"])
+        if not result["leak"]:
+            return self._no_leak(f"{n_synthetic} training rows look synthetic, with all parents in training: "
+                                 "consistent with oversampling after the split, which is correct.", **details)
+        details["status"] = "detected"
+        affected = np.union1d(result["synthetic_test_rows"], result["test_parents_of_training_rows"])
+        share = len(affected) / len(state.test_idx)
+        message = (f"{n_synthetic} rows look like SMOTE-style synthetic rows: "
+                   f"{len(result['leaking_train_rows'])} training rows were made from test rows, and "
+                   f"{len(result['synthetic_test_rows'])} test rows are synthetic. {len(affected)} test rows "
+                   f"({share:.1%}) are affected.")
+        return Finding(self.leak_type, True, len(affected), share, message, details)
+
+    def resample_targets(self, state: AuditState, flagged) -> dict:
+        """Each flagged class's size relative to the largest class in the leaky training set."""
+        labels = state.data[state.target].astype(str).to_numpy()[state.train_idx]
+        counts = pd.Series(labels).value_counts()
+        largest = counts.max()
+        return {label: float(counts.get(label, 0) / largest) for label in flagged}
 
     def fix(self, state: AuditState) -> AuditState:
+        """Remove every synthetic row, then re-apply oversampling to the training rows only."""
         result = self.scan(state)
-        if result is None:
+        if result["status"] != "synthetic" or not result["leak"]:
             return state
-        train = np.setdiff1d(state.train_idx, result["leaking_train_rows"])
-        test = np.setdiff1d(state.test_idx, result["leaking_test_rows"])
-        return state.with_split(train, test)
+        synthetic = result["synthetic_rows"]
+        targets = self.resample_targets(state, result["flagged_classes"])
+        fixed = state.with_split(np.setdiff1d(state.train_idx, synthetic), np.setdiff1d(state.test_idx, synthetic))
+        return replace(fixed, resample={"method": "smote", "k": 5, "targets": targets})
 
     def filter(self, state: AuditState) -> AuditState:
-        """Without retraining, only the synthetic test rows can be removed."""
+        """Without retraining: drop synthetic test rows and test rows that parented training rows."""
         result = self.scan(state)
-        if result is None:
+        if result["status"] != "synthetic" or not result["leak"]:
             return state
-        return drop_test_rows(state, result["leaking_test_rows"])
+        return drop_test_rows(state, np.union1d(result["synthetic_test_rows"],
+                                                result["test_parents_of_training_rows"]))
 
 
 def batch_confounding(state: AuditState, batch_col: str) -> Finding:

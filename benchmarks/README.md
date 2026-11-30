@@ -55,3 +55,29 @@ Two test files guard the benchmark and what it found:
   3. A proxy was missed when group leakage was also present. The proxy check now uses grouped cross-validation when a group column is given.
 
 The full benchmark is not part of the test suite because it takes about 10 minutes.
+
+# Oversampling robustness
+
+`oversampling_robustness.py` stress-tests the oversampling (SMOTE before the split) detector with
+imbalanced-learn's oversamplers. imbalanced-learn is needed for this benchmark only; leakshap itself does
+not depend on it.
+
+```bash
+python benchmarks/oversampling_robustness.py            # 3 seeds, about a minute
+python benchmarks/oversampling_robustness.py --quick    # 1 seed, fewer cases
+```
+
+| Group | Cases |
+| --- | --- |
+| Variants | SMOTE, Borderline-SMOTE, ADASYN, SMOTE-NC, SVM-SMOTE, SMOTE-ENN, SMOTE-Tomek |
+| Rounding | values stored with 12 down to 1 decimals |
+| Transforms after SMOTE | standard, min-max, log |
+| Size and shape | 2 to 50 numeric columns, imbalance 1:2 to 1:49, partial fills, 20,000 rows |
+| Clean data | iris, wine, breast cancer, digits, an integer grid, lag features, exact derived columns |
+| LeakBench | every LeakBench scenario, with and without SMOTE planted |
+| Fix | corrected score against an oracle that removes the true synthetic rows |
+
+It reports recall (share of synthetic rows found), precision (share of flagged rows that are synthetic)
+and false alarms, scores the acceptance targets of the implementation plan, and draws recall and
+precision against the number of decimals stored. Results: `results/oversampling_robustness.md`, every run
+in `results/oversampling_robustness.csv`, and `results/oversampling_recall_curve.png`.

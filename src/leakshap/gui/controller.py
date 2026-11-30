@@ -203,6 +203,7 @@ def headline(result: AuditResult) -> dict[str, str]:
         "chance": fmt(result.chance),
         "basis": interval_text(result),
         "single": fmt_ci(single.inflation_ci) if single else "–",
+        "without_oversampling": fmt(result.extra_scores.get("corrected_without_oversampling")),
     }
 
 
