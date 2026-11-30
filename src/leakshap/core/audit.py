@@ -47,6 +47,8 @@ def scaled_progress(progress, start: float, end: float):
 
 
 MIN_TEST_GROUPS = 10
+MIN_TEST_CLASS = 10      # test rows of the smaller class below this: the score is unreliable
+MIN_TEST_ROWS = 30       # test rows below this (no groups): the interval is unreliable
 
 
 def method_name(boot) -> str:
@@ -61,6 +63,22 @@ def interval_basis(boot, repeats=None) -> str:
     if boot.scope == "pooled" and repeats is not None:
         text += f", pooled over {len(repeats.seeds) + 1} splits"
     return text
+
+
+def small_test_warnings(state, task: str, rows: np.ndarray, grouped: bool) -> list[str]:
+    """Warnings when the corrected test set is too small for a reliable score or interval."""
+    warnings = []
+    target = state.data[state.target]
+    if task != "regression":
+        classes = np.unique(target.astype(str))
+        counts = pd.Series(target.to_numpy()[rows].astype(str)).value_counts().reindex(classes, fill_value=0)
+        if counts.min() < MIN_TEST_CLASS:
+            warnings.append(f"Only {counts.min()} test rows are in the smaller class ('{counts.idxmin()}') after "
+                            f"the fixes; with fewer than {MIN_TEST_CLASS}, the score and its interval are unreliable.")
+    if not grouped and state.group_col is None and len(rows) < MIN_TEST_ROWS:
+        warnings.append(f"Only {len(rows)} test rows are left after the fixes and there is no group column; "
+                        f"with fewer than {MIN_TEST_ROWS}, the interval is unreliable.")
+    return warnings
 
 
 @dataclass
@@ -387,6 +405,7 @@ class Audit:
             if n_groups < MIN_TEST_GROUPS:
                 warnings.append(f"Only {n_groups} groups of '{unit_name}' are in the corrected test set; "
                                 "the interval is unreliable.")
+        warnings += small_test_warnings(self.state, self.task, test_rows(game), units is not None)
         reported = m(self.predictions) if self.predictions is not None else None
         chance = chance_score(m, self.state.data[self.state.target].iloc[self.state.test_idx])
         if not np.isnan(game.corrected) and chance is not None:
