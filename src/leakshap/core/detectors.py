@@ -689,47 +689,77 @@ class OversamplingDetector(Detector):
 
     def _pass(self, Z: np.ndarray, tol: np.ndarray, long_min: np.ndarray, rows: np.ndarray,
               pool: np.ndarray, n_partners: int) -> tuple[np.ndarray, np.ndarray]:
-        """Test each of `rows` against pairs of `pool` rows. Returns hits and parents (data row indices)."""
+        """Test each of `rows` against pairs of `pool` rows. Returns hits and parents (data row indices).
+
+        A cheap screen comes first: if x lies within the tolerance of the line through a and b,
+        the detour |x-a| + |x-b| - |a-b| (or |x-a| + |a-b| - |x-b| beyond a) is at most twice
+        the length of the tolerance vector. Only pairs that pass the screen get the exact
+        per-column test, so the result is the same as testing every pair.
+        """
         found = np.zeros(len(rows), dtype=bool)
         parents = np.full((len(rows), 2), -1)
         if len(pool) < 3 or len(rows) == 0:
             return found, parents
         k1 = min(self.n_candidates, len(pool) - 1)
         k2 = min(n_partners, len(pool) - 1)
-        index = NearestNeighbors().fit(Z[pool])
-        cand = index.kneighbors(Z[rows], n_neighbors=k1 + 1, return_distance=False)
-        partners = index.kneighbors(Z[pool], n_neighbors=k2 + 1, return_distance=False)[:, 1:]
+        Zp = Z[pool]
+        index = NearestNeighbors().fit(Zp)
+        same = rows is pool or (len(rows) == len(pool) and np.array_equal(rows, pool))
+        if same:
+            near = index.kneighbors(Zp, n_neighbors=max(k1, k2) + 1, return_distance=False)
+            cand, partners = near[:, :k1 + 1], near[:, 1:k2 + 1]
+        else:
+            cand = index.kneighbors(Z[rows], n_neighbors=k1 + 1, return_distance=False)
+            partners = index.kneighbors(Zp, n_neighbors=k2 + 1, return_distance=False)[:, 1:]
         position = {row: i for i, row in enumerate(pool)}
-        d = Z.shape[1]
-        chunk = max(1, int(4e6 // (k1 * k2 * max(d, 1))))
+        own_all = np.array([position.get(r, -1) for r in rows])
+        partner_length = np.sqrt(((Zp[partners] - Zp[:, None, :]) ** 2).sum(axis=2))   # |a-b|
+        screen = 2.0 * np.sqrt((tol ** 2).sum()) + 1e-9
         t_low = -1.0 if self.allow_extrapolation else 0.01
+        d = Z.shape[1]
+        chunk = max(1, int(2e6 // (k1 * k2 * max(d, 1))))
         for start in range(0, len(rows), chunk):
             block = np.arange(start, min(start + chunk, len(rows)))
-            own = np.array([position.get(r, -1) for r in rows[block]])
+            own = own_all[block]
             a_idx = cand[block]
             # drop the row itself from its own candidates, keep k1 of them
             keep = a_idx != own[:, None]
-            a_idx = np.array([row[mask][:k1] for row, mask in zip(a_idx, keep)])
+            if keep.all(axis=1).any():
+                a_idx = np.array([row[mask][:k1] for row, mask in zip(a_idx, keep)])
+            else:
+                a_idx = a_idx[keep].reshape(len(block), -1)[:, :k1]
             b_idx = partners[a_idx]                                   # (c, k1, k2)
-            x = Z[rows[block]][:, None, None, :]
-            a = Z[pool[a_idx]][:, :, None, :]
-            b = Z[pool[b_idx]]
-            direction = b - a
-            length2 = (direction ** 2).sum(axis=3)
-            t = ((x - a) * direction).sum(axis=3) / np.where(length2 > 0, length2, 1.0)
-            residual = np.abs(x - a - t[..., None] * direction) / tol
-            worst = residual.max(axis=3)
-            long_enough = (np.abs(direction) >= long_min).sum(axis=3) >= 2
-            in_range = ((t >= t_low) & (t <= 0.99)) & ~((t > -0.01) & (t < 0.01))
-            not_self = b_idx != own[:, None, None]
-            ok = (worst <= 1.0) & long_enough & in_range & not_self & (length2 > 0)
-            score = np.where(ok, worst, np.inf).reshape(len(block), -1)
-            best = score.argmin(axis=1)
-            hit = np.isfinite(score[np.arange(len(block)), best])
-            found[block] = hit
-            ai, bj = np.unravel_index(best, (k1, k2))
-            parents[block, 0] = np.where(hit, pool[a_idx[np.arange(len(block)), ai]], -1)
-            parents[block, 1] = np.where(hit, pool[b_idx[np.arange(len(block)), ai, bj]], -1)
+            x = Z[rows[block]]
+            xa = np.sqrt(((Zp[a_idx] - x[:, None, :]) ** 2).sum(axis=2))          # (c, k1)
+            diff = Zp[b_idx]
+            diff -= x[:, None, None, :]
+            xb = np.sqrt(np.einsum("ckpd,ckpd->ckp", diff, diff))                 # (c, k1, k2)
+            ab = partner_length[a_idx]
+            detour = xa[..., None] + xb - ab
+            if self.allow_extrapolation:
+                detour = np.minimum(detour, xa[..., None] + ab - xb)
+            ci, ki, pi = np.nonzero((detour <= screen) & (b_idx != own[:, None, None]))
+            if len(ci) == 0:
+                continue
+            xs = x[ci]
+            a = Zp[a_idx[ci, ki]]
+            direction = Zp[b_idx[ci, ki, pi]] - a
+            length2 = (direction ** 2).sum(axis=1)
+            t = ((xs - a) * direction).sum(axis=1) / np.where(length2 > 0, length2, 1.0)
+            worst = (np.abs(xs - a - t[:, None] * direction) / tol).max(axis=1)
+            long_enough = (np.abs(direction) >= long_min).sum(axis=1) >= 2
+            in_range = (t >= t_low) & (t <= 0.99) & ~((t > -0.01) & (t < 0.01))
+            ok = (worst <= 1.0) & long_enough & in_range & (length2 > 0)
+            if not ok.any():
+                continue
+            ci, ki, pi, worst = ci[ok], ki[ok], pi[ok], worst[ok]
+            order = np.lexsort((worst, ci))            # best (smallest worst ratio) first per row
+            first = np.r_[True, ci[order][1:] != ci[order][:-1]]
+            pick = order[first]
+            rows_hit = block[ci[pick]]
+            found[rows_hit] = True
+            parents[rows_hit, 0] = pool[a_idx[ci[pick], ki[pick]]]
+            parents[rows_hit, 1] = pool[b_idx[ci[pick], ki[pick], pi[pick]]]
         return found, parents
 
     def _search(self, Z, tol, long_min, members):
@@ -738,12 +768,13 @@ class OversamplingDetector(Detector):
         The first pass checks each candidate parent's nearest rows as second parents.
         Synthetic rows crowd around their parents and push the second parent down that
         list, so later passes drop the rows already found and look twice as far, until
-        nothing new is found (at most `max_passes` passes).
+        nothing new is found (at most `max_passes` passes). Crowding needs many synthetic
+        rows, so later passes run only when the first found at least `min_hits` rows.
         """
         found = np.zeros(len(members), dtype=bool)
         parents = np.full((len(members), 2), -1)
         for step in range(self.max_passes):
-            if step and (not found.any() or (~found).sum() < 3):
+            if step and (found.sum() < self.min_hits or (~found).sum() < 3):
                 break
             idx = np.flatnonzero(~found)
             rest = members[idx]
