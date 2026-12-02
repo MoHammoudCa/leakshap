@@ -9,9 +9,9 @@ import time
 
 import pytest
 
-from gui_support import gui_unavailable, import_tkinter
+from gui_support import import_tkinter, start_window
 
-tk = import_tkinter(module_level=True)
+import_tkinter(module_level=True)   # skip (or fail, when required) without Tkinter
 
 from test_gui_controller import _write_case  # noqa: E402
 
@@ -20,10 +20,7 @@ from test_gui_controller import _write_case  # noqa: E402
 def app():
     from leakshap.gui.app import App
 
-    try:
-        window = App()
-    except tk.TclError as exc:
-        gui_unavailable(f"No display: {exc}")
+    window = start_window(App)
     window.errors = []
     window._error = window.errors.append
     window.withdraw()
