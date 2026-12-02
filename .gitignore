@@ -13,3 +13,7 @@ htmlcov/
 .DS_Store
 .idea/
 .vscode/
+
+# Outputs of the examples and of quick benchmark runs (the full benchmark results are committed)
+examples/*/output/
+benchmarks/results/*_quick.*
