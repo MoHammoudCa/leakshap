@@ -18,9 +18,12 @@ For development:
 ```bash
 git clone https://github.com/MoHammoudCa/leakshap.git
 cd leakshap
-pip install -e ".[dev]"
-pytest --cov=src/leakshap/core
+pip install -e ".[dev,gui]"
+pytest --cov=src/leakshap/core       # on Linux without a screen: xvfb-run -a pytest --cov=src/leakshap/core
 ```
+
+GUI tests skip on a machine without Tkinter or a screen. Where they must run (CI, before a pull request),
+set `REQUIRE_GUI_TESTS=1`: a missing Tkinter or screen then fails the tests instead of skipping them.
 
 ## Desktop interface
 

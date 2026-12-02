@@ -1,4 +1,4 @@
-import pytest
+from gui_support import import_tkinter
 
 import leakshap.__main__ as entry
 
@@ -12,7 +12,7 @@ def test_missing_tk_gives_install_help(monkeypatch, capsys):
 
 
 def test_missing_matplotlib_is_only_a_note(monkeypatch, capsys):
-    pytest.importorskip("tkinter")
+    import_tkinter()
     opened = []
     monkeypatch.setattr(entry, "missing_parts", lambda: (True, False))
     import leakshap.gui.app as app
