@@ -388,6 +388,7 @@ class HiddenGroupDetector(GroupLeakageDetector):
 
 
 NUMERIC_DATE = r"^\s*(\d{1,2})[/.\-](\d{1,2})[/.\-](\d{2,4})\b"
+TIME_ZONE = r"\d{1,2}:\d{2}(?::\d{2}(?:\.\d+)?)?\s*(?:[Zz]|[+-]\d{2}(?::?\d{2})?)$"   # a zone after a time
 
 
 def parse_time(series: pd.Series, date_format: str | None = None) -> tuple[np.ndarray, str | None]:
@@ -398,7 +399,9 @@ def parse_time(series: pd.Series, date_format: str | None = None) -> tuple[np.nd
     are read day/month or month/day according to the data: a first number above 12
     means day/month, a second number above 12 means month/day. When nothing decides
     it, they are read month/day (pandas' default) and the note says so. Times with
-    UTC offsets are converted to UTC.
+    UTC offsets are converted to UTC; dates without one count as UTC. A column mixing
+    both is read in two groups (pandas versions disagree on such a column) and the
+    note says so.
     """
     name = series.name
     if series.isna().any():
@@ -407,7 +410,23 @@ def parse_time(series: pd.Series, date_format: str | None = None) -> tuple[np.nd
         return series.to_numpy(dtype=float), None
     if pd.api.types.is_datetime64_any_dtype(series):
         return seconds_since_epoch(pd.to_datetime(series, utc=True)), None
-    text = series.astype(str)
+    text = series.astype(str).str.strip()
+    zoned = text.str.contains(TIME_ZONE, regex=True).to_numpy()
+    if not zoned.any() or zoned.all():
+        return read_text_dates(text, date_format, text)
+    values = np.empty(len(text))
+    notes = []
+    for part in (zoned, ~zoned):
+        values[part], note = read_text_dates(text[part], date_format, text)
+        if note is not None and note not in notes:
+            notes.append(note)
+    notes.append(f"Some dates in '{name}' have a time zone and others do not; dates without one were read as UTC.")
+    return values, " ".join(notes)
+
+
+def read_text_dates(text: pd.Series, date_format: str | None, whole: pd.Series) -> tuple[np.ndarray, str | None]:
+    """Read text dates all written the same way; day/month order is decided on the `whole` column."""
+    name = whole.name
     if date_format is not None:
         try:
             return seconds_since_epoch(pd.to_datetime(text, format=date_format, utc=True)), None
@@ -417,7 +436,7 @@ def parse_time(series: pd.Series, date_format: str | None = None) -> tuple[np.nd
         return seconds_since_epoch(pd.to_datetime(text, format="ISO8601", utc=True)), None
     except (ValueError, TypeError):
         pass
-    day_first, note = day_or_month_first(text)
+    day_first, note = day_or_month_first(whole)
     try:
         return seconds_since_epoch(pd.to_datetime(text, format="mixed", dayfirst=day_first, utc=True)), note
     except (ValueError, TypeError) as exc:

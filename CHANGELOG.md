@@ -41,7 +41,9 @@
   `date_format` if any, otherwise ISO 8601 first, then day/month or month/day as the data shows (a first
   number above 12 means day/month, a second above 12 means month/day). When nothing decides it, dates are
   read month/day as before and the temporal finding carries a note; a column mixing both conventions is an
-  input error.
+  input error. Dates with and without a time zone in one column are read in two groups (those without count
+  as UTC), so every pandas version gives the same result (pandas 2.3 applied one row's offset to the others),
+  and the finding notes the mix.
 - GUI tests: with `REQUIRE_GUI_TESTS=1` a missing Tkinter or display fails them instead of skipping them,
   and a failed Tk start is retried up to three times (Windows CI machines sometimes cannot read Tcl's
   init.tcl). CI sets the switch, runs the GUI tests on Ubuntu on a virtual display as well as on Windows,

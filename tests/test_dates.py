@@ -17,11 +17,27 @@ def seconds(*stamps):
     return np.array([pd.to_datetime(stamp, utc=True).value / 1e9 for stamp in stamps])
 
 
-def test_iso_dates_are_read_exactly_even_with_time_zones():
+def test_iso_dates_are_read_exactly_with_or_without_time_zones():
+    values, note = parse_time(pd.Series(["2021-03-04", "2021-03-05 08:30"], name="t"))
+    assert note is None
+    np.testing.assert_allclose(values, seconds("2021-03-04", "2021-03-05 08:30"))
+    values, note = parse_time(pd.Series(["2021-03-04T10:00:00+02:00", "2021-03-04T09:00:00Z"], name="t"))
+    assert note is None
+    np.testing.assert_allclose(values, seconds("2021-03-04T08:00:00Z", "2021-03-04T09:00:00Z"))
+
+
+def test_dates_with_and_without_a_time_zone_read_the_same_on_every_pandas_version():
+    # pandas 2.3 applies the +02:00 of one row to the row without a zone; pandas 2.0 and 3 do not
     series = pd.Series(["2021-03-04", "2021-03-04T10:00:00+02:00", "2021-03-05 08:30"], name="t")
     values, note = parse_time(series)
-    assert note is None
     np.testing.assert_allclose(values, seconds("2021-03-04", "2021-03-04T08:00:00Z", "2021-03-05 08:30"))
+    assert "time zone" in note and "UTC" in note
+
+
+def test_day_first_is_decided_on_the_whole_column_when_zones_are_mixed():
+    values, note = parse_time(pd.Series(["25/03/2021 10:00 +02:00", "03/04/2021 09:00"], name="t"))
+    np.testing.assert_allclose(values, seconds("2021-03-25T08:00:00Z", "2021-04-03 09:00"))
+    assert "time zone" in note and "month/day" not in note
 
 
 def test_day_first_is_recognised_from_a_day_above_12():
