@@ -188,7 +188,7 @@ def interval_text(result: AuditResult) -> str:
     if boot is None:
         return "No bootstrap"
     what = "test rows" if boot.unit == "rows" else f"groups of {boot.unit}"
-    method = "BCa" if boot.method == "bca" else "Percentile"
+    method = "BCa" if boot.methods.get("inflation", boot.method) == "bca" else "Percentile"
     if boot.scope == "pooled" and result.repeats is not None:
         return f"{method}, resampling {what}, pooled over {len(result.repeats.seeds) + 1} splits"
     return f"{method}, resampling {what}, this split only"

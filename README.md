@@ -41,7 +41,8 @@ The window follows the audit in three tabs:
    prediction time.
 3. **Results**: the leaky and corrected scores with 95% confidence intervals (whole patients or users are
    resampled when there is a group column, each class is drawn separately for classification, and seed repeats
-   are pooled in; the single-split interval is BCa by default, the pooled one percentile), each leak's Shapley
+   are pooled in; the single-split interval is BCa by default, or percentile for a number based on fewer than 10
+   patients or rows, and the pooled one is percentile), each leak's Shapley
    share with its interval, how pairs of leaks combine, a chart, and buttons to run the preprocessing check and export
    `report.json`, `reproduce.py`, `fixed_split.csv`, `safe_pipeline.py` and `model_info_sheet.md`.
 

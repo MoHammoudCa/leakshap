@@ -51,9 +51,9 @@ MIN_TEST_CLASS = 10      # test rows of the smaller class below this: the score 
 MIN_TEST_ROWS = 30       # test rows below this (no groups): the interval is unreliable
 
 
-def method_name(boot) -> str:
-    """The interval method in a word or two."""
-    return "BCa" if boot.method == "bca" else "percentile"
+def method_name(boot, number: str = "inflation") -> str:
+    """The method of one interval (by default the inflation's, the headline) in a word."""
+    return "BCa" if boot.methods.get(number, boot.method) == "bca" else "percentile"
 
 
 def interval_basis(boot, repeats=None) -> str:
@@ -198,13 +198,14 @@ class AuditResult:
             result["bootstrap"] = {"n_boot": boot.n_boot, "n_used": boot.n_used,
                                    "leaky_ci95": boot.leaky_ci, "corrected_ci95": boot.corrected_ci,
                                    "ci_unit": boot.unit, "ci_scope": boot.scope, "n_units": boot.n_units,
-                                   "ci_method": boot.method, "ci_notes": boot.notes}
+                                   "ci_method": boot.method, "ci_methods": boot.methods, "ci_notes": boot.notes}
             if self.pooled is not None:
                 single = self.bootstrap
                 result["bootstrap"]["test_sample"] = {
                     "n_boot": single.n_boot, "n_used": single.n_used, "inflation_ci95": single.inflation_ci,
                     "leaky_ci95": single.leaky_ci, "corrected_ci95": single.corrected_ci,
-                    "shapley_ci95": single.shapley_ci, "ci_method": single.method, "ci_notes": single.notes}
+                    "shapley_ci95": single.shapley_ci, "ci_method": single.method, "ci_methods": single.methods,
+                    "ci_notes": single.notes}
         if self.baseline:
             b = self.baseline
             result["random_removal_baseline"] = {"n_removed": b.n_removed, "n_draws": b.n_draws,

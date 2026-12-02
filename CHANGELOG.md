@@ -5,11 +5,15 @@
 ### Changed
 - Bootstrap intervals for one split are now BCa (bias-corrected and accelerated, as in SciPy) instead of
   percentile, with 2,000 rounds by default. The acceleration comes from a jackknife that leaves out one unit
-  (row or group) at a time without retraining, or one of 1,000 blocks of units above 1,000 units. Each
-  interval falls back to percentile, with a note, when there are fewer than 10 units, when every round is on
-  one side of the observed value, or when leaving a unit out makes a score impossible to compute. The interval
-  pooled over seed repeats stays percentile. On Parkinson's the single-split inflation interval moves from
-  +1.10 to +4.81 (percentile) to +1.03 to +3.54 (BCa).
+  (row or group) at a time without retraining, or one of 1,000 blocks of units above 1,000 units. One rule
+  decides where BCa is used: a number based on fewer than 10 units (counted in the test sets it is computed
+  on: the leaky test set for the leaky score, the corrected one for the corrected score, both for the
+  inflation, every combination of fixes for a Shapley value) gets a percentile interval and a note, matching
+  the warning for fewer than 10 groups. BCa also falls back to percentile, with a note, when every round is
+  on one side of the observed value or when leaving a unit out makes a score impossible to compute. Each
+  interval's method is recorded (`ci_methods` in `report.json`) and named in the summary and the GUI. The
+  interval pooled over seed repeats stays percentile. On Parkinson's (9 patients left in the corrected test
+  set) the leaky score uses BCa and the other single-split intervals stay percentile.
 - For classification, the bootstrap draws each class separately, so every round keeps both classes and their
   observed counts and no round is lost for lack of a class. Units holding several classes form their own
   stratum.

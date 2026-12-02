@@ -8,6 +8,7 @@ from scipy import stats
 from leakshap import Audit, InputError, get_metric
 from leakshap.core.state import AuditState
 from leakshap.core.uncertainty import bca_interval, bootstrap_game, draw_counts
+from leakshap.core.uncertainty import test_rows as scored_rows
 
 
 def grouped_data(n_people=60, visits=10, person_effect=3.0, seed=0, hidden=False):
@@ -235,3 +236,35 @@ def test_bca_falls_back_with_fewer_than_ten_units():
     result = audit.quantify(n_boot=200, n_repeats=0)
     assert result.bootstrap.method == "percentile"
     assert any("fewer than 10" in note for note in result.bootstrap.notes)
+
+
+def test_bca_counts_the_units_behind_each_number():
+    # 24 patients in the leaky test set, but only 6 left in the corrected one
+    audit = Audit(grouped_data(n_people=24))
+    audit.detect()
+    result = audit.quantify(n_boot=300, n_repeats=0)
+    boot = result.bootstrap
+    rows = scored_rows(result.game)
+    corrected_groups = len(np.unique(audit.state.data["pid"].to_numpy()[rows]))
+    assert boot.n_units >= 10 and corrected_groups < 10
+    assert boot.method == "bca"                       # the leaky score still has enough units
+    note = " ".join(boot.notes)
+    assert "leaky score" not in note
+    for name in ("corrected score", "inflation", "Shapley value of group_leakage"):
+        assert name in note
+    assert f"{corrected_groups} units" in note
+    for ci, samples in ((boot.corrected_ci, boot.corrected_samples), (boot.inflation_ci, boot.inflation_samples),
+                        (boot.shapley_ci["group_leakage"], boot.shapley_samples[:, 0])):
+        np.testing.assert_allclose(ci, np.percentile(samples, [2.5, 97.5]))
+    assert any(f"Only {corrected_groups} groups" in w for w in result.warnings)   # same count as the warning
+
+
+def test_each_interval_is_labelled_with_its_own_method():
+    audit = Audit(grouped_data(n_people=24))
+    audit.detect()
+    result = audit.quantify(n_boot=300, n_repeats=0)
+    boot = result.bootstrap
+    assert boot.methods["leaky score"] == "bca"
+    assert boot.methods["inflation"] == boot.methods["corrected score"] == "percentile"
+    assert "percentile bootstrap" in result.summary()          # the headline is the inflation interval
+    assert result.to_dict()["bootstrap"]["ci_methods"]["inflation"] == "percentile"

@@ -31,7 +31,9 @@ class BootstrapResult:
     `unit` is "rows" or the name of the column whose groups were resampled. `scope` is
     "test sample" for one split, or "pooled" when the draws of several seed repeats
     were combined, so the interval also covers split-to-split variation. `method` is
-    "bca" or "percentile"; `notes` say where BCa fell back to percentile.
+    "bca" when at least one interval is BCa, else "percentile"; `methods` gives the
+    method of each interval ("leaky score", "corrected score", "inflation", and
+    "Shapley value of <player>"); `notes` say where BCa fell back to percentile.
     """
 
     n_boot: int
@@ -50,6 +52,7 @@ class BootstrapResult:
     scope: str = "test sample"
     method: str = "percentile"
     notes: list = field(default_factory=list)
+    methods: dict = field(default_factory=dict)
 
     @property
     def n_skipped(self) -> int:
@@ -159,6 +162,7 @@ def bootstrap_game(game: GameResult, metric, state, n_boot: int = 2000, level: f
     block_of_unit = np.arange(n_units) % max(n_blocks, 1)
 
     scores = np.empty((n_boot, n_masks))
+    mask_units = np.empty(n_masks, dtype=int)          # distinct units in each combination's test set
     jack_scores = np.empty((n_blocks + 1, n_masks)) if jackknife else None   # row 0: the observed scores
     for mask in range(n_masks):
         if cancel is not None and cancel.is_set():
@@ -167,6 +171,7 @@ def bootstrap_game(game: GameResult, metric, state, n_boot: int = 2000, level: f
         dropped = [removed[name] for name in game.filters_of(mask)]
         keep = ~np.isin(preds.rows, np.concatenate(dropped)) if dropped else np.ones(len(preds), dtype=bool)
         row_codes = codes[np.searchsorted(all_rows, preds.rows)]
+        mask_units[mask] = len(np.unique(row_codes[keep]))
         scores[:, mask] = score_weights(metric, preds, counts[:, row_codes] * keep)
         if jackknife:
             left_out = block_of_unit[row_codes] + 1      # jackknife row j + 1 leaves out block j
@@ -187,9 +192,13 @@ def bootstrap_game(game: GameResult, metric, state, n_boot: int = 2000, level: f
         jack_values, jack_shapley = game_values(metric, jack_scores, n_players)
         table = np.column_stack([jack_scores[:, 0], jack_scores[:, -1], jack_values[:, -1], jack_shapley])
         observed, jack = table[0], table[1:]
+    # the units behind each number: the leaky score its own test set, the corrected score its
+    # own, the inflation both, and each Shapley value every combination of fixes
+    column_units = [mask_units[0], mask_units[-1], min(mask_units[0], mask_units[-1])]
+    column_units += [int(mask_units.min())] * n_players
     return summarise_draws(game.players, n_boot, level, scores[:, 0], scores[:, -1], values[:, -1], shapley,
                            unit_name if units is not None else "rows", n_units, method=method,
-                           observed=observed, jackknife=jack)
+                           observed=observed, jackknife=jack, column_units=column_units)
 
 
 def bca_interval(samples, observed: float, jackknife, level: float = 0.95) -> tuple[tuple[float, float], str | None]:
@@ -224,12 +233,15 @@ def bca_interval(samples, observed: float, jackknife, level: float = 0.95) -> tu
 
 
 def summarise_draws(players, n_boot, level, leaky, corrected, inflation, shapley, unit, n_units,
-                    scope="test sample", method="percentile", observed=None, jackknife=None) -> BootstrapResult:
+                    scope="test sample", method="percentile", observed=None, jackknife=None,
+                    column_units=None) -> BootstrapResult:
     """Turn bootstrap draws into intervals: percentile, or BCa when asked and possible.
 
     BCa needs the observed values and the jackknife values, in the order leaky,
-    corrected, inflation, then one column per player. Statistics where BCa cannot be
-    used fall back to percentile, with a note.
+    corrected, inflation, then one column per player. `column_units` gives, in the
+    same order, how many units are behind each number (the test sets it is computed
+    on). A number with fewer than `MIN_BCA_UNITS` units, or where BCa cannot be
+    computed, gets a percentile interval and a note.
     """
     columns = [("leaky score", leaky), ("corrected score", corrected), ("inflation", inflation)]
     columns += [(f"Shapley value of {name}", shapley[:, k]) for k, name in enumerate(players)]
@@ -244,14 +256,26 @@ def summarise_draws(players, n_boot, level, leaky, corrected, inflation, shapley
                      "are used instead of BCa.")
         use_bca = False
     intervals = []
+    methods = {}
+    few_units = []
     for k, (name, samples) in enumerate(columns):
-        if use_bca:
+        behind = n_units if column_units is None else int(column_units[k])
+        if use_bca and behind < MIN_BCA_UNITS:
+            interval = percentile_interval(samples, level)
+            few_units.append(f"{name} ({behind} units)")
+        elif use_bca:
             interval, note = bca_interval(samples, observed[k], jackknife[:, k], level)
             if note:
                 notes.append(f"{name}: {note}.")
+            else:
+                methods[name] = "bca"
         else:
             interval = percentile_interval(samples, level)
+        methods.setdefault(name, "percentile")
         intervals.append(interval)
+    if few_units:
+        notes.append(f"Percentile intervals for numbers based on fewer than {MIN_BCA_UNITS} units: "
+                     + ", ".join(few_units) + ".")
     return BootstrapResult(
         n_boot=n_boot,
         n_used=len(inflation),
@@ -267,8 +291,9 @@ def summarise_draws(players, n_boot, level, leaky, corrected, inflation, shapley
         unit=unit,
         n_units=n_units,
         scope=scope,
-        method="bca" if use_bca else "percentile",
+        method="bca" if "bca" in methods.values() else "percentile",
         notes=notes,
+        methods=methods,
     )
 
 
