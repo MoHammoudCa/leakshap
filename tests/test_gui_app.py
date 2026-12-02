@@ -1,11 +1,17 @@
-"""Drive the real window. Skipped when Tkinter or a display is not available (e.g. headless Linux CI)."""
+"""Drive the real window.
+
+Skipped when Tkinter or a display is not available, except where REQUIRE_GUI_TESTS=1
+(CI and the authors' test environments): there a missing Tkinter or display fails.
+"""
 import gc
 import json
 import time
 
 import pytest
 
-tk = pytest.importorskip("tkinter")
+from gui_support import gui_unavailable, import_tkinter
+
+tk = import_tkinter(module_level=True)
 
 from test_gui_controller import _write_case  # noqa: E402
 
@@ -17,7 +23,7 @@ def app():
     try:
         window = App()
     except tk.TclError as exc:
-        pytest.skip(f"No display: {exc}")
+        gui_unavailable(f"No display: {exc}")
     window.errors = []
     window._error = window.errors.append
     window.withdraw()
