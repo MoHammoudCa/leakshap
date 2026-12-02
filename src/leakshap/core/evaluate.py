@@ -223,12 +223,21 @@ def get_metric(name: str, task: Task) -> Metric:
     return metric
 
 
+def seconds_since_epoch(stamps) -> np.ndarray:
+    """Seconds since 1970-01-01 UTC, whatever the stored resolution (pandas 3 stores
+    microseconds, pandas 2 nanoseconds). Dates without a time zone count as UTC."""
+    stamps = pd.Series(stamps)
+    if stamps.dt.tz is None:
+        stamps = stamps.dt.tz_localize("UTC")
+    return ((stamps - pd.Timestamp(0, tz="UTC")) / pd.Timedelta(seconds=1)).to_numpy(dtype=float)
+
+
 def prepare_features(frame: pd.DataFrame) -> pd.DataFrame:
     """Turn dates into numbers (seconds) and booleans into 0/1."""
     out = frame.copy()
     for col in out.columns:
         if pd.api.types.is_datetime64_any_dtype(out[col]):
-            out[col] = out[col].astype("int64") / 1e9
+            out[col] = seconds_since_epoch(out[col])
         elif pd.api.types.is_bool_dtype(out[col]):
             out[col] = out[col].astype(int)
     return out

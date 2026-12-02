@@ -18,7 +18,7 @@ from sklearn.neighbors import NearestNeighbors
 from sklearn.tree import DecisionTreeClassifier, DecisionTreeRegressor
 
 from leakshap.core.errors import InputError
-from leakshap.core.evaluate import build_pipeline, detect_task, prepare_features
+from leakshap.core.evaluate import build_pipeline, detect_task, prepare_features, seconds_since_epoch
 from leakshap.core.findings import Finding
 from leakshap.core.state import STREAM_DETECT, STREAM_SPLIT, AuditState
 
@@ -395,7 +395,7 @@ def to_time(series: pd.Series) -> np.ndarray:
         values = series.to_numpy(dtype=float)
     else:
         try:
-            values = pd.to_datetime(series, errors="raise").astype("int64").to_numpy(dtype=float) / 1e9
+            values = seconds_since_epoch(pd.to_datetime(series, errors="raise"))
         except (ValueError, TypeError) as exc:
             raise InputError(f"The time column '{series.name}' could not be read as dates or numbers.") from exc
     return values
