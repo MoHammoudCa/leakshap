@@ -35,7 +35,8 @@ HERE = Path(__file__).parent
     task={task!r},
     positive_label={positive_label!r},
 )
-audit.detect(near_ratio={near_ratio!r}, temporal_gap={temporal_gap!r}, batch_col={batch_col!r})
+audit.detect(near_ratio={near_ratio!r}, temporal_gap={temporal_gap!r}, batch_col={batch_col!r},
+             date_format={date_format!r})
 audit.confirm_proxies({confirmed!r})
 result = audit.quantify(metric={metric!r}, n_boot={n_boot!r}, n_repeats={n_repeats!r}, model={model!r},
                         ci_unit={ci_unit!r}, ci_method={ci_method!r})
@@ -149,6 +150,7 @@ def reproduce_script(audit, folder=None, sources=None) -> str:
         positive_label=sources.get("positive_label"),
         near_ratio=settings.get("near_ratio", 0.05),
         temporal_gap=settings.get("temporal_gap", 0.0),
+        date_format=settings.get("date_format"),
         batch_col=settings.get("batch_col"),
         confirmed=settings.get("confirmed_proxies", []),
         metric=settings.get("metric", "auto"),

@@ -37,8 +37,22 @@
   of synthetic training rows.
 - The model info sheet asks the oversampling question as part of Kapoor and Narayanan's L1.2
   (pre-processing, including resampling, done on training data only).
+- Text dates in the time column are read explicitly instead of by pandas' automatic guess: the given
+  `date_format` if any, otherwise ISO 8601 first, then day/month or month/day as the data shows (a first
+  number above 12 means day/month, a second above 12 means month/day). When nothing decides it, dates are
+  read month/day as before and the temporal finding carries a note; a column mixing both conventions is an
+  input error. Dates with and without a time zone in one column are read in two groups (those without count
+  as UTC), so every pandas version gives the same result (pandas 2.3 applied one row's offset to the others),
+  and the finding notes the mix.
+- GUI tests: with `REQUIRE_GUI_TESTS=1` a missing Tkinter or display fails them instead of skipping them,
+  and a failed Tk start is retried up to three times (Windows CI machines sometimes cannot read Tcl's
+  init.tcl). CI sets the switch, runs the GUI tests on Ubuntu on a virtual display as well as on Windows,
+  and tests Python 3.10, 3.12 and 3.13.
 
 ### Fixed
+- On pandas 3 every date was 1,000 times too small when turned into seconds (pandas 3 stores dates in
+  microseconds, the code assumed nanoseconds), so the temporal detector's `gap` acted 1,000 times larger and
+  date features were scaled wrongly. Seconds are now computed at any resolution.
 - Confidence intervals were too narrow for grouped data. The bootstrap treated every test row as
   independent, so on Parkinson's (about 150 rows per patient) the single-split interval was +1.70 to +1.88
   while seed repeats ranged from +0.74 to +3.86. It now resamples whole groups (the group column or a
@@ -51,6 +65,8 @@
   coverage import numpy early. The source is now the folder `src/leakshap/core` in pyproject.toml, CI and README.
 
 ### Added
+- `date_format` (such as `%d/%m/%Y`) for the time column: `Audit.detect(date_format=...)`, `--date-format`
+  and a "Date format" box in the GUI; recorded in the settings and `reproduce.py`.
 - `quantify(ci_method="bca"|"percentile")`, `--ci-method` and an "Interval method" option in the GUI; the
   method and any fallback notes are recorded in `report.json` and `reproduce.py`.
 - Warnings when the corrected test set has fewer than 10 rows of the smaller class, or fewer than 30 rows

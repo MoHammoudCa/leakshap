@@ -70,6 +70,7 @@ class App(tk.Tk):
         self.time_col = tk.StringVar(value=ctl.NONE)
         self.id_col = tk.StringVar(value=ctl.NONE)
         self.batch_col = tk.StringVar(value=ctl.NONE)
+        self.date_format = tk.StringVar(value="")
         self.metric = tk.StringVar(value="auto")
         self.model = tk.StringVar(value="boosting")
         self.n_boot = tk.StringVar(value="2000")
@@ -164,6 +165,9 @@ class App(tk.Tk):
             combo = ttk.Combobox(columns, textvariable=var, state="readonly", width=32)
             combo.grid(row=row, column=1, sticky="w", padx=PAD, pady=3)
             self.role_combos[key] = combo
+        ttk.Label(columns, text="Date format (optional, such as %d/%m/%Y)").grid(row=2, column=2, sticky="w",
+                                                                              padx=PAD)
+        ttk.Entry(columns, textvariable=self.date_format, width=12).grid(row=2, column=3, sticky="w", padx=PAD)
         self.suggest_button = ttk.Button(columns, text="Suggest group columns", command=self._suggest_groups)
         self.suggest_button.grid(row=1, column=2, sticky="w", padx=PAD)
         self.suggest_label = ttk.Label(columns, text="", foreground="gray")
@@ -394,6 +398,7 @@ class App(tk.Tk):
             time_col=ctl.optional(self.time_col.get()),
             id_col=ctl.optional(self.id_col.get()),
             batch_col=ctl.optional(self.batch_col.get()),
+            date_format=self.date_format.get().strip() or None,
             predictions_path=ctl.optional(self.predictions_path.get()),
             seed=seed, metric=self.metric.get(), model=self.model.get(), n_boot=n_boot, n_repeats=n_repeats,
             ci_method=self.ci_method.get(),
@@ -409,7 +414,7 @@ class App(tk.Tk):
 
         def work(cancel, progress):
             audit = ctl.build_audit(req)
-            findings = audit.detect(batch_col=req.batch_col)
+            findings = audit.detect(batch_col=req.batch_col, date_format=req.date_format)
             return audit, findings
 
         self._start("Loading files and running the detectors…", work, self._detected, cancellable=False)
