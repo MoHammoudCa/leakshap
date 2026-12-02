@@ -2,7 +2,6 @@ name: tests
 
 on:
   push:
-    branches: [main]   # pull requests are tested by the pull_request event, so branch pushes are not tested twice
   pull_request:
 
 jobs:
