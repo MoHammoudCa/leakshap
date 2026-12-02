@@ -79,6 +79,7 @@ class AuditRequest:
     time_col: str | None = None
     id_col: str | None = None
     batch_col: str | None = None
+    date_format: str | None = None
     predictions_path: str | None = None
     seed: int = 42
     metric: str = "auto"
@@ -118,6 +119,9 @@ class AuditRequest:
             raise InputError(f"Unknown model '{self.model}'.")
         if self.ci_method not in CI_METHOD_CHOICES:
             raise InputError(f"Unknown interval method '{self.ci_method}': choose bca or percentile.")
+        if self.date_format is not None and "%" not in self.date_format:
+            raise InputError(f"Write the date format with codes such as %d/%m/%Y (day/month/year), "
+                             f"not '{self.date_format}'.")
 
 
 def build_audit(request: AuditRequest) -> Audit:

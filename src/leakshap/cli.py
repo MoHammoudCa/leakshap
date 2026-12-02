@@ -21,6 +21,9 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--time", help="column with timestamps")
     parser.add_argument("--id", help="row identifier column that row_id refers to")
     parser.add_argument("--batch", help="site, plate or study column to check for confounding")
+    parser.add_argument("--date-format",
+                        help="how the time column's dates are written, such as %%d/%%m/%%Y (default: ISO first, "
+                             "then day/month or month/day decided from the data)")
     parser.add_argument("--metric", default="auto", help="auto, roc_auc, accuracy, f1, balanced_accuracy, r2, mae or rmse")
     parser.add_argument("--drop-proxies", default="none",
                         help="flagged target proxies to drop: none, all, or a comma-separated list of columns")
@@ -46,7 +49,7 @@ def run(args: argparse.Namespace) -> int:
     print(f"Mode: {audit.mode} | task: {audit.task} | "
           f"{len(audit.state.train_idx)} train rows, {len(audit.state.test_idx)} test rows\n")
 
-    for finding in audit.detect(batch_col=args.batch):
+    for finding in audit.detect(batch_col=args.batch, date_format=args.date_format):
         mark = "!" if finding.detected else "-"
         print(f" {mark} {finding.message}")
 

@@ -268,11 +268,14 @@ class Audit:
         """"predictions" when a predictions file was given (no retraining), else "retrain"."""
         return "predictions" if self.predictions is not None else "retrain"
 
-    def detect(self, near_ratio: float = 0.05, temporal_gap: float = 0.0, batch_col=None) -> list:
+    def detect(self, near_ratio: float = 0.05, temporal_gap: float = 0.0, batch_col=None,
+               date_format: str | None = None) -> list:
         """Run every detector that applies. No model is trained here.
 
         `batch_col` (a site, plate or study column) adds a confounding check that is
-        reported but not fixed.
+        reported but not fixed. `date_format` (such as "%d/%m/%Y") says how the time
+        column's text dates are written; without it, ISO dates are read first and
+        day/month or month/day is decided from the data.
         """
         if batch_col is not None and batch_col not in self.state.data.columns:
             raise InputError(f"The batch column '{batch_col}' is not in the data.")
@@ -282,7 +285,7 @@ class Audit:
         else:
             detectors.append(HiddenGroupDetector())
         if self.state.time_col:
-            detectors.append(TemporalLeakageDetector(gap=temporal_gap))
+            detectors.append(TemporalLeakageDetector(gap=temporal_gap, date_format=date_format))
         if self.task != "regression":
             detectors.append(OversamplingDetector())
         if self.mode == "retrain":
@@ -295,6 +298,7 @@ class Audit:
         self.settings["near_ratio"] = near_ratio
         self.settings["temporal_gap"] = temporal_gap
         self.settings["batch_col"] = batch_col
+        self.settings["date_format"] = date_format
         return list(self.findings.values())
 
     def confirm_proxies(self, columns) -> None:

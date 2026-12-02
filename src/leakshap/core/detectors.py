@@ -387,18 +387,68 @@ class HiddenGroupDetector(GroupLeakageDetector):
         return self._found(rows, state, message, **details)
 
 
-def to_time(series: pd.Series) -> np.ndarray:
-    """Read a time column as numbers (seconds for dates)."""
+NUMERIC_DATE = r"^\s*(\d{1,2})[/.\-](\d{1,2})[/.\-](\d{2,4})\b"
+
+
+def parse_time(series: pd.Series, date_format: str | None = None) -> tuple[np.ndarray, str | None]:
+    """Read a time column as numbers (seconds for dates), with a note when dates are ambiguous.
+
+    Numbers are used as they are. Text dates are read with `date_format` when it is
+    given; otherwise as ISO 8601 (2021-03-04) first. Other dates such as 03/04/2021
+    are read day/month or month/day according to the data: a first number above 12
+    means day/month, a second number above 12 means month/day. When nothing decides
+    it, they are read month/day (pandas' default) and the note says so. Times with
+    UTC offsets are converted to UTC.
+    """
+    name = series.name
     if series.isna().any():
-        raise InputError(f"The time column '{series.name}' has missing values.")
+        raise InputError(f"The time column '{name}' has missing values.")
     if pd.api.types.is_numeric_dtype(series) and not pd.api.types.is_bool_dtype(series):
-        values = series.to_numpy(dtype=float)
-    else:
+        return series.to_numpy(dtype=float), None
+    if pd.api.types.is_datetime64_any_dtype(series):
+        return seconds_since_epoch(pd.to_datetime(series, utc=True)), None
+    text = series.astype(str)
+    if date_format is not None:
         try:
-            values = seconds_since_epoch(pd.to_datetime(series, errors="raise"))
+            return seconds_since_epoch(pd.to_datetime(text, format=date_format, utc=True)), None
         except (ValueError, TypeError) as exc:
-            raise InputError(f"The time column '{series.name}' could not be read as dates or numbers.") from exc
-    return values
+            raise InputError(f"The time column '{name}' does not match the date format '{date_format}'.") from exc
+    try:
+        return seconds_since_epoch(pd.to_datetime(text, format="ISO8601", utc=True)), None
+    except (ValueError, TypeError):
+        pass
+    day_first, note = day_or_month_first(text)
+    try:
+        return seconds_since_epoch(pd.to_datetime(text, format="mixed", dayfirst=day_first, utc=True)), note
+    except (ValueError, TypeError) as exc:
+        raise InputError(f"The time column '{name}' could not be read as dates or numbers.") from exc
+
+
+def day_or_month_first(text: pd.Series) -> tuple[bool, str | None]:
+    """Whether dates such as 03/04/2021 are day/month, decided by the data, and a note if undecided."""
+    parts = text.str.extract(NUMERIC_DATE)
+    parts = parts.dropna()
+    if parts.empty:
+        return False, None
+    first, second = parts[0].astype(int), parts[1].astype(int)
+    day_first, month_first = (first > 12).any(), (second > 12).any()
+    if day_first and month_first:
+        a, b = text[first.idxmax()], text[second.idxmax()]
+        raise InputError(f"The time column '{text.name}' mixes day/month and month/day dates (for example "
+                         f"'{a}' and '{b}'). Give its date format, such as %d/%m/%Y.")
+    if day_first or month_first:
+        return bool(day_first), None
+    differs = first != second
+    if not differs.any():
+        return False, None
+    example = text[differs.idxmax()]
+    return False, (f"Dates in '{text.name}' such as '{example}' could be day/month or month/day; they were "
+                   f"read as month/day. Give the date format (such as %d/%m/%Y) to be sure.")
+
+
+def to_time(series: pd.Series, date_format: str | None = None) -> np.ndarray:
+    """Read a time column as numbers (seconds for dates)."""
+    return parse_time(series, date_format)[0]
 
 
 class TemporalLeakageDetector(Detector):
@@ -406,17 +456,21 @@ class TemporalLeakageDetector(Detector):
 
     The fix puts the newest rows in test. `gap` optionally drops training rows
     just before the cutoff (seconds for dates, column units for numbers).
+    `date_format` (such as "%d/%m/%Y") reads text dates exactly; without it, see
+    `parse_time`.
     """
 
     leak_type = "temporal_leakage"
     kind = "resplit"
 
-    def __init__(self, time_col: str | None = None, tolerance: float = 0.0, gap: float = 0.0) -> None:
+    def __init__(self, time_col: str | None = None, tolerance: float = 0.0, gap: float = 0.0,
+                 date_format: str | None = None) -> None:
         if not 0 <= tolerance < 1:
             raise ValueError("tolerance must be between 0 and 1.")
         self.time_col = time_col
         self.tolerance = tolerance
         self.gap = gap
+        self.date_format = date_format
 
     def _column(self, state: AuditState) -> str | None:
         return self.time_col or state.time_col
@@ -429,17 +483,22 @@ class TemporalLeakageDetector(Detector):
         col = self._column(state)
         if col is None:
             return self._no_leak("Skipped: no time column was chosen.")
-        rows = self._early_test_rows(state, to_time(state.data[col]))
+        t, note = parse_time(state.data[col], self.date_format)
+        rows = self._early_test_rows(state, t)
+        details = {"time_col": col} if note is None else {"time_col": col, "date_note": note}
+        extra = "" if note is None else " " + note
         if len(rows) / len(state.test_idx) <= self.tolerance:
-            return self._no_leak(f"Every test row is at or after the latest training row in '{col}'.", time_col=col)
+            return self._no_leak(f"Every test row is at or after the latest training row in '{col}'.{extra}",
+                                 **details)
         message = f"{{n}} test rows ({{share:.1%}}) are older than some training rows in '{col}'."
-        return self._found(rows, state, message, time_col=col, test_rows=rows)
+        message += extra.replace("{", "{{").replace("}", "}}")
+        return self._found(rows, state, message, test_rows=rows, **details)
 
     def fix(self, state: AuditState) -> AuditState:
         col = self._column(state)
         if col is None:
             return state
-        t = to_time(state.data[col])
+        t = to_time(state.data[col], self.date_format)
         rows = np.concatenate([state.train_idx, state.test_idx])
         rows = rows[np.argsort(t[rows], kind="stable")]
         n_test = max(1, round(state.test_fraction * len(rows)))
@@ -455,7 +514,7 @@ class TemporalLeakageDetector(Detector):
         col = self._column(state)
         if col is None:
             return state
-        return drop_test_rows(state, self._early_test_rows(state, to_time(state.data[col])))
+        return drop_test_rows(state, self._early_test_rows(state, to_time(state.data[col], self.date_format)))
 
 
 def skill(score: float, task: str) -> float:
