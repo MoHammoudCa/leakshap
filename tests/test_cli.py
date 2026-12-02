@@ -45,3 +45,15 @@ def test_cli_reports_input_errors(tmp_path, capsys):
     code = main([str(case / "data.csv"), "--split", str(case / "split.csv"), "--target", "nope"])
     assert code == 2
     assert "Error:" in capsys.readouterr().err
+
+
+def test_cli_interval_method(tmp_path):
+    case = _write_case(tmp_path)
+    code = main([str(case / "data.csv"), "--split", str(case / "split.csv"), "--target", "y",
+                 "--group", "pid", "--id", "uid", "--n-boot", "100", "--repeats", "0",
+                 "--ci-method", "percentile", "--out", str(case / "out")])
+    assert code == 0
+    report = json.loads((case / "out" / "report.json").read_text())
+    assert report["settings"]["ci_method"] == "percentile"
+    assert report["results"]["bootstrap"]["ci_method"] == "percentile"
+    assert "ci_method='percentile'" in (case / "out" / "reproduce.py").read_text()

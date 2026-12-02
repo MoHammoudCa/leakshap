@@ -72,7 +72,8 @@ class App(tk.Tk):
         self.batch_col = tk.StringVar(value=ctl.NONE)
         self.metric = tk.StringVar(value="auto")
         self.model = tk.StringVar(value="boosting")
-        self.n_boot = tk.StringVar(value="1000")
+        self.n_boot = tk.StringVar(value="2000")
+        self.ci_method = tk.StringVar(value="bca")
         self.n_repeats = tk.StringVar(value="5")
         self.seed = tk.StringVar(value="42")
         self.status = tk.StringVar(value="Choose a data file to start.")
@@ -178,6 +179,8 @@ class App(tk.Tk):
                                                    state="readonly", width=18)),
                   ("Bootstrap samples", ttk.Spinbox(options, from_=0, to=10000, increment=100,
                                                     textvariable=self.n_boot, width=8)),
+                  ("Interval method", ttk.Combobox(options, textvariable=self.ci_method,
+                                                   values=ctl.CI_METHOD_CHOICES, state="readonly", width=12)),
                   ("Seed repeats", ttk.Spinbox(options, from_=0, to=50, textvariable=self.n_repeats, width=8)),
                   ("Random seed", ttk.Spinbox(options, from_=0, to=2 ** 31 - 1, textvariable=self.seed, width=12))]
         for i, (text, widget) in enumerate(fields):
@@ -393,6 +396,7 @@ class App(tk.Tk):
             batch_col=ctl.optional(self.batch_col.get()),
             predictions_path=ctl.optional(self.predictions_path.get()),
             seed=seed, metric=self.metric.get(), model=self.model.get(), n_boot=n_boot, n_repeats=n_repeats,
+            ci_method=self.ci_method.get(),
         )
 
     def _detect(self) -> None:
@@ -470,7 +474,7 @@ class App(tk.Tk):
 
         def work(cancel, progress):
             return audit.quantify(metric=req.metric, n_boot=req.n_boot, n_repeats=req.n_repeats,
-                                  model=req.model, progress=progress, cancel=cancel)
+                                  model=req.model, ci_method=req.ci_method, progress=progress, cancel=cancel)
 
         self._start("Scoring every combination of fixes…", work, self._quantified, cancellable=True)
 

@@ -57,6 +57,7 @@ def test_optional_treats_none_choice_as_missing():
     ({"group_col": "y"}, "both"),
     ({"n_boot": -1}, "negative"),
     ({"metric": "nonsense"}, "metric"),
+    ({"ci_method": "studentized"}, "interval method"),
 ])
 def test_request_validation_gives_plain_messages(tmp_path, change, message):
     path = _write_case(tmp_path)

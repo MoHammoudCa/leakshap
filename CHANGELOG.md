@@ -3,6 +3,20 @@
 ## [Unreleased]
 
 ### Changed
+- Bootstrap intervals for one split are now BCa (bias-corrected and accelerated, as in SciPy) instead of
+  percentile, with 2,000 rounds by default. The acceleration comes from a jackknife that leaves out one unit
+  (row or group) at a time without retraining, or one of 1,000 blocks of units above 1,000 units. One rule
+  decides where BCa is used: a number based on fewer than 10 units (counted in the test sets it is computed
+  on: the leaky test set for the leaky score, the corrected one for the corrected score, both for the
+  inflation, every combination of fixes for a Shapley value) gets a percentile interval and a note, matching
+  the warning for fewer than 10 groups. BCa also falls back to percentile, with a note, when every round is
+  on one side of the observed value or when leaving a unit out makes a score impossible to compute. Each
+  interval's method is recorded (`ci_methods` in `report.json`) and named in the summary and the GUI. The
+  interval pooled over seed repeats stays percentile. On Parkinson's (9 patients left in the corrected test
+  set) the leaky score uses BCa and the other single-split intervals stay percentile.
+- For classification, the bootstrap draws each class separately, so every round keeps both classes and their
+  observed counts and no round is lost for lack of a class. Units holding several classes form their own
+  stratum.
 - The oversampling detector was rebuilt (`OversamplingDetector`). Before, it missed SMOTE in files rounded
   to 4 or 3 decimals, flagged clean iris as oversampled, and found about 80% of the synthetic rows. Now:
   - each column's stored precision sets how far a row may sit from the line between two others, so
@@ -37,6 +51,10 @@
   coverage import numpy early. The source is now the folder `src/leakshap/core` in pyproject.toml, CI and README.
 
 ### Added
+- `quantify(ci_method="bca"|"percentile")`, `--ci-method` and an "Interval method" option in the GUI; the
+  method and any fallback notes are recorded in `report.json` and `reproduce.py`.
+- Warnings when the corrected test set has fewer than 10 rows of the smaller class, or fewer than 30 rows
+  and no group column; each states the number.
 - `core/resample.py`: a small numpy SMOTE used to re-oversample training rows, with its own random stream;
   `AuditState.resample` asks `fit_predict` to apply it after preprocessing.
 - `corrected_without_oversampling`: the corrected score without re-oversampling, reported for comparison
