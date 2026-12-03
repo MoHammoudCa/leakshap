@@ -28,6 +28,12 @@ def allowed(line: str) -> bool:
             or line.startswith(f"Seeds: [0, 1, 2]. {OLD} 0.1.0.dev0"))
 
 
+def own_install(line: str) -> bool:
+    """pip freeze's line for this package names where it was installed from: the repository address or the
+    folder it was cloned into, which keep the old name until the repository is renamed (D4)."""
+    return f"#egg={NEW}" in line or line.startswith(f"{NEW} @")
+
+
 def tracked_text_files():
     try:
         listed = subprocess.run(["git", "ls-files"], cwd=ROOT, capture_output=True, text=True, check=True)
@@ -56,8 +62,14 @@ def test_the_old_name_is_gone():
     assert left == [], "the old name is still used:\n" + "\n".join(left)
 
 
-def test_the_files_the_tool_writes_use_the_new_name(tmp_path):
+def test_the_files_the_tool_writes_use_the_new_name(tmp_path, monkeypatch):
     from leakdeflator import Audit
+
+    # environment.txt holds pip freeze, whose line for this package depends on how it was installed; in CI it
+    # is the clone's address. Use the two forms pip writes, so the test is the same on every machine.
+    freeze = (f"-e git+https://github.com/MoHammoudCa/{OLD}.git@b4be332#egg={NEW}\n"
+              f"{NEW} @ file:///home/runner/work/{OLD}/{OLD}\nnumpy==2.2.6\n")
+    monkeypatch.setattr(f"{NEW}.io.repro.pip_freeze", lambda: freeze)
 
     case = tmp_path / "case"
     case.mkdir()
@@ -71,6 +83,8 @@ def test_the_files_the_tool_writes_use_the_new_name(tmp_path):
     assert f"from {NEW} import Audit" in (out / "reproduce.py").read_text(encoding="utf-8")
     assert f"{NEW}_version" in json.loads((out / "report.json").read_text(encoding="utf-8"))
     assert (out / "reviewer_report.md").read_text(encoding="utf-8").startswith("# LeakDeflator reviewer report")
+    assert f"#egg={NEW}" in (out / "environment.txt").read_text(encoding="utf-8")
     for path in out.rglob("*"):
         if path.is_file() and path.suffix in TEXT and path.parent.name != "inputs":
-            assert OLD not in path.read_text(encoding="utf-8", errors="ignore").lower(), path.name
+            for line in path.read_text(encoding="utf-8", errors="ignore").splitlines():
+                assert OLD not in line.lower() or allowed(line) or own_install(line), f"{path.name}: {line}"
