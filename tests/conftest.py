@@ -2,7 +2,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from leakshap import AuditState
+from leakdeflator import AuditState
 
 
 @pytest.fixture

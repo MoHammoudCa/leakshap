@@ -3,7 +3,7 @@ requires = ["setuptools>=68", "wheel"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "leakshap"
+name = "leakdeflator"
 version = "0.1.0.dev0"
 description = "Measure how much data leakage inflates a reported ML score and attribute the inflation to each leakage type with Shapley values."
 readme = "README.md"
@@ -31,8 +31,8 @@ io = ["openpyxl>=3.1", "pyarrow>=14"]
 dev = ["pytest>=7.4", "pytest-cov>=4.1"]
 
 [project.scripts]
-leakshap = "leakshap.cli:main"
-leakshap-gui = "leakshap.__main__:main"
+leakdeflator = "leakdeflator.cli:main"
+leakdeflator-gui = "leakdeflator.__main__:main"
 
 [project.urls]
 Repository = "https://github.com/MoHammoudCa/leakshap"
@@ -44,7 +44,7 @@ where = ["src"]
 testpaths = ["tests"]
 
 [tool.coverage.run]
-source = ["src/leakshap/core"]
+source = ["src/leakdeflator/core"]
 
 [tool.coverage.report]
 fail_under = 70

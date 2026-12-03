@@ -17,10 +17,10 @@ from sklearn.model_selection import (
 from sklearn.neighbors import NearestNeighbors
 from sklearn.tree import DecisionTreeClassifier, DecisionTreeRegressor
 
-from leakshap.core.errors import InputError
-from leakshap.core.evaluate import build_pipeline, detect_task, prepare_features, seconds_since_epoch
-from leakshap.core.findings import Finding
-from leakshap.core.state import STREAM_DETECT, STREAM_SPLIT, AuditState
+from leakdeflator.core.errors import InputError
+from leakdeflator.core.evaluate import build_pipeline, detect_task, prepare_features, seconds_since_epoch
+from leakdeflator.core.findings import Finding
+from leakdeflator.core.state import STREAM_DETECT, STREAM_SPLIT, AuditState
 
 
 class Detector:

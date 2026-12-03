@@ -1,9 +1,9 @@
 import numpy as np
 import pandas as pd
 
-from leakshap.core.evaluate import get_metric
-from leakshap.core.sensitivity import preprocessing_sensitivity
-from leakshap.core.state import AuditState
+from leakdeflator.core.evaluate import get_metric
+from leakdeflator.core.sensitivity import preprocessing_sensitivity
+from leakdeflator.core.state import AuditState
 
 
 def test_feature_selection_leakage_shows_up_on_pure_noise():

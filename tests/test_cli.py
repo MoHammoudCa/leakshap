@@ -3,7 +3,7 @@ import json
 import pandas as pd
 from test_audit import _write_case
 
-from leakshap.cli import main
+from leakdeflator.cli import main
 
 
 def test_cli_full_run(tmp_path, capsys):

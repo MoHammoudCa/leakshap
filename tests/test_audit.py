@@ -6,7 +6,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from leakshap import Audit, InputError
+from leakdeflator import Audit, InputError
 
 
 def _write_case(tmp_path, seed=7):

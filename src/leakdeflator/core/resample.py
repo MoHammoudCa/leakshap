@@ -1,6 +1,6 @@
 """A small SMOTE, used to re-apply oversampling to training rows only.
 
-LeakShap's own implementation, so the package does not depend on imbalanced-learn.
+LeakDeflator's own implementation, so the package does not depend on imbalanced-learn.
 """
 from __future__ import annotations
 

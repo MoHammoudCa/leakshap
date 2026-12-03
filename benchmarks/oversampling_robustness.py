@@ -1,7 +1,7 @@
 """Robustness of the oversampling (SMOTE before the split) detector.
 
 Plants synthetic rows with imbalanced-learn's oversamplers, applied before the split,
-and measures how many leakshap finds (recall), how many of its flags are right
+and measures how many LeakDeflator finds (recall), how many of its flags are right
 (precision), and whether clean datasets stay clean. Also checks the fix against an
 oracle that removes the true synthetic rows, and scores the plan's acceptance targets
 (WP1, step 1.10).
@@ -9,7 +9,7 @@ oracle that removes the true synthetic rows, and scores the plan's acceptance ta
     python benchmarks/oversampling_robustness.py            # full run
     python benchmarks/oversampling_robustness.py --quick    # one seed, fewer cases
 
-Needs imbalanced-learn (benchmark only; leakshap itself does not depend on it).
+Needs imbalanced-learn (benchmark only; LeakDeflator itself does not depend on it).
 Writes results/oversampling_robustness.csv, .md and oversampling_recall_curve.png.
 """
 from __future__ import annotations
@@ -24,9 +24,9 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from leakshap import OversamplingDetector
-from leakshap.core.evaluate import fit_predict, get_metric
-from leakshap.core.state import AuditState
+from leakdeflator import OversamplingDetector
+from leakdeflator.core.evaluate import fit_predict, get_metric
+from leakdeflator.core.state import AuditState
 
 warnings.filterwarnings("ignore")
 RESULTS = Path(__file__).parent / "results"
@@ -240,10 +240,10 @@ def write_summary(runs, bench, oracle, path, seeds):
     import imblearn
     import sklearn
 
-    import leakshap
+    import leakdeflator
 
     lines = ["# Oversampling detector robustness", "",
-             f"Seeds: {seeds}. leakshap {leakshap.__version__}, scikit-learn {sklearn.__version__}, "
+             f"Seeds: {seeds}. LeakDeflator {leakdeflator.__version__}, scikit-learn {sklearn.__version__}, "
              f"imbalanced-learn {imblearn.__version__}, numpy {np.__version__}, pandas {pd.__version__}, "
              f"Python {platform.python_version()}, {platform.system()}.", "",
              "## Acceptance (implementation plan, WP1 step 1.10)", "",

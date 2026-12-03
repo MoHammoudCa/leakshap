@@ -28,7 +28,7 @@ jobs:
           pip install -e ".[dev,gui]"
       - name: Run tests on a virtual display (Linux; core coverage must be at least 70%)
         if: runner.os == 'Linux'
-        run: xvfb-run -a pytest -rs --cov=src/leakshap/core --cov-report=term-missing --cov-fail-under=70
+        run: xvfb-run -a pytest -rs --cov=src/leakdeflator/core --cov-report=term-missing --cov-fail-under=70
       - name: Run tests (core coverage must be at least 70%)
         if: runner.os != 'Linux'
-        run: pytest -rs --cov=src/leakshap/core --cov-report=term-missing --cov-fail-under=70
+        run: pytest -rs --cov=src/leakdeflator/core --cov-report=term-missing --cov-fail-under=70

@@ -4,7 +4,7 @@ Run from this folder:  python run_audit.py
 """
 from pathlib import Path
 
-from leakshap import Audit
+from leakdeflator import Audit
 
 here = Path(__file__).parent
 

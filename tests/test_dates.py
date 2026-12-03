@@ -6,10 +6,10 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from leakshap import Audit, InputError, TemporalLeakageDetector
-from leakshap.cli import main
-from leakshap.core.detectors import parse_time
-from leakshap.core.state import AuditState
+from leakdeflator import Audit, InputError, TemporalLeakageDetector
+from leakdeflator.cli import main
+from leakdeflator.core.detectors import parse_time
+from leakdeflator.core.state import AuditState
 
 
 def seconds(*stamps):
@@ -144,7 +144,7 @@ def test_gap_is_in_seconds_for_dates_on_every_pandas_version():
 
 
 def test_date_features_become_seconds_on_every_pandas_version():
-    from leakshap.core.evaluate import prepare_features
+    from leakdeflator.core.evaluate import prepare_features
 
     frame = pd.DataFrame({"when": pd.to_datetime(["1970-01-02", "2021-03-04"])})
     np.testing.assert_allclose(prepare_features(frame)["when"], [86400.0, seconds("2021-03-04")[0]])

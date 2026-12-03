@@ -4,8 +4,8 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 
-from leakshap.core.detectors import HiddenGroupDetector
-from leakshap.core.state import AuditState
+from leakdeflator.core.detectors import HiddenGroupDetector
+from leakdeflator.core.state import AuditState
 
 COLUMNS = ["row_id", "split_before", "reason", "detail"]
 
@@ -121,7 +121,7 @@ def cleaned_data(audit, positions) -> pd.DataFrame:
     frame = state.data.loc[keep].reset_index(drop=True)
     name = "row_id"
     if name in frame.columns and name != state.id_col:
-        name = "leakshap_row_id"
+        name = "leakdeflator_row_id"
     if name not in frame.columns:
         frame.insert(0, name, ids[keep])
     else:

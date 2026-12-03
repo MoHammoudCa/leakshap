@@ -2,9 +2,9 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from leakshap.core.errors import InputError
-from leakshap.core.evaluate import PredictionSet, detect_task, fit_predict, get_metric
-from leakshap.core.state import AuditState
+from leakdeflator.core.errors import InputError
+from leakdeflator.core.evaluate import PredictionSet, detect_task, fit_predict, get_metric
+from leakdeflator.core.state import AuditState
 
 
 @pytest.mark.parametrize(

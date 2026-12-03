@@ -5,10 +5,10 @@ import pandas as pd
 import pytest
 from scipy import stats
 
-from leakshap import Audit, InputError, get_metric
-from leakshap.core.state import AuditState
-from leakshap.core.uncertainty import bca_interval, bootstrap_game, draw_counts
-from leakshap.core.uncertainty import test_rows as scored_rows
+from leakdeflator import Audit, InputError, get_metric
+from leakdeflator.core.state import AuditState
+from leakdeflator.core.uncertainty import bca_interval, bootstrap_game, draw_counts
+from leakdeflator.core.uncertainty import test_rows as scored_rows
 
 
 def grouped_data(n_people=60, visits=10, person_effect=3.0, seed=0, hidden=False):

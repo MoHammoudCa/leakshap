@@ -21,8 +21,8 @@ from sklearn.metrics import (
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import OneHotEncoder, StandardScaler
 
-from leakshap.core.errors import InputError
-from leakshap.core.state import STREAM_MODEL, STREAM_RESAMPLE, AuditState
+from leakdeflator.core.errors import InputError
+from leakdeflator.core.state import STREAM_MODEL, STREAM_RESAMPLE, AuditState
 
 Task = Literal["binary", "multiclass", "regression"]
 ModelKind = Literal["boosting", "linear"]
@@ -284,7 +284,7 @@ def fit_predict(state: AuditState, task: Task, kind: ModelKind = "boosting") -> 
     pipeline = build_pipeline(X, task, kind, seed=state.child_seed(STREAM_MODEL))
     if state.resample and task != "regression":
         # Oversample the training rows only, after preprocessing, then fit the model.
-        from leakshap.core.resample import smote_resample
+        from leakdeflator.core.resample import smote_resample
 
         features = pipeline.named_steps["preprocess"].fit_transform(X_train, y_train)
         features, y_fit = smote_resample(features, y_train, state.resample["targets"],

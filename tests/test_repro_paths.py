@@ -4,7 +4,7 @@ import sys
 
 from test_audit import _write_case
 
-from leakshap import Audit
+from leakdeflator import Audit
 
 
 def run_script(path):
