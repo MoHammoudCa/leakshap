@@ -1,16 +1,16 @@
-# leakshap
+# LeakDeflator
 
 **How much did data leakage inflate your score, and which leak caused it?**
 
-leakshap audits a dataset and its train/test split for data leakage. It fixes each leak it finds, re-scores the model, and splits the inflation between the leakage types with Shapley values. It works from files alone, so it can audit work done in any language or tool, and its desktop interface needs no programming.
+LeakDeflator audits a dataset and its train/test split for data leakage. It fixes each leak it finds, re-scores the model, and splits the inflation between the leakage types with Shapley values. It works from files alone, so it can audit work done in any language or tool, and its desktop interface needs no programming.
 
 > Status: early development (v0.1.0.dev0). The detectors, the re-scoring engine, the Shapley game with pairwise interactions, bootstrap confidence intervals, file loading, reproducible reports, reviewer mode, the command line and the desktop interface are in place.
 
 ## Installation
 
 ```bash
-pip install leakshap            # core library (not on PyPI yet)
-pip install "leakshap[gui]"     # with the desktop interface
+pip install leakdeflator            # core library (not on PyPI yet)
+pip install "leakdeflator[gui]"     # with the desktop interface
 ```
 
 For development:
@@ -19,7 +19,7 @@ For development:
 git clone https://github.com/MoHammoudCa/leakshap.git
 cd leakshap
 pip install -e ".[dev,gui]"
-pytest --cov=src/leakshap/core       # on Linux without a screen: xvfb-run -a pytest --cov=src/leakshap/core
+pytest --cov=src/leakdeflator/core       # on Linux without a screen: xvfb-run -a pytest --cov=src/leakdeflator/core
 ```
 
 GUI tests skip on a machine without Tkinter or a screen. Where they must run (CI, before a pull request),
@@ -28,8 +28,8 @@ set `REQUIRE_GUI_TESTS=1`: a missing Tkinter or screen then fails the tests inst
 ## Desktop interface
 
 ```bash
-pip install "leakshap[gui]"
-leakshap-gui              # or: python -m leakshap
+pip install "leakdeflator[gui]"
+leakdeflator-gui              # or: python -m leakdeflator
 ```
 
 The window uses Tk, which comes with Python on Windows and macOS (python.org installers). On Linux you may
@@ -57,7 +57,7 @@ Long steps run in the background and can be cancelled.
 ## Quick start
 
 ```python
-from leakshap import Audit
+from leakdeflator import Audit
 
 audit = Audit.from_files(
     "data.csv", split="split.csv", target="y",
@@ -78,9 +78,9 @@ predictions without retraining it.
 From the command line:
 
 ```bash
-leakshap data.csv --split split.csv --target y --group patient_id --out results/
-leakshap data.csv --split split.csv --target y --fail-above 0.02   # exit code 1 in CI if inflated
-leakshap data.csv --split split.csv --target y --ci-method percentile   # percentile instead of BCa
+leakdeflator data.csv --split split.csv --target y --group patient_id --out results/
+leakdeflator data.csv --split split.csv --target y --fail-above 0.02   # exit code 1 in CI if inflated
+leakdeflator data.csv --split split.csv --target y --ci-method percentile   # percentile instead of BCa
 ```
 
 ## Reviewing someone else's results
@@ -90,7 +90,7 @@ predictions. `Audit.review` takes the reported score as written and says what th
 estimand):
 
 ```python
-from leakshap import Audit
+from leakdeflator import Audit
 
 audit = Audit.review(
     "data.csv", split="split.csv", target="y",
@@ -124,7 +124,7 @@ The export holds `reviewer_report.md` and a one-page `reviewer_report.html`, the
 that re-runs the review from the folder alone. From the command line:
 
 ```bash
-leakshap data.csv --split split.csv --target y --predictions their_predictions.csv \
+leakdeflator data.csv --split split.csv --target y --predictions their_predictions.csv \
     --reported 0.97 --reported-metric auc --drop-proxies lab_result --out review/
 ```
 
@@ -142,7 +142,7 @@ leakshap data.csv --split split.csv --target y --predictions their_predictions.c
 
 ## Benchmark
 
-`benchmarks/leakbench.py` plants leaks of known strength in four public datasets and checks what leakshap reports
+`benchmarks/leakbench.py` plants leaks of known strength in four public datasets and checks what LeakDeflator reports
 against the truth. Over 190 audits, planted duplicates, group overlap and strong proxies were always found, with no
 false alarms on runs where they were not planted. See `benchmarks/README.md` and `benchmarks/results/leakbench_summary.md`.
 

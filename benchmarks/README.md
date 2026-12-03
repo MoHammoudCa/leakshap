@@ -1,6 +1,6 @@
 # LeakBench
 
-LeakBench plants leaks of known strength in clean public datasets, audits them with leakshap, and checks the answers against the known truth.
+LeakBench plants leaks of known strength in clean public datasets, audits them with LeakDeflator, and checks the answers against the known truth.
 
 ```bash
 python benchmarks/leakbench.py            # 4 datasets x 5 seeds, about 10 minutes
@@ -59,7 +59,7 @@ The full benchmark is not part of the test suite because it takes about 10 minut
 # Oversampling robustness
 
 `oversampling_robustness.py` stress-tests the oversampling (SMOTE before the split) detector with
-imbalanced-learn's oversamplers. imbalanced-learn is needed for this benchmark only; leakshap itself does
+imbalanced-learn's oversamplers. imbalanced-learn is needed for this benchmark only; LeakDeflator itself does
 not depend on it.
 
 ```bash

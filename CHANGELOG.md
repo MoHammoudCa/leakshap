@@ -3,6 +3,14 @@
 ## [Unreleased]
 
 ### Changed
+- **Renamed: leakshap is now LeakDeflator** (name approved by Dr. Kadry on 2 December 2026). The package,
+  the import and the commands are `leakdeflator` and `leakdeflator-gui` (`pip install leakdeflator`,
+  `from leakdeflator import Audit`); `LeakshapError` is `LeakDeflatorError`; `report.json` has
+  `leakdeflator_version`, and the files an export writes, the window title, the reviewer report and the
+  documents say LeakDeflator. There is no alias for the old name. Every computed number is unchanged. The
+  entries below keep the old name, as written at the time. The GitHub repository keeps its address until
+  it moves to the shared organization. After updating, reinstall:
+  `pip uninstall leakshap`, then `pip install -e ".[dev,gui]"`.
 - Every result names its estimand (`AuditResult.estimand`, the summary, `report.json`, the GUI): `own_work`
   (a reference model retrained after every fix), `reviewer_filter` (any audit with a predictions file: those
   predictions scored on the test rows that survive the fixes) or `reviewer_surrogate` (a review without
