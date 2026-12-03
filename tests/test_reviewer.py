@@ -153,7 +153,7 @@ def test_a_corrupted_copy_is_caught(tmp_path, monkeypatch):
 def test_a_moved_reviewer_folder_reproduces(tmp_path):
     case = tmp_path / "case"
     case.mkdir()
-    _write_case(case)
+    without_pid(_write_case(case))                # plain duplicates, so the corrected score is defined
     audit = review(case)
     audit.detect()
     result = audit.quantify(n_boot=N_BOOT)
@@ -163,7 +163,8 @@ def test_a_moved_reviewer_folder_reproduces(tmp_path):
     run = subprocess.run([sys.executable, "reproduce.py"], cwd=moved, capture_output=True, text=True, timeout=600)
     assert run.returncode == 0, run.stderr
     again = json.loads((moved / "reproduced" / "report.json").read_text())
-    assert again["results"]["scores"]["corrected"] == pytest.approx(result.corrected)
+    for key in ("reproduced", "leaky", "corrected"):
+        assert again["results"]["scores"][key] == pytest.approx(getattr(result, key))
     assert again["results"]["consistency"]["status"] == result.consistency.status
 
 

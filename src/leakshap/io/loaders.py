@@ -48,6 +48,17 @@ def get_column(frame: pd.DataFrame, name: str, file_label: str) -> pd.Series:
     raise InputError(f"The {file_label} needs a '{name}' column. Found: {', '.join(frame.columns)}.")
 
 
+def file_sha256(path) -> str:
+    """SHA-256 fingerprint of a file, read in blocks."""
+    import hashlib
+
+    digest = hashlib.sha256()
+    with open(path, "rb") as handle:
+        for block in iter(lambda: handle.read(1 << 20), b""):
+            digest.update(block)
+    return digest.hexdigest()
+
+
 def row_positions(row_ids: pd.Series, data: pd.DataFrame, id_col, file_label: str) -> np.ndarray:
     """Match row_id values to row positions, using the ID column or row numbers."""
     if id_col is not None:
