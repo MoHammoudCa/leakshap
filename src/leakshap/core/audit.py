@@ -479,6 +479,7 @@ class Audit:
             raise InputError(f"Not feature columns: {', '.join(unknown)}.")
         detector.confirmed = list(columns)
         self.settings["confirmed_proxies"] = list(columns)
+        self.proxy_check = None  # a side check belongs to the columns it was run with
 
     def _players(self):
         if not self.findings:

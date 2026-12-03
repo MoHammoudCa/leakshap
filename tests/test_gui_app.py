@@ -81,6 +81,59 @@ def test_window_runs_a_full_audit(app, tmp_path, monkeypatch):
     assert report["results"]["scores"]["corrected"] == pytest.approx(app.result.corrected)
 
 
+def test_window_reviews_someone_elses_files(app, tmp_path, monkeypatch):
+    import pandas as pd
+    from test_audit import _write_case as write_review_case
+
+    case = write_review_case(tmp_path)
+    data = pd.read_csv(case / "data.csv").drop(columns=["pid"])
+    data["leak"] = data["y"]
+    data.to_csv(case / "data.csv", index=False)
+
+    app.review_mode.set("review")
+    app._review_changed()
+    assert app.metric.get() == "auto" and str(app.metric_combo.cget("state")) == "disabled"
+    app.data_path.set(str(case / "data.csv"))
+    app._load_columns()
+    wait(app)
+    app.split_mode.set("file")
+    app.split_file.set(str(case / "split.csv"))
+    app._split_mode_changed()
+    app.predictions_path.set(str(case / "preds.csv"))
+    assert app.estimand_hint.get().startswith("Their predictions, filtered")
+    app.target.set("y")
+    app.id_col.set("uid")
+    app.reported_text.set("0.71")
+    app.reported_metric.set("roc_auc")
+    app.n_boot.set("50")
+    app.n_repeats.set("0")
+
+    app._detect()
+    wait(app)
+    assert app.errors == []
+    assert "stand-in model" in app.proxy_frame.cget("text")
+    app.proxy_vars["leak"].set(True)
+    app._update_fixes()
+    assert "stand-in model" in app.fixes_text.get()
+
+    app._quantify()
+    wait(app)
+    assert app.errors == []
+    assert app.verdict_text.get().startswith("The reported roc_auc 0.71")
+    assert app.estimand_text.get().startswith("Estimand: reviewer-filter")
+    assert app.headline_vars["reported"].get() == "0.71 (roc_auc)"
+    assert "Target proxies (leak), stand-in model" in app.summary.get("1.0", "end")
+    assert app.copy_inputs.get() is True
+
+    monkeypatch.setattr("leakshap.gui.app.messagebox.showinfo", lambda *a, **k: None)
+    out = tmp_path / "review"
+    app.export_to(out)
+    wait(app)
+    assert (out / "reviewer_report.html").exists() and (out / "inputs" / "preds.csv").exists()
+    report = json.loads((out / "report.json").read_text())
+    assert report["proxy_side_check"]["columns"] == ["leak"]
+
+
 def test_bad_input_shows_a_message_not_a_crash(app, tmp_path):
     app.data_path.set(str(_write_case(tmp_path)))
     app.target.set("")

@@ -20,6 +20,10 @@ from leakshap.gui import controller as ctl
 DATA_TYPES = [("Data files", "*.csv *.tsv *.txt *.data *.dat *.xlsx *.xls *.parquet"), ("All files", "*.*")]
 PAD = 6
 POLL_MS = 100
+PROXY_TITLE = "Target-proxy features: tick only those that would not be available at prediction time"
+PROXY_SIDE_TITLE = ("Target-proxy features: tick those to check with a stand-in model (their predictions cannot "
+                    "show the effect of dropping a feature)")
+VERDICT_COLORS = {"not_reproduced": "#b3261e", "consistent": "#1e6b34", "not_checked": "gray"}
 
 
 def enable_dpi_awareness() -> None:
@@ -60,6 +64,10 @@ class App(tk.Tk):
 
     # ------------------------------------------------------------------ state
     def _make_vars(self) -> None:
+        self.review_mode = tk.StringVar(value="own")
+        self.reported_text = tk.StringVar()
+        self.reported_metric = tk.StringVar()
+        self.estimand_hint = tk.StringVar()
         self.data_path = tk.StringVar()
         self.split_mode = tk.StringVar(value="column")
         self.split_column = tk.StringVar()
@@ -80,9 +88,13 @@ class App(tk.Tk):
         self.status = tk.StringVar(value="Choose a data file to start.")
         self.progress = tk.DoubleVar(value=0.0)
         self.fixes_text = tk.StringVar()
+        self.verdict_text = tk.StringVar()
+        self.estimand_text = tk.StringVar()
+        self.proxy_text = tk.StringVar()
+        self.copy_inputs = tk.BooleanVar(value=False)
         self.headline_vars = {key: tk.StringVar(value="–") for key in
-                              ("metric", "mode", "reproduced", "leaky", "corrected", "inflation", "chance",
-                               "basis", "single", "without_oversampling")}
+                              ("metric", "mode", "reported", "reproduced", "leaky", "corrected", "inflation",
+                               "chance", "basis", "single", "without_oversampling")}
 
     # ----------------------------------------------------------------- layout
     def _make_layout(self) -> None:
@@ -124,8 +136,24 @@ class App(tk.Tk):
         tab = self.inputs_tab
         tab.columnconfigure(0, weight=1)
 
+        purpose = ttk.LabelFrame(tab, text="What are you auditing?", padding=PAD)
+        purpose.grid(row=0, column=0, sticky="ew", pady=(0, PAD))
+        ttk.Radiobutton(purpose, text="Audit my own work", value="own", variable=self.review_mode,
+                        command=self._review_changed).grid(row=0, column=0, sticky="w", padx=PAD)
+        ttk.Radiobutton(purpose, text="Review someone else's files", value="review", variable=self.review_mode,
+                        command=self._review_changed).grid(row=0, column=1, sticky="w", padx=(PAD, 24))
+        ttk.Label(purpose, text="Reported score").grid(row=0, column=2, sticky="w", padx=PAD)
+        self.reported_entry = ttk.Entry(purpose, textvariable=self.reported_text, width=10)
+        self.reported_entry.grid(row=0, column=3, sticky="w")
+        ttk.Label(purpose, text="Reported metric").grid(row=0, column=4, sticky="w", padx=(18, PAD))
+        self.reported_combo = ttk.Combobox(purpose, textvariable=self.reported_metric,
+                                           values=ctl.REPORTED_METRIC_CHOICES, state="readonly", width=18)
+        self.reported_combo.grid(row=0, column=5, sticky="w")
+        ttk.Label(purpose, textvariable=self.estimand_hint, foreground="gray", wraplength=900).grid(
+            row=1, column=0, columnspan=6, sticky="w", padx=PAD, pady=(3, 0))
+
         files = ttk.LabelFrame(tab, text="Files", padding=PAD)
-        files.grid(row=0, column=0, sticky="ew", pady=(0, PAD))
+        files.grid(row=1, column=0, sticky="ew", pady=(0, PAD))
         files.columnconfigure(1, weight=1)
         self.data_entry, _ = self._file_row(files, 0, "Data file", self.data_path, self._browse_data)
         self.data_entry.bind("<Return>", lambda _e: self._load_columns())
@@ -148,12 +176,12 @@ class App(tk.Tk):
                   foreground="gray").grid(row=2, column=1, columnspan=3, sticky="w", padx=PAD)
 
         self._file_row(files, 3, "Predictions file (optional)", self.predictions_path, self._browse_predictions)
-        ttk.Label(files, text="With predictions ('row_id', 'prediction', optional 'score'), leakshap audits your "
+        ttk.Label(files, text="With predictions ('row_id', 'prediction', optional 'score'), leakshap scores that "
                               "model without retraining. Leave empty to retrain leakshap's reference model.",
                   foreground="gray", wraplength=760).grid(row=4, column=1, columnspan=3, sticky="w", padx=PAD)
 
         columns = ttk.LabelFrame(tab, text="Columns", padding=PAD)
-        columns.grid(row=1, column=0, sticky="ew", pady=(0, PAD))
+        columns.grid(row=2, column=0, sticky="ew", pady=(0, PAD))
         self.role_combos = {}
         roles = [("Target (what the model predicts)", self.target, "target"),
                  ("Group / entity ID (patient, user, …)", self.group_col, "group"),
@@ -176,9 +204,10 @@ class App(tk.Tk):
                   foreground="gray").grid(row=5, column=1, columnspan=3, sticky="w", padx=PAD)
 
         options = ttk.LabelFrame(tab, text="Options", padding=PAD)
-        options.grid(row=2, column=0, sticky="ew", pady=(0, PAD))
-        fields = [("Metric", ttk.Combobox(options, textvariable=self.metric, values=ctl.METRIC_CHOICES,
-                                          state="readonly", width=18)),
+        options.grid(row=3, column=0, sticky="ew", pady=(0, PAD))
+        self.metric_combo = ttk.Combobox(options, textvariable=self.metric, values=ctl.METRIC_CHOICES,
+                                         state="readonly", width=18)
+        fields = [("Metric", self.metric_combo),
                   ("Reference model", ttk.Combobox(options, textvariable=self.model, values=ctl.MODEL_CHOICES,
                                                    state="readonly", width=18)),
                   ("Bootstrap samples", ttk.Spinbox(options, from_=0, to=10000, increment=100,
@@ -192,8 +221,10 @@ class App(tk.Tk):
             widget.grid(row=i // 3, column=(i % 3) * 2 + 1, sticky="w", padx=(0, 24), pady=3)
 
         self.detect_button = ttk.Button(tab, text="Detect leaks  →", command=self._detect)
-        self.detect_button.grid(row=3, column=0, sticky="e", pady=PAD)
+        self.detect_button.grid(row=4, column=0, sticky="e", pady=PAD)
         self._split_mode_changed()
+        self.predictions_path.trace_add("write", lambda *_: self._update_hint())
+        self._review_changed()
 
     def _make_findings(self) -> None:
         tab = self.findings_tab
@@ -215,9 +246,7 @@ class App(tk.Tk):
         scroll.grid(row=0, column=1, sticky="ns")
         self.findings_tree.configure(yscrollcommand=scroll.set)
 
-        self.proxy_frame = ttk.LabelFrame(
-            tab, text="Target-proxy features: tick only those that would not be available at prediction time",
-            padding=PAD)
+        self.proxy_frame = ttk.LabelFrame(tab, text=PROXY_TITLE, padding=PAD)
         self.proxy_frame.grid(row=2, column=0, sticky="ew", pady=PAD)
 
         ttk.Label(tab, textvariable=self.fixes_text, wraplength=900).grid(row=3, column=0, sticky="w", pady=PAD)
@@ -232,11 +261,20 @@ class App(tk.Tk):
         tab = self.results_tab
         tab.columnconfigure(0, weight=4)
         tab.columnconfigure(1, weight=1)
-        tab.rowconfigure(2, weight=1)
+        tab.rowconfigure(3, weight=1)
+
+        top = ttk.Frame(tab)
+        top.grid(row=0, column=0, columnspan=2, sticky="ew", pady=(0, PAD))
+        self.verdict_label = ttk.Label(top, textvariable=self.verdict_text, style="Head.TLabel", wraplength=1000)
+        self.verdict_label.grid(row=0, column=0, sticky="w", padx=PAD)
+        ttk.Label(top, textvariable=self.estimand_text, wraplength=1000).grid(row=1, column=0, sticky="w", padx=PAD)
+        self.proxy_label = ttk.Label(top, textvariable=self.proxy_text, wraplength=1000)
+        self.proxy_label.grid(row=2, column=0, sticky="w", padx=PAD)
 
         head = ttk.Frame(tab)
-        head.grid(row=0, column=0, columnspan=2, sticky="ew")
-        items = [("Metric", "metric"), ("Mode", "mode"), ("Reproduced (predictions file)", "reproduced"),
+        head.grid(row=1, column=0, columnspan=2, sticky="ew")
+        items = [("Metric", "metric"), ("Reported (paper)", "reported"),
+                 ("Reproduced (predictions file)", "reproduced"),
                  ("Leaky score [95% CI]", "leaky"), ("Corrected score [95% CI]", "corrected"),
                  ("Inflation [95% CI]", "inflation"), ("No-skill score", "chance"),
                  ("Interval", "basis"), ("Inflation, this split only", "single"),
@@ -248,9 +286,9 @@ class App(tk.Tk):
                 row=i // 2, column=(i % 2) * 2 + 1, sticky="w", padx=(0, 30), pady=1)
 
         ttk.Label(tab, text="Which leak caused the inflation (Shapley values)", style="Head.TLabel").grid(
-            row=1, column=0, sticky="w", pady=(PAD * 2, 0))
+            row=2, column=0, sticky="w", pady=(PAD * 2, 0))
         tables = ttk.Frame(tab)
-        tables.grid(row=2, column=0, sticky="nsew")
+        tables.grid(row=3, column=0, sticky="nsew")
         tables.columnconfigure(0, weight=1)
         tables.rowconfigure(0, weight=1)
         tables.rowconfigure(2, weight=1)
@@ -271,19 +309,21 @@ class App(tk.Tk):
         self.inter_tree.grid(row=2, column=0, sticky="nsew", pady=2)
 
         self.chart_frame = ttk.Frame(tab)
-        self.chart_frame.grid(row=1, column=1, rowspan=2, sticky="nsew", padx=(PAD, 0))
+        self.chart_frame.grid(row=2, column=1, rowspan=2, sticky="nsew", padx=(PAD, 0))
         self._make_chart()
 
         self.summary = tk.Text(tab, height=6, wrap="word", relief="flat", borderwidth=1)
-        self.summary.grid(row=3, column=0, columnspan=2, sticky="ew", pady=PAD)
+        self.summary.grid(row=4, column=0, columnspan=2, sticky="ew", pady=PAD)
         self.summary.configure(state="disabled")
 
         buttons = ttk.Frame(tab)
-        buttons.grid(row=4, column=0, columnspan=2, sticky="ew")
+        buttons.grid(row=5, column=0, columnspan=2, sticky="ew")
         ttk.Button(buttons, text="←  Back to findings",
                    command=lambda: self.notebook.select(self.findings_tab)).pack(side="left")
         self.export_button = ttk.Button(buttons, text="Export report…", command=self._export)
         self.export_button.pack(side="right")
+        ttk.Checkbutton(buttons, text="Copy the input files into the report folder",
+                        variable=self.copy_inputs).pack(side="right", padx=PAD)
         self.sensitivity_button = ttk.Button(buttons, text="Preprocessing check", command=self._sensitivity)
         self.sensitivity_button.pack(side="right", padx=PAD)
         ttk.Button(buttons, text="Copy summary", command=self._copy_summary).pack(side="right")
@@ -327,6 +367,19 @@ class App(tk.Tk):
         path = filedialog.askopenfilename(title="Choose the predictions file", filetypes=DATA_TYPES)
         if path:
             self.predictions_path.set(path)
+
+    def _review_changed(self) -> None:
+        review = self.review_mode.get() == "review"
+        self.reported_entry.configure(state="normal" if review else "disabled")
+        self.reported_combo.configure(state="readonly" if review else "disabled")
+        if review:
+            self.metric.set("auto")  # a review is scored with the reported metric
+        self.metric_combo.configure(state="disabled" if review else "readonly")
+        self._update_hint()
+
+    def _update_hint(self) -> None:
+        has_predictions = ctl.optional(self.predictions_path.get()) is not None
+        self.estimand_hint.set(ctl.estimand_hint(self.review_mode.get() == "review", has_predictions))
 
     def _split_mode_changed(self) -> None:
         by_column = self.split_mode.get() == "column"
@@ -402,6 +455,9 @@ class App(tk.Tk):
             predictions_path=ctl.optional(self.predictions_path.get()),
             seed=seed, metric=self.metric.get(), model=self.model.get(), n_boot=n_boot, n_repeats=n_repeats,
             ci_method=self.ci_method.get(),
+            review=self.review_mode.get() == "review",
+            reported_text=self.reported_text.get().strip() or None,
+            reported_metric=ctl.optional(self.reported_metric.get()),
         )
 
     def _detect(self) -> None:
@@ -432,6 +488,8 @@ class App(tk.Tk):
         for child in self.proxy_frame.winfo_children():
             child.destroy()
         self.proxy_vars = {}
+        side_check = self.audit.estimand == "reviewer_filter"
+        self.proxy_frame.configure(text=PROXY_SIDE_TITLE if side_check else PROXY_TITLE)
         flagged = ctl.flagged_proxies(self.audit)
         if flagged:
             for i, name in enumerate(flagged):
@@ -440,9 +498,8 @@ class App(tk.Tk):
                     row=i // 4, column=i % 4, sticky="w", padx=PAD)
                 self.proxy_vars[name] = var
         else:
-            text = ("Not checked in predictions mode." if self.audit.mode == "predictions"
-                    else "No feature was flagged.")
-            ttk.Label(self.proxy_frame, text=text, foreground="gray").grid(row=0, column=0, sticky="w")
+            ttk.Label(self.proxy_frame, text="No feature was flagged.", foreground="gray").grid(
+                row=0, column=0, sticky="w")
 
         for warning in self.audit.warnings:
             self.findings_tree.insert("", "end", values=("Input warning", "", "", warning))
@@ -457,14 +514,19 @@ class App(tk.Tk):
     def _update_fixes(self) -> None:
         if self.audit is None:
             return
+        side_check = self.audit.estimand == "reviewer_filter"
         names = [ctl.label(n) for n in ctl.active_fixes(self.audit) if n != "target_proxy"]
-        if self.confirmed_proxies():
+        if self.confirmed_proxies() and not side_check:
             names.append(ctl.label("target_proxy"))
         if names:
-            self.fixes_text.set(f"Leaks to fix and compare ({len(names)}, {2 ** len(names)} combinations): "
-                                + ", ".join(names) + ".")
+            text = (f"Leaks to fix and compare ({len(names)}, {2 ** len(names)} combinations): "
+                    + ", ".join(names) + ".")
         else:
-            self.fixes_text.set("No leak to fix. Quantifying will report the score with no inflation.")
+            text = "No leak to fix. Quantifying will report the score with no inflation."
+        if self.confirmed_proxies() and side_check:
+            text += (" The ticked target proxies are checked separately with a stand-in model, outside the "
+                     "Shapley shares.")
+        self.fixes_text.set(text)
 
     def _quantify(self) -> None:
         if self.audit is None:
@@ -478,13 +540,26 @@ class App(tk.Tk):
         audit = self.audit
 
         def work(cancel, progress):
-            return audit.quantify(metric=req.metric, n_boot=req.n_boot, n_repeats=req.n_repeats,
-                                  model=req.model, ci_method=req.ci_method, progress=progress, cancel=cancel)
+            result = audit.quantify(metric=req.metric, n_boot=req.n_boot, n_repeats=req.n_repeats,
+                                    model=req.model, ci_method=req.ci_method, progress=progress, cancel=cancel)
+            if audit.estimand == "reviewer_filter" and audit.detectors["target_proxy"].confirmed:
+                progress(1.0, "Checking the target proxies with a stand-in model…")
+                audit.proxy_side_check(n_boot=req.n_boot, model=req.model)
+            return result
 
         self._start("Scoring every combination of fixes…", work, self._quantified, cancellable=True)
 
     def _quantified(self, result) -> None:
         self.result = result
+        text, status = ctl.verdict(result)
+        self.verdict_text.set(text)
+        self.verdict_label.configure(foreground=VERDICT_COLORS.get(status, ""))
+        self.estimand_text.set(ctl.estimand_text(result))
+        check = self.audit.proxy_check
+        self.proxy_text.set(ctl.proxy_check_text(check) if check is not None else "")
+        for widget, shown in ((self.verdict_label, bool(text)), (self.proxy_label, check is not None)):
+            widget.grid() if shown else widget.grid_remove()
+        self.copy_inputs.set(result.review is not None)
         for key, value in ctl.headline(result).items():
             self.headline_vars[key].set(value)
         self.shares_tree.delete(*self.shares_tree.get_children())
@@ -498,7 +573,7 @@ class App(tk.Tk):
         if not result.interactions:
             self.inter_tree.insert("", "end", values=("Needs at least two leaks", "", ""))
         self._draw_chart(result)
-        self._set_summary(result.summary())
+        self._set_summary(self._result_summary())
         self.sensitivity_button.configure(state="normal" if result.mode == "retrain" else "disabled")
         self.notebook.tab(2, state="normal")
         self.notebook.select(self.results_tab)
@@ -523,6 +598,13 @@ class App(tk.Tk):
         self.figure.tight_layout()
         self.canvas.draw_idle()
 
+    def _result_summary(self) -> str:
+        """The result's summary, with the stand-in proxy check when it was run."""
+        summary = self.result.summary()
+        if self.audit.proxy_check is not None:
+            summary += "\n\n" + ctl.proxy_check_text(self.audit.proxy_check)
+        return summary
+
     def _set_summary(self, text: str) -> None:
         self.summary.configure(state="normal")
         self.summary.delete("1.0", "end")
@@ -544,7 +626,7 @@ class App(tk.Tk):
 
     def _sensitivity_done(self, sensitivity) -> None:
         text = ctl.sensitivity_text(sensitivity)
-        self._set_summary(self.result.summary() + "\n\nPreprocessing check\n" + text)
+        self._set_summary(self._result_summary() + "\n\nPreprocessing check\n" + text)
         self.status.set("Preprocessing check added to the summary.")
 
     def _export(self) -> None:
@@ -555,9 +637,9 @@ class App(tk.Tk):
             self.export_to(folder)
 
     def export_to(self, folder) -> None:
-        audit = self.audit
-        self._start("Writing the report…", lambda cancel, progress: audit.export(folder), self._exported,
-                    cancellable=False)
+        audit, copy_inputs = self.audit, self.copy_inputs.get()
+        self._start("Writing the report…", lambda cancel, progress: audit.export(folder, copy_inputs=copy_inputs),
+                    self._exported, cancellable=False)
 
     def _exported(self, paths) -> None:
         names = "\n".join(f"  {p.name}" for p in paths)
