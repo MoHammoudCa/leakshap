@@ -6,10 +6,10 @@ import numpy as np
 
 from scipy.special import ndtr, ndtri
 
-from leakshap.core.errors import AuditCancelled
-from leakshap.core.evaluate import detect_task, weighted_scores
-from leakshap.core.game import GameResult, run_game, shapley_matrix
-from leakshap.core.state import STREAM_BASELINE, STREAM_BOOTSTRAP, STREAM_REPEAT
+from leakdeflator.core.errors import AuditCancelled
+from leakdeflator.core.evaluate import detect_task, weighted_scores
+from leakdeflator.core.game import GameResult, run_game, shapley_matrix
+from leakdeflator.core.state import STREAM_BASELINE, STREAM_BOOTSTRAP, STREAM_REPEAT
 
 MIN_BCA_UNITS = 10            # fewer resampling units than this: percentile intervals
 MAX_JACKKNIFE_BLOCKS = 1000   # above this many units, the jackknife leaves out blocks of units

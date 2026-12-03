@@ -15,7 +15,7 @@ import pandas as pd
 from sklearn.datasets import load_breast_cancer, load_diabetes, load_digits, make_classification
 from sklearn.neighbors import NearestNeighbors
 
-from leakshap import Audit
+from leakdeflator import Audit
 
 RESULTS = Path(__file__).parent / "results"
 LEAK_NAMES = {"dup": "exact_duplicates", "group": "group_leakage", "proxy": "target_proxy", "smote": "oversampling"}

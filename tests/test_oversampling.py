@@ -2,10 +2,10 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from leakshap import Audit, OversamplingDetector
-from leakshap.core.evaluate import fit_predict
-from leakshap.core.resample import smote_resample
-from leakshap.core.state import AuditState
+from leakdeflator import Audit, OversamplingDetector
+from leakdeflator.core.evaluate import fit_predict
+from leakdeflator.core.resample import smote_resample
+from leakdeflator.core.state import AuditState
 
 
 def smote(X, n_new, rng, k=5):

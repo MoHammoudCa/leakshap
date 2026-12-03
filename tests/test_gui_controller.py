@@ -4,8 +4,8 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from leakshap import InputError
-from leakshap.gui import controller as ctl
+from leakdeflator import InputError
+from leakdeflator.gui import controller as ctl
 
 
 def _write_case(tmp_path, proxy=False):

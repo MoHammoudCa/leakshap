@@ -6,9 +6,9 @@ from typing import Callable
 
 import numpy as np
 
-from leakshap.core.errors import AuditCancelled
-from leakshap.core.evaluate import Metric, PredictionSet
-from leakshap.core.state import AuditState
+from leakdeflator.core.errors import AuditCancelled
+from leakdeflator.core.evaluate import Metric, PredictionSet
+from leakdeflator.core.state import AuditState
 
 ProgressFn = Callable[[float, str], None]
 

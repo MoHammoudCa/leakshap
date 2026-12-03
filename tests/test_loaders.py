@@ -2,8 +2,8 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from leakshap.core.errors import InputError
-from leakshap.io.loaders import load_data, load_predictions, parse_split, read_table
+from leakdeflator.core.errors import InputError
+from leakdeflator.io.loaders import load_data, load_predictions, parse_split, read_table
 
 
 def _data(n=100, seed=0):

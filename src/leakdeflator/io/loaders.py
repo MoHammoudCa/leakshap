@@ -6,9 +6,9 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from leakshap.core.errors import InputError
-from leakshap.core.evaluate import PredictionSet
-from leakshap.core.state import AuditState
+from leakdeflator.core.errors import InputError
+from leakdeflator.core.evaluate import PredictionSet
+from leakdeflator.core.state import AuditState
 
 MIN_TEST_ROWS = 30
 TRAIN_LABELS = ["train", "training"]
@@ -31,7 +31,7 @@ def read_table(path) -> pd.DataFrame:
         else:
             raise InputError(f"Unsupported file type '{suffix}'. Use CSV, TSV, Excel or Parquet.")
     except ImportError as exc:
-        raise InputError(f"Reading {suffix} files needs an extra package: pip install \"leakshap[io]\".") from exc
+        raise InputError(f"Reading {suffix} files needs an extra package: pip install \"leakdeflator[io]\".") from exc
     except (pd.errors.ParserError, pd.errors.EmptyDataError, UnicodeDecodeError) as exc:
         raise InputError(f"Could not read {path.name}: {exc}") from exc
     if frame.empty:

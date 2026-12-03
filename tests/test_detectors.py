@@ -2,7 +2,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from leakshap import (
+from leakdeflator import (
     AuditState,
     ExactDuplicateDetector,
     GroupLeakageDetector,

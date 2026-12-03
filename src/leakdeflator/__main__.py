@@ -19,15 +19,15 @@ def main() -> int:
     has_tk, has_matplotlib = missing_parts()
     if not has_tk:
         hint = TK_HELP.get(sys.platform, "install the Tk package for your Python")
-        print("The leakshap window needs Tk, which this Python does not have.", file=sys.stderr)
+        print("The LeakDeflator window needs Tk, which this Python does not have.", file=sys.stderr)
         print(f"To add it: {hint}", file=sys.stderr)
-        print("Everything else works without it, for example: leakshap data.csv --split split.csv --target y",
+        print("Everything else works without it, for example: leakdeflator data.csv --split split.csv --target y",
               file=sys.stderr)
         return 1
     if not has_matplotlib:
-        print('The results chart needs matplotlib: pip install "leakshap[gui]". The window opens without it.',
+        print('The results chart needs matplotlib: pip install "leakdeflator[gui]". The window opens without it.',
               file=sys.stderr)
-    from leakshap.gui.app import run
+    from leakdeflator.gui.app import run
 
     run()
     return 0

@@ -1,6 +1,6 @@
-"""The leakshap desktop interface: audit a dataset and its split without writing code.
+"""The LeakDeflator desktop interface: audit a dataset and its split without writing code.
 
-Start it with `python -m leakshap` or the `leakshap-gui` command.
+Start it with `python -m leakdeflator` or the `leakdeflator-gui` command.
 The window has three tabs that follow the audit: inputs, findings, results.
 Long steps run in a background thread so the window stays responsive and can be cancelled.
 """
@@ -14,8 +14,8 @@ import tkinter as tk
 from tkinter import filedialog, messagebox, ttk
 from tkinter import font as tkfont
 
-from leakshap.core.errors import AuditCancelled, InputError, LeakshapError
-from leakshap.gui import controller as ctl
+from leakdeflator.core.errors import AuditCancelled, InputError, LeakDeflatorError
+from leakdeflator.gui import controller as ctl
 
 DATA_TYPES = [("Data files", "*.csv *.tsv *.txt *.data *.dat *.xlsx *.xls *.parquet"), ("All files", "*.*")]
 PAD = 6
@@ -42,7 +42,7 @@ class App(tk.Tk):
 
     def __init__(self) -> None:
         super().__init__()
-        self.title("leakshap: data-leakage audit")
+        self.title("LeakDeflator: data-leakage audit")
         self.geometry("1100x740")
         self.minsize(920, 640)
 
@@ -176,8 +176,8 @@ class App(tk.Tk):
                   foreground="gray").grid(row=2, column=1, columnspan=3, sticky="w", padx=PAD)
 
         self._file_row(files, 3, "Predictions file (optional)", self.predictions_path, self._browse_predictions)
-        ttk.Label(files, text="With predictions ('row_id', 'prediction', optional 'score'), leakshap scores that "
-                              "model without retraining. Leave empty to retrain leakshap's reference model.",
+        ttk.Label(files, text="With predictions ('row_id', 'prediction', optional 'score'), LeakDeflator scores that "
+                              "model without retraining. Leave empty to retrain LeakDeflator's reference model.",
                   foreground="gray", wraplength=760).grid(row=4, column=1, columnspan=3, sticky="w", padx=PAD)
 
         columns = ttk.LabelFrame(tab, text="Columns", padding=PAD)
@@ -200,7 +200,7 @@ class App(tk.Tk):
         self.suggest_button.grid(row=1, column=2, sticky="w", padx=PAD)
         self.suggest_label = ttk.Label(columns, text="", foreground="gray")
         self.suggest_label.grid(row=1, column=3, sticky="w", padx=PAD)
-        ttk.Label(columns, text="Without a group column, leakshap searches for hidden entity IDs.",
+        ttk.Label(columns, text="Without a group column, LeakDeflator searches for hidden entity IDs.",
                   foreground="gray").grid(row=5, column=1, columnspan=3, sticky="w", padx=PAD)
 
         options = ttk.LabelFrame(tab, text="Options", padding=PAD)
@@ -333,7 +333,7 @@ class App(tk.Tk):
             from matplotlib.backends.backend_tkagg import FigureCanvasTkAgg
             from matplotlib.figure import Figure
         except ImportError:
-            ttk.Label(self.chart_frame, text='Install matplotlib to see the chart:\npip install "leakshap[gui]"',
+            ttk.Label(self.chart_frame, text='Install matplotlib to see the chart:\npip install "leakdeflator[gui]"',
                       foreground="gray").pack(expand=True)
             return
         self.figure = Figure(figsize=(3.6, 2.8), dpi=100)
@@ -675,7 +675,7 @@ class App(tk.Tk):
                 value = work(cancel, progress)
             except AuditCancelled:
                 post(("cancelled",))
-            except LeakshapError as exc:
+            except LeakDeflatorError as exc:
                 post(("error", str(exc)))
             except Exception:
                 post(("crash", traceback.format_exc()))
@@ -741,7 +741,7 @@ class App(tk.Tk):
             self.status.set("Cancelling after the current step…")
 
     def _error(self, text: str) -> None:
-        messagebox.showerror("leakshap", text, parent=self)
+        messagebox.showerror("LeakDeflator", text, parent=self)
 
     def _on_close(self) -> None:
         if self.cancel_event is not None:
@@ -750,7 +750,7 @@ class App(tk.Tk):
 
 
 def run() -> None:
-    """Open the leakshap window."""
+    """Open the LeakDeflator window."""
     enable_dpi_awareness()
     App().mainloop()
 

@@ -2,15 +2,15 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from leakshap.core.detectors import (
+from leakdeflator.core.detectors import (
     ExactDuplicateDetector,
     GroupLeakageDetector,
     NearDuplicateDetector,
     TargetProxyDetector,
     TemporalLeakageDetector,
 )
-from leakshap.core.errors import InputError
-from leakshap.core.state import AuditState
+from leakdeflator.core.errors import InputError
+from leakdeflator.core.state import AuditState
 
 
 def test_exact_duplicates_ignore_case_and_spaces():

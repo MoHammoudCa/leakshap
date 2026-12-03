@@ -2,8 +2,8 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from leakshap import Audit, HiddenGroupDetector
-from leakshap.core.state import AuditState
+from leakdeflator import Audit, HiddenGroupDetector
+from leakdeflator.core.state import AuditState
 
 
 def _repeated_visits(n_people=40, visits=20, seed=0, linked=True):

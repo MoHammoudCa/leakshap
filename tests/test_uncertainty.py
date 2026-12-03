@@ -2,10 +2,10 @@ import numpy as np
 import pytest
 from test_game import _leaky_classification
 
-from leakshap.core.detectors import ExactDuplicateDetector, GroupLeakageDetector, NearDuplicateDetector
-from leakshap.core.evaluate import PredictionSet, fit_predict, get_metric
-from leakshap.core.game import make_players, run_game
-from leakshap.core.uncertainty import bootstrap_game, random_removal_baseline, seed_repeats
+from leakdeflator.core.detectors import ExactDuplicateDetector, GroupLeakageDetector, NearDuplicateDetector
+from leakdeflator.core.evaluate import PredictionSet, fit_predict, get_metric
+from leakdeflator.core.game import make_players, run_game
+from leakdeflator.core.uncertainty import bootstrap_game, random_removal_baseline, seed_repeats
 
 AUC = get_metric("roc_auc", "binary")
 

@@ -6,8 +6,8 @@ import numpy as np
 from sklearn.feature_selection import SelectKBest, f_classif, f_regression
 from sklearn.pipeline import Pipeline
 
-from leakshap.core.evaluate import PredictionSet, build_pipeline, prepare_features
-from leakshap.core.state import STREAM_BOOTSTRAP, STREAM_MODEL
+from leakdeflator.core.evaluate import PredictionSet, build_pipeline, prepare_features
+from leakdeflator.core.state import STREAM_BOOTSTRAP, STREAM_MODEL
 
 
 @dataclass

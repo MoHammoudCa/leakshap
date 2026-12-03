@@ -2,7 +2,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from leakshap import AuditState, Finding
+from leakdeflator import AuditState, Finding
 
 
 def make_data(n: int = 10) -> pd.DataFrame:

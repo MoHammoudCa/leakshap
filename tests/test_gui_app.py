@@ -18,7 +18,7 @@ from test_gui_controller import _write_case  # noqa: E402
 
 @pytest.fixture
 def app():
-    from leakshap.gui.app import App
+    from leakdeflator.gui.app import App
 
     window = start_window(App)
     window.errors = []
@@ -74,7 +74,7 @@ def test_window_runs_a_full_audit(app, tmp_path, monkeypatch):
     assert str(app.export_button.cget("state")) == "normal"
     assert str(app.sensitivity_button.cget("state")) == "normal"
 
-    monkeypatch.setattr("leakshap.gui.app.messagebox.showinfo", lambda *a, **k: None)
+    monkeypatch.setattr("leakdeflator.gui.app.messagebox.showinfo", lambda *a, **k: None)
     out = tmp_path / "report"
     app.export_to(out)
     wait(app)
@@ -126,7 +126,7 @@ def test_window_reviews_someone_elses_files(app, tmp_path, monkeypatch):
     assert "Target proxies (leak), stand-in model" in app.summary.get("1.0", "end")
     assert app.copy_inputs.get() is True
 
-    monkeypatch.setattr("leakshap.gui.app.messagebox.showinfo", lambda *a, **k: None)
+    monkeypatch.setattr("leakdeflator.gui.app.messagebox.showinfo", lambda *a, **k: None)
     out = tmp_path / "review"
     app.export_to(out)
     wait(app)

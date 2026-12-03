@@ -8,7 +8,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from leakshap.core.detectors import (
+from leakdeflator.core.detectors import (
     ExactDuplicateDetector,
     batch_confounding,
     GroupLeakageDetector,
@@ -18,11 +18,11 @@ from leakshap.core.detectors import (
     TargetProxyDetector,
     TemporalLeakageDetector,
 )
-from leakshap.core.errors import InputError
-from leakshap.core.evaluate import chance_score, detect_task, fit_predict, get_metric
-from leakshap.core.game import GameResult, base_state, make_players, run_game, step
-from leakshap.core.sensitivity import preprocessing_sensitivity
-from leakshap.core.uncertainty import (
+from leakdeflator.core.errors import InputError
+from leakdeflator.core.evaluate import chance_score, detect_task, fit_predict, get_metric
+from leakdeflator.core.game import GameResult, base_state, make_players, run_game, step
+from leakdeflator.core.sensitivity import preprocessing_sensitivity
+from leakdeflator.core.uncertainty import (
     bootstrap_game,
     paired_difference,
     pool,
@@ -69,7 +69,7 @@ METRIC_ALIASES = {"auc": "roc_auc", "roc auc": "roc_auc", "roc-auc": "roc_auc", 
 
 
 def reviewed_metric(name: str, task: str) -> str:
-    """The metric a paper reports, as a LeakShap metric name ("auc" -> "roc_auc"); checked against the task."""
+    """The metric a paper reports, as a LeakDeflator metric name ("auc" -> "roc_auc"); checked against the task."""
     key = str(name).strip().lower()
     return get_metric(METRIC_ALIASES.get(key, key), task).name
 
@@ -397,7 +397,7 @@ class Audit:
     def from_files(cls, data, split, target, predictions=None, group_col=None, time_col=None,
                    id_col=None, seed: int = 42, task=None, positive_label=None) -> Audit:
         """Load the data, the split and (optionally) a predictions file."""
-        from leakshap.io.loaders import file_sha256, load_data, load_predictions
+        from leakdeflator.io.loaders import file_sha256, load_data, load_predictions
 
         loaded = load_data(data, split, target, group_col, time_col, id_col, seed)
         state = loaded.state
@@ -657,7 +657,7 @@ class Audit:
         The corrected state is rebuilt one fix at a time in the game's order; a row is listed
         under the first fix that removed it.
         """
-        from leakshap.core.removed import removed_rows
+        from leakdeflator.core.removed import removed_rows
 
         return removed_rows(self)
 
@@ -707,7 +707,7 @@ class Audit:
         reproduces the audit; by default reviews copy them and own-work audits do not. A review
         also writes reviewer_report.md and reviewer_report.html.
         """
-        from leakshap.io.repro import export_run
+        from leakdeflator.io.repro import export_run
 
         if self.result is None:
             raise InputError("Run quantify() before exporting.")

@@ -4,10 +4,10 @@ import pytest
 from test_audit import _write_case
 from test_cluster_bootstrap import grouped_data
 
-from leakshap import Audit, InputError
-from leakshap.core.detectors import TargetProxyDetector, batch_confounding
-from leakshap.core.evaluate import chance_score, get_metric
-from leakshap.core.state import AuditState
+from leakdeflator import Audit, InputError
+from leakdeflator.core.detectors import TargetProxyDetector, batch_confounding
+from leakdeflator.core.evaluate import chance_score, get_metric
+from leakdeflator.core.state import AuditState
 
 
 def _wide_proxy_state(n_noise=80):
@@ -103,7 +103,7 @@ def test_unknown_batch_column(tmp_path):
 
 @pytest.mark.parametrize("name", ["roc_auc", "accuracy", "r2", "mae", "rmse"])
 def test_weighted_scores_match_scikit_learn(name):
-    from leakshap.core.evaluate import PredictionSet, weighted_scores
+    from leakdeflator.core.evaluate import PredictionSet, weighted_scores
 
     rng = np.random.default_rng(4)
     n = 60
@@ -123,7 +123,7 @@ def test_weighted_scores_match_scikit_learn(name):
 
 
 def test_weighted_auc_is_nan_with_one_class():
-    from leakshap.core.evaluate import PredictionSet, weighted_scores
+    from leakdeflator.core.evaluate import PredictionSet, weighted_scores
 
     ps = PredictionSet(rows=np.arange(4), y_true=np.array([0, 0, 1, 1]),
                        proba=np.full((4, 2), 0.5), classes=np.array([0, 1]))
@@ -132,7 +132,7 @@ def test_weighted_auc_is_nan_with_one_class():
 
 
 def test_smallest_fix_set():
-    from leakshap.core.game import GameResult
+    from leakdeflator.core.game import GameResult
 
     def game(values):
         return GameResult(players=["a", "b", "c"], kinds=["test_filter"] * 3, metric="roc_auc",

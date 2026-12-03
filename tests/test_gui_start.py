@@ -1,6 +1,6 @@
 from gui_support import import_tkinter
 
-import leakshap.__main__ as entry
+import leakdeflator.__main__ as entry
 
 
 def test_missing_tk_gives_install_help(monkeypatch, capsys):
@@ -15,7 +15,7 @@ def test_missing_matplotlib_is_only_a_note(monkeypatch, capsys):
     import_tkinter()
     opened = []
     monkeypatch.setattr(entry, "missing_parts", lambda: (True, False))
-    import leakshap.gui.app as app
+    import leakdeflator.gui.app as app
     monkeypatch.setattr(app, "run", lambda: opened.append(True))
     assert entry.main() == 0
     assert opened and "matplotlib" in capsys.readouterr().err

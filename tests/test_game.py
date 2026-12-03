@@ -4,7 +4,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from leakshap import (
+from leakdeflator import (
     AuditCancelled,
     AuditState,
     ExactDuplicateDetector,
@@ -19,7 +19,7 @@ from leakshap import (
     run_game,
     shapley_values,
 )
-from leakshap.core.game import interaction_values
+from leakdeflator.core.game import interaction_values
 
 
 def _values(n, fn):
@@ -128,7 +128,7 @@ def test_predictions_only_mode_attributes_planted_duplicates():
 def test_combined_group_and_temporal_split():
     state = _leaky_classification()
     players = make_players([GroupLeakageDetector(), TemporalLeakageDetector()])
-    from leakshap.core.game import base_state
+    from leakdeflator.core.game import base_state
     both = base_state(state, players)
     assert set(both.train["pid"]).isdisjoint(set(both.test["pid"]))
     assert both.train["day"].max() < both.test["day"].min()

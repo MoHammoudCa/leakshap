@@ -74,8 +74,8 @@ def input_rows(audit) -> list[list[str]]:
 
 def review_content(audit, copied: bool = False) -> dict:
     """Every section of the reviewer report, in order, as plain data."""
-    from leakshap import __version__
-    from leakshap.core.audit import ESTIMANDS
+    from leakdeflator import __version__
+    from leakdeflator.core.audit import ESTIMANDS
 
     result = audit.result
     review, check = result.review, result.consistency
@@ -163,8 +163,8 @@ def review_content(audit, copied: bool = False) -> dict:
         + (" copied into `inputs/`" if copied else "")
         + " and writes the new results to `reproduced/`. `report.json` holds every number of this report."]})
 
-    return {"title": "LeakShap reviewer report",
-            "subtitle": f"LeakShap {__version__}, {datetime.now(timezone.utc).date().isoformat()}",
+    return {"title": "LeakDeflator reviewer report",
+            "subtitle": f"LeakDeflator {__version__}, {datetime.now(timezone.utc).date().isoformat()}",
             "sections": sections}
 
 

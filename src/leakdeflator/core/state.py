@@ -5,8 +5,8 @@ from dataclasses import dataclass, field, replace
 import numpy as np
 import pandas as pd
 
-from leakshap.core.errors import InputError
-from leakshap.core.findings import Finding
+from leakdeflator.core.errors import InputError
+from leakdeflator.core.findings import Finding
 
 DEFAULT_SEED = 42
 

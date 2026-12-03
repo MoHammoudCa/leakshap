@@ -13,10 +13,10 @@ import pandas as pd
 import pytest
 from test_audit import _write_case
 
-from leakshap import Audit, InputError
-from leakshap.cli import main
-from leakshap.core.audit import ReviewInfo, check_consistency
-from leakshap.gui import controller as ctl
+from leakdeflator import Audit, InputError
+from leakdeflator.cli import main
+from leakdeflator.core.audit import ReviewInfo, check_consistency
+from leakdeflator.gui import controller as ctl
 
 N_BOOT = 200
 SECTIONS = ["Reproduction check", "Inputs", "Scores", "Findings", "Leak shares", "Target proxies (stand-in model)",
@@ -139,7 +139,7 @@ def test_input_fingerprints(tmp_path):
 
 
 def test_a_corrupted_copy_is_caught(tmp_path, monkeypatch):
-    import leakshap.io.repro as repro
+    import leakdeflator.io.repro as repro
 
     case = _write_case(tmp_path)
     audit = review(case)
@@ -307,7 +307,7 @@ def test_removed_rows_name_oversampling_and_the_temporal_gap(tmp_path):
     rng = np.random.default_rng(1)
     data = pd.DataFrame({"when": days, "x": rng.normal(size=100), "y": rng.normal(size=100)})
     order = rng.permutation(100)
-    from leakshap.core.state import AuditState
+    from leakdeflator.core.state import AuditState
 
     timed = Audit(AuditState(data, "y", np.sort(order[:80]), np.sort(order[80:]), time_col="when"))
     timed.detect(temporal_gap=3 * 86400)

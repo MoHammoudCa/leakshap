@@ -5,11 +5,11 @@ import math
 from dataclasses import dataclass
 from pathlib import Path
 
-from leakshap.core.audit import ESTIMANDS, Audit, AuditResult, ReviewInfo
-from leakshap.core.detectors import suggest_group_columns
-from leakshap.core.errors import InputError
-from leakshap.core.evaluate import METRICS
-from leakshap.io.loaders import read_table
+from leakdeflator.core.audit import ESTIMANDS, Audit, AuditResult, ReviewInfo
+from leakdeflator.core.detectors import suggest_group_columns
+from leakdeflator.core.errors import InputError
+from leakdeflator.core.evaluate import METRICS
+from leakdeflator.io.loaders import read_table
 
 NONE = "(none)"
 
@@ -158,7 +158,7 @@ def estimand_hint(review: bool, has_predictions: bool) -> str:
                 "describe that model, not theirs.")
     if has_predictions:
         return "Your predictions, filtered: scored on the test rows that survive the fixes (no retraining)."
-    return "Own work: leakshap's reference model is retrained after every fix."
+    return "Own work: LeakDeflator's reference model is retrained after every fix."
 
 
 def estimand_text(result: AuditResult) -> str:
@@ -319,5 +319,5 @@ def sensitivity_text(sensitivity) -> str:
         lines.append(f"Feature selection kept {sensitivity.k_selected} of {sensitivity.n_encoded_features} features.")
     else:
         lines.append("Every feature was kept, so only imputation and scaling differ.")
-    lines.append("This is a sensitivity check with leakshap's own model, not a detection of the original pipeline.")
+    lines.append("This is a sensitivity check with LeakDeflator's own model, not a detection of the original pipeline.")
     return "\n".join(lines)

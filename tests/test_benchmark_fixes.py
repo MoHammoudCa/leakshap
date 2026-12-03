@@ -1,7 +1,7 @@
 import numpy as np
 import pandas as pd
 
-from leakshap import AuditState, HiddenGroupDetector, TargetProxyDetector
+from leakdeflator import AuditState, HiddenGroupDetector, TargetProxyDetector
 
 
 def test_exact_duplicates_do_not_look_like_hidden_groups():

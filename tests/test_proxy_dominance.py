@@ -1,7 +1,7 @@
 import numpy as np
 import pandas as pd
 
-from leakshap import AuditState, TargetProxyDetector
+from leakdeflator import AuditState, TargetProxyDetector
 
 
 def weak_features_with_proxy(n=1500, flip=0.08, with_proxy=True, seed=0):

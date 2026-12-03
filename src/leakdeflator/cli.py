@@ -3,13 +3,13 @@ from __future__ import annotations
 import argparse
 import sys
 
-from leakshap.core.audit import Audit
-from leakshap.core.errors import LeakshapError
+from leakdeflator.core.audit import Audit
+from leakdeflator.core.errors import LeakDeflatorError
 
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
-        prog="leakshap",
+        prog="leakdeflator",
         description="Measure how much data leakage inflates a score and which leak caused it.",
     )
     parser.add_argument("data", help="data file (CSV, TSV, Excel or Parquet)")
@@ -108,7 +108,7 @@ def main(argv=None) -> int:
         parser.error("--reported and --reported-metric go together: give both to review a reported score")
     try:
         return run(args)
-    except LeakshapError as error:
+    except LeakDeflatorError as error:
         print(f"Error: {error}", file=sys.stderr)
         return 2
 
