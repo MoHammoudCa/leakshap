@@ -205,7 +205,7 @@ def headline(result: AuditResult) -> dict[str, str]:
     return {
         "metric": result.metric,
         "mode": "Predictions file (no retraining)" if result.mode == "predictions" else "Retrain reference model",
-        "reported": fmt(result.reported),
+        "reproduced": fmt(result.reproduced),
         "leaky": fmt(result.leaky) + (f"  {fmt_ci(boot.leaky_ci, False)}" if boot else ""),
         "corrected": fmt(result.corrected) + (f"  {fmt_ci(boot.corrected_ci, False)}" if boot else ""),
         "inflation": fmt(result.inflation, True) + (f"  {fmt_ci(boot.inflation_ci)}" if boot else ""),

@@ -61,9 +61,10 @@ def test_predictions_mode_end_to_end(tmp_path):
                              predictions=case / "preds.csv")
     assert audit.mode == "predictions"
     names = [f.leak_type for f in audit.detect()]
-    assert "target_proxy" not in names
+    assert "target_proxy" in names                      # flagged for the side check, never a player here
     result = audit.quantify(n_boot=100)
-    assert result.reported == pytest.approx(result.leaky)
+    assert "target_proxy" not in result.game.players
+    assert result.reproduced == pytest.approx(result.leaky)
     assert result.shapley["exact_duplicates"] > 0
     assert result.baseline is not None and result.baseline.significant
     with pytest.raises(InputError, match="retrain mode"):

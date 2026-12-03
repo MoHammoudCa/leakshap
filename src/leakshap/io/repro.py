@@ -82,6 +82,8 @@ def report_dict(audit) -> dict:
     fix = oversampling_fix(audit)
     if fix is not None:
         report["oversampling_fix"] = fix
+    if getattr(audit, "proxy_check", None) is not None:
+        report["proxy_side_check"] = audit.proxy_check.to_dict()
     s = audit.sensitivity
     if s is not None:
         report["preprocessing_sensitivity"] = {

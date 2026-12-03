@@ -81,7 +81,7 @@ class App(tk.Tk):
         self.progress = tk.DoubleVar(value=0.0)
         self.fixes_text = tk.StringVar()
         self.headline_vars = {key: tk.StringVar(value="–") for key in
-                              ("metric", "mode", "reported", "leaky", "corrected", "inflation", "chance",
+                              ("metric", "mode", "reproduced", "leaky", "corrected", "inflation", "chance",
                                "basis", "single", "without_oversampling")}
 
     # ----------------------------------------------------------------- layout
@@ -236,7 +236,7 @@ class App(tk.Tk):
 
         head = ttk.Frame(tab)
         head.grid(row=0, column=0, columnspan=2, sticky="ew")
-        items = [("Metric", "metric"), ("Mode", "mode"), ("Reported (predictions file)", "reported"),
+        items = [("Metric", "metric"), ("Mode", "mode"), ("Reproduced (predictions file)", "reproduced"),
                  ("Leaky score [95% CI]", "leaky"), ("Corrected score [95% CI]", "corrected"),
                  ("Inflation [95% CI]", "inflation"), ("No-skill score", "chance"),
                  ("Interval", "basis"), ("Inflation, this split only", "single"),

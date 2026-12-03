@@ -369,6 +369,32 @@ class BaselineResult:
         return not lo <= self.observed <= hi
 
 
+def paired_difference(metric, first, second, state, units=None, n_boot: int = 2000, level: float = 0.95,
+                      stratify: bool | None = None) -> tuple[float, tuple[float, float]]:
+    """`first` minus `second` as a gain (as for the inflation), with a percentile interval.
+
+    Both prediction sets must cover the same test rows (for example one model trained
+    with and without some columns). Each round draws the rows (or whole groups, with
+    `units`) once and scores both sets on that draw, so the interval is paired.
+    """
+    sign = 1.0 if metric.greater_is_better else -1.0
+    observed = sign * (metric(first) - metric(second))
+    if not n_boot:
+        return float(observed), (float("nan"), float("nan"))
+    if not np.array_equal(first.rows, second.rows):
+        raise ValueError("Both prediction sets must cover the same test rows.")
+    codes, n_units = unit_codes(units, first.rows)
+    if stratify is None:
+        stratify = detect_task(state.data[state.target]) != "regression"
+    y = state.data[state.target].to_numpy()[first.rows]
+    strata = unit_strata(codes, n_units, y) if stratify else np.zeros(n_units, dtype=int)
+    counts = draw_counts(strata, n_boot, state.rng(STREAM_BOOTSTRAP))
+    weights = counts[:, codes]
+    differences = sign * (score_weights(metric, first, weights) - score_weights(metric, second, weights))
+    differences = differences[~np.isnan(differences)]
+    return float(observed), percentile_interval(differences, level)
+
+
 def random_removal_baseline(game: GameResult, metric, state, n_draws: int = 200,
                             level: float = 0.95) -> BaselineResult | None:
     """Compare the effect of the filters with removing as many test rows at random.

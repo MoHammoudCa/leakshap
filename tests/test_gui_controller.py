@@ -83,7 +83,7 @@ def test_full_audit_through_the_controller(tmp_path):
     result = audit.quantify(n_boot=request.n_boot, n_repeats=request.n_repeats)
     head = ctl.headline(result)
     assert head["metric"] == "roc_auc"
-    assert head["reported"] == "–"
+    assert head["reproduced"] == "–"
     assert "[" in head["inflation"]
 
     shares = ctl.share_rows(result)
