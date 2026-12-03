@@ -42,6 +42,7 @@ def wait(window, timeout=120):
 
 
 def test_window_runs_a_full_audit(app, tmp_path, monkeypatch):
+    assert app.title() == "LeakDeflator: data-leakage audit"
     path = _write_case(tmp_path)
     app.data_path.set(str(path))
     app._load_columns()
