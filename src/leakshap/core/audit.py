@@ -27,6 +27,7 @@ from leakshap.core.uncertainty import (
     paired_difference,
     pool,
     random_removal_baseline,
+    score_interval,
     seed_repeats,
     test_rows,
 )
@@ -124,6 +125,49 @@ class ProxySideCheck:
                           "delta": self.delta, "delta_ci95": list(self.delta_ci), "label": self.label})
 
 
+@dataclass
+class ConsistencyCheck:
+    """Does the reported score fit the score the shared predictions reproduce?"""
+
+    status: str                      # "consistent", "not_reproduced" or "not_checked"
+    reported_text: str
+    reported_range: tuple
+    reproduced: float | None
+    interval: tuple | None
+    message: str
+
+    def to_dict(self) -> dict:
+        return json_safe({"status": self.status, "reported": self.reported_text,
+                          "reported_range": list(self.reported_range), "reproduced": self.reproduced,
+                          "interval95": list(self.interval) if self.interval is not None else None,
+                          "message": self.message})
+
+
+def check_consistency(review: ReviewInfo, reproduced, interval, estimand: str) -> ConsistencyCheck:
+    """Compare the reported number's rounding range with the reproduced score's 95% interval.
+
+    Consistent when they overlap. Without the authors' predictions (reviewer-surrogate)
+    nothing is checked: a stand-in model cannot reproduce their score. Without an
+    interval (no bootstrap), the reproduced score itself is used.
+    """
+    low, high = review.reported_range
+    name = f"{review.metric} {review.reported_text}"
+    if estimand != "reviewer_filter" or reproduced is None:
+        return ConsistencyCheck("not_checked", review.reported_text, (low, high), None, None,
+                                f"The reported {name} was not checked: without the authors' predictions, a "
+                                f"stand-in model cannot reproduce their score.")
+    if interval is None or any(math.isnan(v) for v in interval):
+        interval = (reproduced, reproduced)
+    lo, hi = interval
+    found = f"reproduced {reproduced:.3f}, 95% interval {lo:.3f} to {hi:.3f}"
+    if low <= hi and lo <= high:
+        return ConsistencyCheck("consistent", review.reported_text, (low, high), reproduced, (lo, hi),
+                                f"The reported {name} is consistent with the shared predictions ({found}).")
+    return ConsistencyCheck("not_reproduced", review.reported_text, (low, high), reproduced, (lo, hi),
+                            f"The reported {name} could not be reproduced from the shared predictions ({found}); "
+                            f"the leakage analysis below is about the shared predictions.")
+
+
 MIN_TEST_GROUPS = 10
 MIN_TEST_CLASS = 10      # test rows of the smaller class below this: the score is unreliable
 MIN_TEST_ROWS = 30       # test rows below this (no groups): the interval is unreliable
@@ -178,6 +222,7 @@ class AuditResult:
     extra_scores: dict = field(default_factory=dict)
     estimand: str = "own_work"
     review: object = None
+    consistency: object = None
 
     @property
     def reported(self) -> float | None:
@@ -222,8 +267,12 @@ class AuditResult:
             lo, hi = main.inflation_ci
             line += f" [95% CI {lo:+.3f} to {hi:+.3f}]"
         lines = [line, f"Estimand: {ESTIMANDS[self.estimand]}."]
+        if self.consistency is not None and self.consistency.status == "not_reproduced":
+            lines.insert(0, self.consistency.message)
         if self.review is not None:
             lines.append(f"Reported score (paper): {self.review.reported_text} ({self.metric}).")
+        if self.consistency is not None and self.consistency.status != "not_reproduced":
+            lines.append(self.consistency.message)
         if main:
             lines.append(f"Interval: {interval_basis(main, self.repeats)}.")
         if self.pooled is not None and not math.isnan(self.bootstrap.inflation_ci[0]):
@@ -265,6 +314,7 @@ class AuditResult:
             "metric": self.metric,
             "scores": {"reported": self.reported, "reproduced": self.reproduced, "leaky": self.leaky,
                        "corrected": self.corrected, "chance": self.chance, **self.extra_scores},
+            "consistency": self.consistency.to_dict() if self.consistency is not None else None,
             "inflation": {"value": self.inflation, "ci95": boot.inflation_ci if boot else None},
             "shapley": {
                 name: {"value": value, "ci95": boot.shapley_ci[name] if boot else None}
@@ -532,6 +582,14 @@ class Audit:
                                 "the interval is unreliable.")
         warnings += small_test_warnings(self.state, self.task, test_rows(game), units is not None)
         reproduced = m(self.predictions) if self.predictions is not None else None
+        consistency = None
+        if self.review_info is not None:
+            interval = boot.leaky_ci if boot is not None else None
+            if reproduced is not None and n_boot and (interval is None or any(math.isnan(v) for v in interval)):
+                # no round of the game could be scored (the fixes left no usable test set): bootstrap the
+                # reproduced score on its own, with the same units, classes and number of rounds
+                interval = score_interval(m, self.predictions, self.state, units, n_boot, stratify=stratify)
+            consistency = check_consistency(self.review_info, reproduced, interval, self.estimand)
         chance = chance_score(m, self.state.data[self.state.target].iloc[self.state.test_idx])
         if not np.isnan(game.corrected) and chance is not None:
             margin = m.gain(game.corrected, chance)
@@ -552,7 +610,7 @@ class Audit:
         self.settings["ci_method"] = ci_method
         self.result = AuditResult(self.mode, self.task, m.name, reproduced, game, boot, baseline, repeats,
                                   dict(self.findings), warnings, chance, pooled, extra_scores,
-                                  estimand=self.estimand, review=self.review_info)
+                                  estimand=self.estimand, review=self.review_info, consistency=consistency)
         if progress is not None:
             progress(1.0, "Done")
         return self.result

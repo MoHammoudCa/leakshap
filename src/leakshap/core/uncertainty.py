@@ -369,6 +369,21 @@ class BaselineResult:
         return not lo <= self.observed <= hi
 
 
+def score_interval(metric, preds, state, units=None, n_boot: int = 2000, level: float = 0.95,
+                   stratify: bool | None = None) -> tuple[float, float]:
+    """Percentile interval of one prediction set's score, resampling its test rows (or groups)."""
+    if not n_boot:
+        return (float("nan"), float("nan"))
+    codes, n_units = unit_codes(units, preds.rows)
+    if stratify is None:
+        stratify = detect_task(state.data[state.target]) != "regression"
+    y = state.data[state.target].to_numpy()[preds.rows]
+    strata = unit_strata(codes, n_units, y) if stratify else np.zeros(n_units, dtype=int)
+    counts = draw_counts(strata, n_boot, state.rng(STREAM_BOOTSTRAP))
+    scores = score_weights(metric, preds, counts[:, codes])
+    return percentile_interval(scores[~np.isnan(scores)], level)
+
+
 def paired_difference(metric, first, second, state, units=None, n_boot: int = 2000, level: float = 0.95,
                       stratify: bool | None = None) -> tuple[float, tuple[float, float]]:
     """`first` minus `second` as a gain (as for the inflation), with a percentile interval.

@@ -312,3 +312,13 @@ def test_removed_rows_name_oversampling_and_the_temporal_gap(tmp_path):
     timed.detect(temporal_gap=3 * 86400)
     gap = timed.removed_rows()
     assert len(gap) == 3 and set(gap["reason"]) == {"temporal_leakage"} and set(gap["split_before"]) <= {"train"}
+
+
+def test_consistency_has_a_real_interval_when_the_fixes_empty_the_test_set(tmp_path):
+    # every patient is in both train and test, so the hidden-group filter leaves no usable test set
+    case = _write_case(tmp_path)
+    audit = review(case, reported="0.60")
+    audit.detect()
+    result = audit.quantify(n_boot=N_BOOT)
+    lo, hi = result.consistency.interval
+    assert lo < result.reproduced < hi                         # the reproduced score's own bootstrap
