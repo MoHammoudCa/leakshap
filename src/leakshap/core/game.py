@@ -47,7 +47,18 @@ def make_players(detectors, mode: str = "retrain") -> list[Player]:
     return players
 
 
-def base_state(state0: AuditState, players) -> AuditState:
+TraceFn = Callable[[Player, str, AuditState, AuditState], None]
+
+
+def step(player: Player, how: str, state: AuditState, trace: TraceFn | None = None) -> AuditState:
+    """Apply one fix ("apply" or "filter"); `trace(player, how, before, after)` sees every step."""
+    after = player.as_filter(state) if how == "filter" else player.apply(state)
+    if trace is not None:
+        trace(player, how, state, after)
+    return after
+
+
+def base_state(state0: AuditState, players, trace: TraceFn | None = None) -> AuditState:
     """Apply the re-splits, feature drops and train filters of a coalition (not its test filters).
 
     With both group and temporal leakage, the data is split by time and then test rows
@@ -59,15 +70,15 @@ def base_state(state0: AuditState, players) -> AuditState:
 
     state = state0
     if group and temporal:
-        state = group.as_filter(temporal.apply(state))
+        state = step(group, "filter", step(temporal, "apply", state, trace), trace)
     elif group:
-        state = group.apply(state)
+        state = step(group, "apply", state, trace)
     elif temporal:
-        state = temporal.apply(state)
+        state = step(temporal, "apply", state, trace)
 
     for p in players:
         if p.kind in ("feature_drop", "train_filter"):
-            state = p.apply(state)
+            state = step(p, "apply", state, trace)
     return state
 
 

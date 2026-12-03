@@ -20,7 +20,7 @@ from leakshap.core.detectors import (
 )
 from leakshap.core.errors import InputError
 from leakshap.core.evaluate import chance_score, detect_task, fit_predict, get_metric
-from leakshap.core.game import GameResult, base_state, make_players, run_game
+from leakshap.core.game import GameResult, base_state, make_players, run_game, step
 from leakshap.core.sensitivity import preprocessing_sensitivity
 from leakshap.core.uncertainty import (
     bootstrap_game,
@@ -618,14 +618,24 @@ class Audit:
             progress(1.0, "Done")
         return self.result
 
-    def corrected_state(self):
-        """The data and split after every fix."""
+    def corrected_state(self, trace=None):
+        """The data and split after every fix; `trace(player, how, before, after)` sees each step."""
         players = self._players()
-        state = base_state(self.state, [p for p in players if p.kind != "test_filter"])
+        state = base_state(self.state, [p for p in players if p.kind != "test_filter"], trace)
         for player in players:
             if player.kind == "test_filter":
-                state = player.apply(state)
+                state = step(player, "apply", state, trace)
         return state
+
+    def removed_rows(self):
+        """The rows the fixes take out: row_id, split_before (in the original split), reason and detail.
+
+        The corrected state is rebuilt one fix at a time in the game's order; a row is listed
+        under the first fix that removed it.
+        """
+        from leakshap.core.removed import removed_rows
+
+        return removed_rows(self)
 
     def proxy_side_check(self, n_boot: int = 2000, model: str | None = None) -> ProxySideCheck:
         """Reviewer-filter: the confirmed target proxies' effect on a stand-in model.
@@ -664,7 +674,8 @@ class Audit:
         return self.sensitivity
 
     def export(self, folder, copy_inputs: bool | None = None) -> list[Path]:
-        """Write report.json, environment.txt, reproduce.py, fixed_split.csv, safe_pipeline.py and model_info_sheet.md.
+        """Write report.json, environment.txt, reproduce.py, fixed_split.csv, safe_pipeline.py, model_info_sheet.md,
+        cleaned_data.csv (the data without the rows the fixes remove) and removed_rows.csv (those rows and why).
 
         The scripts find the input files relative to `folder`, so the export still works after
         the data and the folder are moved together. With `copy_inputs`, the input files are

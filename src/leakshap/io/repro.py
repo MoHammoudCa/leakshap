@@ -175,12 +175,11 @@ def reproduce_script(audit, folder=None, sources=None) -> str:
 
 def fixed_split_frame(audit) -> pd.DataFrame:
     """row_id and split after every fix; test rows removed by a fix are marked "removed"."""
+    from leakshap.core.removed import row_ids
+
     state = audit.state
     fixed = audit.corrected_state()
-    if state.id_col:
-        ids = state.data[state.id_col].to_numpy()
-    else:
-        ids = range(len(state.data))
+    ids = row_ids(state)
     split = pd.Series("unused", index=range(len(state.data)), dtype=object)
     split.iloc[state.train_idx] = "removed"
     split.iloc[state.test_idx] = "removed"
@@ -224,6 +223,7 @@ def export_run(audit, folder: Path, copy_inputs: bool | None = None) -> list[Pat
     """
     from leakshap.io.templates import model_info_sheet, safe_pipeline_script
 
+    from leakshap.core.removed import cleaned_data, replay
     from leakshap.io.report import write_reviewer_report
 
     review = getattr(audit, "review_info", None)
@@ -252,7 +252,12 @@ def export_run(audit, folder: Path, copy_inputs: bool | None = None) -> list[Pat
     sheet_path = folder / "model_info_sheet.md"
     pipeline_path.write_text(safe_pipeline_script(audit, folder, sources), encoding="utf-8")
     sheet_path.write_text(model_info_sheet(audit), encoding="utf-8")
-    paths = [report_path, environment_path, script_path, split_path, pipeline_path, sheet_path]
+    positions, removed = replay(audit)
+    cleaned_path, removed_path = folder / "cleaned_data.csv", folder / "removed_rows.csv"
+    cleaned_data(audit, positions).to_csv(cleaned_path, index=False)
+    removed.to_csv(removed_path, index=False)
+    paths = [report_path, environment_path, script_path, split_path, pipeline_path, sheet_path, cleaned_path,
+             removed_path]
     if review is not None:
         paths += write_reviewer_report(audit, folder, copied=copy_inputs)
     return paths

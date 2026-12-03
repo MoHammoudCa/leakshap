@@ -81,7 +81,8 @@ def test_export_and_reproduce(tmp_path):
     out = case / "out"
     paths = audit.export(out)
     assert {p.name for p in paths} == {"report.json", "environment.txt", "reproduce.py", "fixed_split.csv",
-                                       "safe_pipeline.py", "model_info_sheet.md"}
+                                       "safe_pipeline.py", "model_info_sheet.md",
+                                       "cleaned_data.csv", "removed_rows.csv"}
     safe = subprocess.run([sys.executable, str(out / "safe_pipeline.py")], capture_output=True, text=True, timeout=300)
     assert safe.returncode == 0, safe.stderr
     assert "on the corrected test set" in safe.stdout

@@ -84,13 +84,23 @@ class ExactDuplicateDetector(Detector):
     def __init__(self, normalise: bool = True) -> None:
         self.normalise = normalise
 
-    def leaking_rows(self, state: AuditState) -> np.ndarray:
+    def _hashes(self, state: AuditState) -> np.ndarray:
         frame = state.data[state.feature_columns]
         if self.normalise:
             frame = normalise(frame)
-        hashes = row_hashes(frame)
+        return row_hashes(frame)
+
+    def leaking_rows(self, state: AuditState) -> np.ndarray:
+        hashes = self._hashes(state)
         in_train = np.isin(hashes[state.test_idx], hashes[state.train_idx])
         return state.test_idx[in_train]
+
+    def matches(self, state: AuditState, rows) -> dict:
+        """For each copied row, the first training row it copies (used to explain removed rows)."""
+        hashes = self._hashes(state)
+        first = pd.Series(state.train_idx, index=hashes[state.train_idx])
+        first = first[~first.index.duplicated()]
+        return {int(r): int(first[hashes[r]]) for r in rows if hashes[r] in first.index}
 
     def detect(self, state: AuditState) -> Finding:
         rows = self.leaking_rows(state)
@@ -156,11 +166,7 @@ class NearDuplicateDetector(Detector):
         if threshold is None:
             return empty, None, numeric
 
-        if text:
-            blocks = row_hashes(normalise(state.data[text]))
-        else:
-            blocks = np.zeros(len(state.data), dtype=np.uint64)
-
+        blocks = self._blocks(state, text)
         flagged = []
         for block in np.unique(blocks[state.test_idx]):
             train_rows = state.train_idx[blocks[state.train_idx] == block]
@@ -174,8 +180,32 @@ class NearDuplicateDetector(Detector):
         exact = ExactDuplicateDetector().leaking_rows(state)
         return np.setdiff1d(near, exact), threshold, numeric
 
+    def _blocks(self, state: AuditState, text: list[str]) -> np.ndarray:
+        """Rows are only compared with rows that have the same text values."""
+        if text:
+            return row_hashes(normalise(state.data[text]))
+        return np.zeros(len(state.data), dtype=np.uint64)
+
     def leaking_rows(self, state: AuditState) -> np.ndarray:
         return self._scan(state)[0]
+
+    def matches(self, state: AuditState, rows) -> dict:
+        """For each near copy, its nearest training row (used to explain removed rows)."""
+        rows = np.asarray(rows, dtype=int)
+        numeric, text = self._columns(state)
+        if not numeric or len(rows) == 0 or len(state.train_idx) == 0:
+            return {}
+        Z = self._standardise(state, numeric)
+        blocks = self._blocks(state, text)
+        found = {}
+        for block in np.unique(blocks[rows]):
+            train_rows = state.train_idx[blocks[state.train_idx] == block]
+            near_rows = rows[blocks[rows] == block]
+            if len(train_rows) == 0:
+                continue
+            nearest = NearestNeighbors(n_neighbors=1).fit(Z[train_rows]).kneighbors(Z[near_rows])[1][:, 0]
+            found.update(zip(near_rows.tolist(), train_rows[nearest].tolist()))
+        return found
 
     def detect(self, state: AuditState) -> Finding:
         rows, threshold, numeric = self._scan(state)
