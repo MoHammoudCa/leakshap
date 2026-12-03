@@ -4,7 +4,7 @@
 
 leakshap audits a dataset and its train/test split for data leakage. It fixes each leak it finds, re-scores the model, and splits the inflation between the leakage types with Shapley values. It works from files alone, so it can audit work done in any language or tool, and its desktop interface needs no programming.
 
-> Status: early development (v0.1.0.dev0). The detectors, the re-scoring engine, the Shapley game with pairwise interactions, bootstrap confidence intervals, file loading, reproducible reports, the command line and the desktop interface are in place.
+> Status: early development (v0.1.0.dev0). The detectors, the re-scoring engine, the Shapley game with pairwise interactions, bootstrap confidence intervals, file loading, reproducible reports, reviewer mode, the command line and the desktop interface are in place.
 
 ## Installation
 
@@ -37,9 +37,10 @@ need to add it first, for example `sudo apt install python3-tk`.
 
 The window follows the audit in three tabs:
 
-1. **Inputs**: choose the data file, the split (a column or a separate file with `row_id` and `split`),
-   the target and, if you have them, the group, time, row-ID and batch columns. Add a predictions file
-   (`row_id`, `prediction`, optional `score`) to audit your own model without retraining.
+1. **Inputs**: choose whether you audit your own work or review someone else's files (then type the
+   reported score and its metric), the data file, the split (a column or a separate file with `row_id` and
+   `split`), the target and, if you have them, the group, time, row-ID and batch columns. Add a predictions
+   file (`row_id`, `prediction`, optional `score`) to score that model without retraining.
 2. **Findings**: what each detector found. Tick the flagged target proxies you confirm are not available at
    prediction time.
 3. **Results**: the leaky and corrected scores with 95% confidence intervals (whole patients or users are
@@ -47,7 +48,9 @@ The window follows the audit in three tabs:
    are pooled in; the single-split interval is BCa by default, or percentile for a number based on fewer than 10
    patients or rows, and the pooled one is percentile), each leak's Shapley
    share with its interval, how pairs of leaks combine, a chart, and buttons to run the preprocessing check and export
-   `report.json`, `reproduce.py`, `fixed_split.csv`, `safe_pipeline.py` and `model_info_sheet.md`.
+   `report.json`, `reproduce.py`, `fixed_split.csv`, `safe_pipeline.py`, `model_info_sheet.md`,
+   `cleaned_data.csv` and `removed_rows.csv` (plus the reviewer report in a review). A review opens with the
+   reproduction verdict and the estimand.
 
 Long steps run in the background and can be cancelled.
 
@@ -65,12 +68,12 @@ for finding in audit.detect():          # no model training here
 audit.confirm_proxies([])               # your decision on any target-proxy flags
 result = audit.quantify()               # every combination of fixes + bootstrap CIs (BCa, 2,000 rounds)
 print(result.summary())
-audit.export("out/")                    # report.json, environment.txt, reproduce.py, fixed_split.csv
+audit.export("out/")                    # report.json, reproduce.py, fixed_split.csv, cleaned_data.csv, ...
 ```
 
 `split.csv` has two columns, `row_id` and `split` (`train` or `test`). Add
-`predictions="preds.csv"` (columns `row_id`, `prediction`, optional `score`) to audit
-someone else's model without retraining it (reviewer mode).
+`predictions="preds.csv"` (columns `row_id`, `prediction`, optional `score`) to score a model's
+predictions without retraining it.
 
 From the command line:
 
@@ -78,6 +81,51 @@ From the command line:
 leakshap data.csv --split split.csv --target y --group patient_id --out results/
 leakshap data.csv --split split.csv --target y --fail-above 0.02   # exit code 1 in CI if inflated
 leakshap data.csv --split split.csv --target y --ci-method percentile   # percentile instead of BCa
+```
+
+## Reviewing someone else's results
+
+A reviewer usually has the authors' data, their split and the score their paper reports, and sometimes their
+predictions. `Audit.review` takes the reported score as written and says what the numbers describe (the
+estimand):
+
+```python
+from leakshap import Audit
+
+audit = Audit.review(
+    "data.csv", split="split.csv", target="y",
+    reported="0.97", reported_metric="auc",      # as the paper writes it; 97% also works
+    predictions="their_predictions.csv",         # optional
+)
+audit.detect()
+audit.confirm_proxies(["lab_result"])            # proxies you judge unavailable at prediction time
+result = audit.quantify()
+audit.proxy_side_check()                         # with predictions: the proxies, on a stand-in model
+print(result.summary())
+audit.export("review/")                          # adds reviewer_report.md and .html, copies the inputs
+```
+
+| You have | Estimand | What the corrected score is |
+| --- | --- | --- |
+| Their predictions | reviewer-filter | Their predictions on the test rows that survive the fixes (no retraining) |
+| No predictions | reviewer-surrogate | A stand-in model trained on their split, then on the corrected split; not their model |
+
+With their predictions, the reproduction check compares the reported number (with its rounding range: 0.97
+covers 0.965 to 0.975) with the score reproduced from the predictions and its 95% interval. If they do not
+overlap, "could not be reproduced" comes first, and the rest of the analysis is about the predictions you
+were given. Fixes that need retraining (dropping a target proxy) cannot be applied to their predictions, so
+confirmed proxies get a separate check on a stand-in model, outside the Shapley shares. When the fixes remove
+every test row (for example a random split of repeated measures, where every patient is on both sides), the
+corrected score cannot come from their predictions; a review without predictions estimates it with a
+stand-in model.
+
+The export holds `reviewer_report.md` and a one-page `reviewer_report.html`, the input files (copied into
+`inputs/` and checked against their SHA-256), `cleaned_data.csv`, `removed_rows.csv` and a `reproduce.py`
+that re-runs the review from the folder alone. From the command line:
+
+```bash
+leakshap data.csv --split split.csv --target y --predictions their_predictions.csv \
+    --reported 0.97 --reported-metric auc --drop-proxies lab_result --out review/
 ```
 
 ## Leakage types

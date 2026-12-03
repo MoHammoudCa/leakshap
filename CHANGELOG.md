@@ -3,6 +3,19 @@
 ## [Unreleased]
 
 ### Changed
+- Every result names its estimand (`AuditResult.estimand`, the summary, `report.json`, the GUI): `own_work`
+  (a reference model retrained after every fix), `reviewer_filter` (any audit with a predictions file: those
+  predictions scored on the test rows that survive the fixes) or `reviewer_surrogate` (a review without
+  predictions: a stand-in model trained on the authors' split).
+- The score computed from a predictions file is now called `reproduced` (`AuditResult.reproduced`,
+  `scores.reproduced` in `report.json`, "Reproduced (predictions file)" in the GUI); `reported` is kept for
+  the number a paper reports.
+- With a predictions file, the target-proxy check now runs too. Its columns cannot be dropped from someone
+  else's predictions, so they stay out of the Shapley game; in a review they can get a stand-in side check.
+- When the fixes remove every test row (with a predictions file and a random split of repeated measures,
+  every patient is on both sides), the audit says so in one warning, explains that a stand-in review can
+  estimate the corrected score, and leaves out the random-removal comparison. The summary shows "n/a" for
+  numbers that cannot be computed.
 - Bootstrap intervals for one split are now BCa (bias-corrected and accelerated, as in SciPy) instead of
   percentile, with 2,000 rounds by default. The acceleration comes from a jackknife that leaves out one unit
   (row or group) at a time without retraining, or one of 1,000 blocks of units above 1,000 units. One rule
@@ -50,6 +63,8 @@
   and tests Python 3.10, 3.12 and 3.13.
 
 ### Fixed
+- The random-removal comparison called a missing corrected score "beyond" random removal (with p = 1) and
+  raised an empty-mean warning when the fixes left no test rows; it is now left out in that case.
 - On pandas 3 every date was 1,000 times too small when turned into seconds (pandas 3 stores dates in
   microseconds, the code assumed nanoseconds), so the temporal detector's `gap` acted 1,000 times larger and
   date features were scaled wrongly. Seconds are now computed at any resolution.
@@ -65,6 +80,29 @@
   coverage import numpy early. The source is now the folder `src/leakshap/core` in pyproject.toml, CI and README.
 
 ### Added
+- Reviewer mode, to check someone else's reported result from their files:
+  - `Audit.review(data, split, target, reported, reported_metric, predictions=None, ...)`, `--reported` and
+    `--reported-metric` on the command line, and "Review someone else's files" in the GUI. The reported score
+    is read as written (`0.97`, `97%`); its rounding range is kept, and a score outside the metric's range
+    is an input error. The review is scored with the reported metric (`auc` is read as `roc_auc`).
+  - With the authors' predictions, a reproduction check compares the reported number's rounding range with
+    the reproduced score's 95% interval: "consistent" or "could not be reproduced", which then comes first
+    in the summary, the report and the GUI. When no combination of fixes can be scored, the reproduced
+    score is bootstrapped on its own for this check.
+  - `Audit.proxy_side_check()`: in a review with predictions, the confirmed target proxies are checked with
+    a stand-in model trained with and without them (paired bootstrap interval), labelled as such and kept
+    outside the Shapley shares. `--drop-proxies` and the GUI's proxy boxes run it.
+  - `reviewer_report.md` and `reviewer_report.html` (one self-contained page): reproduction check, inputs
+    with SHA-256 fingerprints, scores with their estimand, findings, leak shares, the proxy side check,
+    limitations and how to reproduce. Every interval names its method.
+  - Reviews copy their input files into the export by default, and each copy is checked against the SHA-256
+    recorded when the file was loaded (`export(copy_inputs=...)`, `--copy-inputs`/`--no-copy-inputs`, a
+    GUI check box). `reproduce.py` re-creates the review with `Audit.review` and repeats the side check.
+- Every export also writes `cleaned_data.csv` (the data without the rows the fixes take out, `row_id`
+  first) and `removed_rows.csv` (`row_id`, `split_before`, `reason`, `detail`); `Audit.removed_rows()`
+  returns the same table. Each row is listed once, under the first fix that removed it, with details such
+  as "copy of training row r87", the parents of a synthetic row, the shared group or the time value.
+- The SHA-256 of every input file is recorded in `report.json` (`inputs.sha256`).
 - `date_format` (such as `%d/%m/%Y`) for the time column: `Audit.detect(date_format=...)`, `--date-format`
   and a "Date format" box in the GUI; recorded in the settings and `reproduce.py`.
 - `quantify(ci_method="bca"|"percentile")`, `--ci-method` and an "Interval method" option in the GUI; the

@@ -59,6 +59,10 @@ def test_optional_treats_none_choice_as_missing():
     ({"metric": "nonsense"}, "metric"),
     ({"ci_method": "studentized"}, "interval method"),
     ({"date_format": "dd/mm/yyyy"}, "date format"),
+    ({"review": True}, "reported score"),
+    ({"review": True, "reported_text": "0.9"}, "metric of the reported score"),
+    ({"review": True, "reported_text": "high", "reported_metric": "roc_auc"}, "must be a number"),
+    ({"review": True, "reported_text": "0.9", "reported_metric": "roc_auc", "metric": "accuracy"}, "auto"),
 ])
 def test_request_validation_gives_plain_messages(tmp_path, change, message):
     path = _write_case(tmp_path)
@@ -83,7 +87,7 @@ def test_full_audit_through_the_controller(tmp_path):
     result = audit.quantify(n_boot=request.n_boot, n_repeats=request.n_repeats)
     head = ctl.headline(result)
     assert head["metric"] == "roc_auc"
-    assert head["reported"] == "–"
+    assert head["reproduced"] == "–"
     assert "[" in head["inflation"]
 
     shares = ctl.share_rows(result)

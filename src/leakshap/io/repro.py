@@ -23,10 +23,10 @@ from pathlib import Path
 from leakshap import Audit
 
 HERE = Path(__file__).parent
-{path_notes}audit = Audit.from_files(
+{path_notes}audit = Audit.{constructor}(
     {data},
     split={split},
-    target={target!r},
+    target={target!r},{review_args}
     predictions={predictions},
     group_col={group_col!r},
     time_col={time_col!r},
@@ -40,7 +40,7 @@ audit.detect(near_ratio={near_ratio!r}, temporal_gap={temporal_gap!r}, batch_col
 audit.confirm_proxies({confirmed!r})
 result = audit.quantify(metric={metric!r}, n_boot={n_boot!r}, n_repeats={n_repeats!r}, model={model!r},
                         ci_unit={ci_unit!r}, ci_method={ci_method!r})
-print(result.summary())
+{proxy_check}print(result.summary())
 audit.export(HERE / "reproduced")
 '''
 
@@ -82,6 +82,8 @@ def report_dict(audit) -> dict:
     fix = oversampling_fix(audit)
     if fix is not None:
         report["oversampling_fix"] = fix
+    if getattr(audit, "proxy_check", None) is not None:
+        report["proxy_side_check"] = audit.proxy_check.to_dict()
     s = audit.sensitivity
     if s is not None:
         report["preprocessing_sensitivity"] = {
@@ -134,7 +136,16 @@ def reproduce_script(audit, folder=None, sources=None) -> str:
     data = path_in_script(sources.get("data"), folder, notes)
     split = path_in_script(sources.get("split"), folder, notes)
     predictions = path_in_script(sources.get("predictions"), folder, notes)
+    review = getattr(audit, "review_info", None)
+    review_args = ""
+    if review is not None:
+        review_args = f"\n    reported={review.reported_text!r},\n    reported_metric={review.metric!r},"
+    proxy = getattr(audit, "proxy_check", None)
+    proxy_check = f"audit.proxy_side_check(n_boot={settings.get('n_boot', 2000)!r})\n" if proxy is not None else ""
     return note + REPRODUCE_TEMPLATE.format(
+        constructor="review" if review is not None else "from_files",
+        review_args=review_args,
+        proxy_check=proxy_check,
         version=__version__,
         date=datetime.now(timezone.utc).date().isoformat(),
         path_notes="".join(notes),
@@ -164,12 +175,11 @@ def reproduce_script(audit, folder=None, sources=None) -> str:
 
 def fixed_split_frame(audit) -> pd.DataFrame:
     """row_id and split after every fix; test rows removed by a fix are marked "removed"."""
+    from leakshap.core.removed import row_ids
+
     state = audit.state
     fixed = audit.corrected_state()
-    if state.id_col:
-        ids = state.data[state.id_col].to_numpy()
-    else:
-        ids = range(len(state.data))
+    ids = row_ids(state)
     split = pd.Series("unused", index=range(len(state.data)), dtype=object)
     split.iloc[state.train_idx] = "removed"
     split.iloc[state.test_idx] = "removed"
@@ -180,8 +190,15 @@ def fixed_split_frame(audit) -> pd.DataFrame:
 
 
 def copy_input_files(audit, folder: Path) -> dict:
-    """Copy the data, split and predictions files into `folder / "inputs"`; return the new sources."""
+    """Copy the data, split and predictions files into `folder / "inputs"`; return the new sources.
+
+    Each copy is checked against the SHA-256 recorded when the file was loaded.
+    """
+    from leakshap.core.errors import InputError
+    from leakshap.io.loaders import file_sha256
+
     sources = dict(audit.sources)
+    hashes = sources.get("sha256", {})
     inputs = folder / "inputs"
     for key in ("data", "split", "predictions"):
         value = sources.get(key)
@@ -191,11 +208,14 @@ def copy_input_files(audit, folder: Path) -> dict:
             if target.exists() and key != "data":
                 target = inputs / f"{key}_{Path(value).name}"
             shutil.copy2(value, target)
+            if key in hashes and file_sha256(target) != hashes[key]:
+                raise InputError(f"The copy of the {key} file in the export does not match the file that was "
+                                 f"audited (SHA-256 differs): it changed since it was loaded, or the copy failed.")
             sources[key] = str(target.resolve())
     return sources
 
 
-def export_run(audit, folder: Path, copy_inputs: bool = False) -> list[Path]:
+def export_run(audit, folder: Path, copy_inputs: bool | None = None) -> list[Path]:
     """Write the reproducibility files, the safe pipeline script and the model info sheet.
 
     With `copy_inputs`, the input files are copied into the export folder first, so the
@@ -203,6 +223,12 @@ def export_run(audit, folder: Path, copy_inputs: bool = False) -> list[Path]:
     """
     from leakshap.io.templates import model_info_sheet, safe_pipeline_script
 
+    from leakshap.core.removed import cleaned_data, replay
+    from leakshap.io.report import write_reviewer_report
+
+    review = getattr(audit, "review_info", None)
+    if copy_inputs is None:
+        copy_inputs = review is not None
     folder.mkdir(parents=True, exist_ok=True)
     folder = folder.resolve()
     sources = copy_input_files(audit, folder) if copy_inputs else dict(audit.sources)
@@ -226,4 +252,12 @@ def export_run(audit, folder: Path, copy_inputs: bool = False) -> list[Path]:
     sheet_path = folder / "model_info_sheet.md"
     pipeline_path.write_text(safe_pipeline_script(audit, folder, sources), encoding="utf-8")
     sheet_path.write_text(model_info_sheet(audit), encoding="utf-8")
-    return [report_path, environment_path, script_path, split_path, pipeline_path, sheet_path]
+    positions, removed = replay(audit)
+    cleaned_path, removed_path = folder / "cleaned_data.csv", folder / "removed_rows.csv"
+    cleaned_data(audit, positions).to_csv(cleaned_path, index=False)
+    removed.to_csv(removed_path, index=False)
+    paths = [report_path, environment_path, script_path, split_path, pipeline_path, sheet_path, cleaned_path,
+             removed_path]
+    if review is not None:
+        paths += write_reviewer_report(audit, folder, copied=copy_inputs)
+    return paths

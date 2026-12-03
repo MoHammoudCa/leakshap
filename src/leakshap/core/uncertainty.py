@@ -366,7 +366,48 @@ class BaselineResult:
     @property
     def significant(self) -> bool:
         lo, hi = self.baseline_interval
-        return not lo <= self.observed <= hi
+        return bool(np.isfinite(self.observed)) and not lo <= self.observed <= hi
+
+
+def score_interval(metric, preds, state, units=None, n_boot: int = 2000, level: float = 0.95,
+                   stratify: bool | None = None) -> tuple[float, float]:
+    """Percentile interval of one prediction set's score, resampling its test rows (or groups)."""
+    if not n_boot:
+        return (float("nan"), float("nan"))
+    codes, n_units = unit_codes(units, preds.rows)
+    if stratify is None:
+        stratify = detect_task(state.data[state.target]) != "regression"
+    y = state.data[state.target].to_numpy()[preds.rows]
+    strata = unit_strata(codes, n_units, y) if stratify else np.zeros(n_units, dtype=int)
+    counts = draw_counts(strata, n_boot, state.rng(STREAM_BOOTSTRAP))
+    scores = score_weights(metric, preds, counts[:, codes])
+    return percentile_interval(scores[~np.isnan(scores)], level)
+
+
+def paired_difference(metric, first, second, state, units=None, n_boot: int = 2000, level: float = 0.95,
+                      stratify: bool | None = None) -> tuple[float, tuple[float, float]]:
+    """`first` minus `second` as a gain (as for the inflation), with a percentile interval.
+
+    Both prediction sets must cover the same test rows (for example one model trained
+    with and without some columns). Each round draws the rows (or whole groups, with
+    `units`) once and scores both sets on that draw, so the interval is paired.
+    """
+    sign = 1.0 if metric.greater_is_better else -1.0
+    observed = sign * (metric(first) - metric(second))
+    if not n_boot:
+        return float(observed), (float("nan"), float("nan"))
+    if not np.array_equal(first.rows, second.rows):
+        raise ValueError("Both prediction sets must cover the same test rows.")
+    codes, n_units = unit_codes(units, first.rows)
+    if stratify is None:
+        stratify = detect_task(state.data[state.target]) != "regression"
+    y = state.data[state.target].to_numpy()[first.rows]
+    strata = unit_strata(codes, n_units, y) if stratify else np.zeros(n_units, dtype=int)
+    counts = draw_counts(strata, n_boot, state.rng(STREAM_BOOTSTRAP))
+    weights = counts[:, codes]
+    differences = sign * (score_weights(metric, first, weights) - score_weights(metric, second, weights))
+    differences = differences[~np.isnan(differences)]
+    return float(observed), percentile_interval(differences, level)
 
 
 def random_removal_baseline(game: GameResult, metric, state, n_draws: int = 200,
@@ -383,6 +424,8 @@ def random_removal_baseline(game: GameResult, metric, state, n_draws: int = 200,
     observed = float(game.values[full])
     if n_removed == 0:
         return BaselineResult(0, 0, observed, (0.0, 0.0), 1.0)
+    if not np.isfinite(observed):
+        return None  # the fixes leave nothing to score, so there is no change to compare
 
     rng = state.rng(STREAM_BASELINE)
     gains = []
@@ -394,6 +437,8 @@ def random_removal_baseline(game: GameResult, metric, state, n_draws: int = 200,
             gains.append(gain)
 
     gains = np.array(gains)
+    if len(gains) == 0:
+        return None
     centre = np.median(gains)
     as_extreme = np.abs(gains - centre) >= abs(observed - centre)
     p_value = (as_extreme.sum() + 1) / (len(gains) + 1)

@@ -16,7 +16,12 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--split", required=True,
                         help="split file with row_id and split columns, or the name of a split column in the data")
     parser.add_argument("--target", required=True, help="name of the target column")
-    parser.add_argument("--predictions", help="predictions file (row_id, prediction, optional score): reviewer mode")
+    parser.add_argument("--predictions", help="predictions file (row_id, prediction, optional score): the "
+                                               "authors' predictions are scored, no model is retrained")
+    parser.add_argument("--reported", help="review someone else's result: the score as written in the paper "
+                                           "(0.97, 97%%); needs --reported-metric")
+    parser.add_argument("--reported-metric", help="the metric of --reported: auc, accuracy, f1, balanced_accuracy, "
+                                                  "r2, mae or rmse; needs --reported")
     parser.add_argument("--group", help="column that identifies entities (patient, customer, ...)")
     parser.add_argument("--time", help="column with timestamps")
     parser.add_argument("--id", help="row identifier column that row_id refers to")
@@ -26,7 +31,8 @@ def build_parser() -> argparse.ArgumentParser:
                              "then day/month or month/day decided from the data)")
     parser.add_argument("--metric", default="auto", help="auto, roc_auc, accuracy, f1, balanced_accuracy, r2, mae or rmse")
     parser.add_argument("--drop-proxies", default="none",
-                        help="flagged target proxies to drop: none, all, or a comma-separated list of columns")
+                        help="flagged target proxies to drop: none, all, or a comma-separated list of columns; "
+                             "in a review with --predictions they get a separate stand-in model check")
     parser.add_argument("--n-boot", type=int, default=2000, help="bootstrap resamples (default 2000)")
     parser.add_argument("--repeats", type=int, default=5, help="seed repeats in retrain mode (default 5)")
     parser.add_argument("--ci-unit", choices=["auto", "rows", "groups"], default="auto",
@@ -36,16 +42,21 @@ def build_parser() -> argparse.ArgumentParser:
                              "the interval pooled over seed repeats is always percentile")
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--out", help="folder for report.json, reproduce.py and the other exports")
-    parser.add_argument("--copy-inputs", action="store_true",
-                        help="copy the input files into the --out folder so it reproduces on its own")
+    parser.add_argument("--copy-inputs", action=argparse.BooleanOptionalAction, default=None,
+                        help="copy the input files into the --out folder so it reproduces on its own "
+                             "(default: yes for a review, no for your own work)")
     parser.add_argument("--fail-above", type=float,
                         help="exit with code 1 when the inflation is above this value (for CI pipelines)")
     return parser
 
 
 def run(args: argparse.Namespace) -> int:
-    audit = Audit.from_files(args.data, split=args.split, target=args.target, predictions=args.predictions,
-                             group_col=args.group, time_col=args.time, id_col=args.id, seed=args.seed)
+    common = dict(split=args.split, target=args.target, predictions=args.predictions, group_col=args.group,
+                  time_col=args.time, id_col=args.id, seed=args.seed)
+    if args.reported is not None:
+        audit = Audit.review(args.data, reported=args.reported, reported_metric=args.reported_metric, **common)
+    else:
+        audit = Audit.from_files(args.data, **common)
     print(f"Mode: {audit.mode} | task: {audit.task} | "
           f"{len(audit.state.train_idx)} train rows, {len(audit.state.test_idx)} test rows\n")
 
@@ -53,6 +64,7 @@ def run(args: argparse.Namespace) -> int:
         mark = "!" if finding.detected else "-"
         print(f" {mark} {finding.message}")
 
+    side_check = audit.estimand == "reviewer_filter"
     flagged = []
     proxy = audit.findings.get("target_proxy")
     if proxy is not None:
@@ -62,8 +74,9 @@ def run(args: argparse.Namespace) -> int:
     elif args.drop_proxies == "none":
         to_drop = []
         if flagged:
+            action = "check them with a stand-in model" if side_check else "drop them"
             print(f"\n Target proxies were flagged but kept. Use --drop-proxies all or "
-                  f"--drop-proxies {','.join(flagged)} to drop them.")
+                  f"--drop-proxies {','.join(flagged)} to {action}.")
     else:
         to_drop = [c.strip() for c in args.drop_proxies.split(",") if c.strip()]
     audit.confirm_proxies(to_drop)
@@ -71,6 +84,12 @@ def run(args: argparse.Namespace) -> int:
     result = audit.quantify(metric=args.metric, n_boot=args.n_boot, n_repeats=args.repeats, ci_unit=args.ci_unit,
                             ci_method=args.ci_method)
     print("\n" + result.summary())
+    if side_check and to_drop:
+        check = audit.proxy_side_check(n_boot=args.n_boot)
+        low, high = check.delta_ci
+        print(f"\nTarget proxies ({', '.join(check.columns)}), {check.label}: {check.metric} "
+              f"{check.with_proxies:.3f} with them, {check.without_proxies:.3f} without; "
+              f"difference {check.delta:+.3f} (95% interval {low:+.3f} to {high:+.3f}).")
 
     if args.out:
         paths = audit.export(args.out, copy_inputs=args.copy_inputs)
@@ -83,7 +102,10 @@ def run(args: argparse.Namespace) -> int:
 
 
 def main(argv=None) -> int:
-    args = build_parser().parse_args(argv)
+    parser = build_parser()
+    args = parser.parse_args(argv)
+    if (args.reported is None) != (args.reported_metric is None):
+        parser.error("--reported and --reported-metric go together: give both to review a reported score")
     try:
         return run(args)
     except LeakshapError as error:

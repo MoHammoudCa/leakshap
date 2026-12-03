@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass, field, replace
+from decimal import Decimal, InvalidOperation
 from pathlib import Path
 
 import numpy as np
@@ -19,9 +20,17 @@ from leakshap.core.detectors import (
 )
 from leakshap.core.errors import InputError
 from leakshap.core.evaluate import chance_score, detect_task, fit_predict, get_metric
-from leakshap.core.game import GameResult, base_state, make_players, run_game
+from leakshap.core.game import GameResult, base_state, make_players, run_game, step
 from leakshap.core.sensitivity import preprocessing_sensitivity
-from leakshap.core.uncertainty import bootstrap_game, pool, random_removal_baseline, seed_repeats, test_rows
+from leakshap.core.uncertainty import (
+    bootstrap_game,
+    paired_difference,
+    pool,
+    random_removal_baseline,
+    score_interval,
+    seed_repeats,
+    test_rows,
+)
 
 
 def json_safe(value):
@@ -46,6 +55,126 @@ def scaled_progress(progress, start: float, end: float):
     return lambda fraction, message: progress(start + (end - start) * fraction, message)
 
 
+ESTIMANDS = {
+    "own_work": "own work: a reference model retrained after every fix",
+    "reviewer_filter": "reviewer-filter: the authors' predictions, scored on the test rows that survive the fixes "
+                       "(no retraining)",
+    "reviewer_surrogate": "reviewer-surrogate: a stand-in model trained on the authors' split; the scores describe "
+                          "this stand-in model, not the authors' model",
+}
+REPORTED_BOUNDS = {"roc_auc": (0.0, 1.0), "accuracy": (0.0, 1.0), "balanced_accuracy": (0.0, 1.0), "f1": (0.0, 1.0),
+                   "r2": (None, 1.0), "mae": (0.0, None), "rmse": (0.0, None)}
+METRIC_ALIASES = {"auc": "roc_auc", "roc auc": "roc_auc", "roc-auc": "roc_auc", "auroc": "roc_auc", "r²": "r2",
+                  "r^2": "r2", "balanced accuracy": "balanced_accuracy", "f1 score": "f1", "f1-score": "f1"}
+
+
+def reviewed_metric(name: str, task: str) -> str:
+    """The metric a paper reports, as a LeakShap metric name ("auc" -> "roc_auc"); checked against the task."""
+    key = str(name).strip().lower()
+    return get_metric(METRIC_ALIASES.get(key, key), task).name
+
+
+@dataclass
+class ReviewInfo:
+    """The score a paper reports, as the reviewer typed it (reviewer mode)."""
+
+    reported: float
+    reported_text: str
+    metric: str
+
+    @classmethod
+    def parse(cls, value, metric: str) -> ReviewInfo:
+        """Read "0.97", "97.3%" or a number; the text keeps the decimals for the rounding range."""
+        text = value.strip() if isinstance(value, str) else repr(float(value))
+        number = text[:-1].strip() if text.endswith("%") else text
+        try:
+            reported = float(Decimal(number))
+        except (InvalidOperation, ValueError):
+            raise InputError(f"The reported score must be a number, such as 0.97 or 97%, not '{text}'.") from None
+        if not math.isfinite(reported):
+            raise InputError(f"The reported score must be a finite number, not '{text}'.")
+        if text.endswith("%"):
+            reported /= 100
+        low, high = REPORTED_BOUNDS.get(metric, (None, None))
+        if (low is not None and reported < low) or (high is not None and reported > high):
+            limits = (f"between {low:g} and {high:g}" if low is not None and high is not None
+                      else f"at most {high:g}" if high is not None else f"at least {low:g}")
+            raise InputError(f"A reported {metric} of {text} is impossible: it must be {limits}.")
+        return cls(reported, text, metric)
+
+    @property
+    def reported_range(self) -> tuple[float, float]:
+        """The values that round to the reported number: 0.97 covers 0.965 to 0.975."""
+        percent = self.reported_text.endswith("%")
+        number = self.reported_text[:-1].strip() if percent else self.reported_text
+        half = 0.5 * 10.0 ** Decimal(number).as_tuple().exponent
+        if percent:
+            half /= 100
+        return (self.reported - half, self.reported + half)
+
+
+@dataclass
+class ProxySideCheck:
+    """Effect of confirmed target proxies on a stand-in model (reviewer-filter), outside the Shapley game."""
+
+    columns: list
+    metric: str
+    model: str
+    with_proxies: float
+    without_proxies: float
+    delta: float
+    delta_ci: tuple
+    label: str = "stand-in model trained on the authors' split, outside the Shapley attribution"
+
+    def to_dict(self) -> dict:
+        return json_safe({"columns": self.columns, "metric": self.metric, "model": self.model,
+                          "with_proxies": self.with_proxies, "without_proxies": self.without_proxies,
+                          "delta": self.delta, "delta_ci95": list(self.delta_ci), "label": self.label})
+
+
+@dataclass
+class ConsistencyCheck:
+    """Does the reported score fit the score the shared predictions reproduce?"""
+
+    status: str                      # "consistent", "not_reproduced" or "not_checked"
+    reported_text: str
+    reported_range: tuple
+    reproduced: float | None
+    interval: tuple | None
+    message: str
+
+    def to_dict(self) -> dict:
+        return json_safe({"status": self.status, "reported": self.reported_text,
+                          "reported_range": list(self.reported_range), "reproduced": self.reproduced,
+                          "interval95": list(self.interval) if self.interval is not None else None,
+                          "message": self.message})
+
+
+def check_consistency(review: ReviewInfo, reproduced, interval, estimand: str) -> ConsistencyCheck:
+    """Compare the reported number's rounding range with the reproduced score's 95% interval.
+
+    Consistent when they overlap. Without the authors' predictions (reviewer-surrogate)
+    nothing is checked: a stand-in model cannot reproduce their score. Without an
+    interval (no bootstrap), the reproduced score itself is used.
+    """
+    low, high = review.reported_range
+    name = f"{review.metric} {review.reported_text}"
+    if estimand != "reviewer_filter" or reproduced is None:
+        return ConsistencyCheck("not_checked", review.reported_text, (low, high), None, None,
+                                f"The reported {name} was not checked: without the authors' predictions, a "
+                                f"stand-in model cannot reproduce their score.")
+    if interval is None or any(math.isnan(v) for v in interval):
+        interval = (reproduced, reproduced)
+    lo, hi = interval
+    found = f"reproduced {reproduced:.3f}, 95% interval {lo:.3f} to {hi:.3f}"
+    if low <= hi and lo <= high:
+        return ConsistencyCheck("consistent", review.reported_text, (low, high), reproduced, (lo, hi),
+                                f"The reported {name} is consistent with the shared predictions ({found}).")
+    return ConsistencyCheck("not_reproduced", review.reported_text, (low, high), reproduced, (lo, hi),
+                            f"The reported {name} could not be reproduced from the shared predictions ({found}); "
+                            f"the leakage analysis below is about the shared predictions.")
+
+
 MIN_TEST_GROUPS = 10
 MIN_TEST_CLASS = 10      # test rows of the smaller class below this: the score is unreliable
 MIN_TEST_ROWS = 30       # test rows below this (no groups): the interval is unreliable
@@ -63,6 +192,15 @@ def interval_basis(boot, repeats=None) -> str:
     if boot.scope == "pooled" and repeats is not None:
         text += f", pooled over {len(repeats.seeds) + 1} splits"
     return text
+
+
+def emptied_warning(n_test: int, mode: str) -> str:
+    """The fixes took out every test row: say so plainly, and what can still estimate the corrected score."""
+    text = f"The fixes remove every test row ({n_test}), so the corrected score and the inflation cannot be computed"
+    if mode == "predictions":
+        return (text + " from the predictions file. Without the predictions file, a stand-in model trained on a "
+                "corrected split can estimate them.")
+    return text + "."
 
 
 def small_test_warnings(state, task: str, rows: np.ndarray, grouped: bool) -> list[str]:
@@ -88,7 +226,7 @@ class AuditResult:
     mode: str
     task: str
     metric: str
-    reported: float | None
+    reproduced: float | None
     game: GameResult
     bootstrap: object = None
     baseline: object = None
@@ -98,6 +236,14 @@ class AuditResult:
     chance: float | None = None
     pooled: object = None
     extra_scores: dict = field(default_factory=dict)
+    estimand: str = "own_work"
+    review: object = None
+    consistency: object = None
+
+    @property
+    def reported(self) -> float | None:
+        """The score the paper reports (reviewer mode), else None."""
+        return self.review.reported if self.review is not None else None
 
     @property
     def interval(self):
@@ -130,13 +276,22 @@ class AuditResult:
 
     def summary(self) -> str:
         """A few lines in plain language."""
-        line = (f"{self.metric}: leaky {self.leaky:.3f} -> corrected {self.corrected:.3f}; "
-                f"inflation {self.inflation:+.3f}")
+        def num(value, signed=False):
+            return "n/a" if value is None or math.isnan(value) else f"{value:+.3f}" if signed else f"{value:.3f}"
+
+        line = (f"{self.metric}: leaky {num(self.leaky)} -> corrected {num(self.corrected)}; "
+                f"inflation {num(self.inflation, True)}")
         main = self.interval
         if main and not math.isnan(main.inflation_ci[0]):
             lo, hi = main.inflation_ci
             line += f" [95% CI {lo:+.3f} to {hi:+.3f}]"
-        lines = [line]
+        lines = [line, f"Estimand: {ESTIMANDS[self.estimand]}."]
+        if self.consistency is not None and self.consistency.status == "not_reproduced":
+            lines.insert(0, self.consistency.message)
+        if self.review is not None:
+            lines.append(f"Reported score (paper): {self.review.reported_text} ({self.metric}).")
+        if self.consistency is not None and self.consistency.status != "not_reproduced":
+            lines.append(self.consistency.message)
         if main:
             lines.append(f"Interval: {interval_basis(main, self.repeats)}.")
         if self.pooled is not None and not math.isnan(self.bootstrap.inflation_ci[0]):
@@ -153,10 +308,10 @@ class AuditResult:
         if self.repeats is not None:
             mean, sd = self.repeats.summary()["inflation"]
             lines.append(f"Across {len(self.repeats.seeds)} seeds: inflation {mean:+.3f} (sd {sd:.3f}).")
-        if self.reported is not None:
-            lines.append(f"Reported score from the predictions file: {self.reported:.3f}")
+        if self.reproduced is not None:
+            lines.append(f"Reproduced score from the predictions file: {self.reproduced:.3f}")
         for name, value in sorted(self.shapley.items(), key=lambda item: -abs(item[1])):
-            lines.append(f"  {name:<18} {value:+.3f}")
+            lines.append(f"  {name:<18} {num(value, True)}")
         best = self.game.smallest_fix_set()
         if best is not None and len(best["fixes"]) < len(self.shapley):
             lines.append(f"Fixing only {' and '.join(best['fixes'])} removes {best['share_removed']:.0%} of the inflation.")
@@ -173,10 +328,12 @@ class AuditResult:
         boot = self.interval
         result = {
             "mode": self.mode,
+            "estimand": self.estimand,
             "task": self.task,
             "metric": self.metric,
-            "scores": {"reported": self.reported, "leaky": self.leaky, "corrected": self.corrected,
-                       "chance": self.chance, **self.extra_scores},
+            "scores": {"reported": self.reported, "reproduced": self.reproduced, "leaky": self.leaky,
+                       "corrected": self.corrected, "chance": self.chance, **self.extra_scores},
+            "consistency": self.consistency.to_dict() if self.consistency is not None else None,
             "inflation": {"value": self.inflation, "ci95": boot.inflation_ci if boot else None},
             "shapley": {
                 name: {"value": value, "ci95": boot.shapley_ci[name] if boot else None}
@@ -221,7 +378,7 @@ class AuditResult:
 class Audit:
     """One audit of one dataset and split: load, detect, confirm, quantify, export."""
 
-    def __init__(self, state, predictions=None, task=None, warnings=(), sources=None) -> None:
+    def __init__(self, state, predictions=None, task=None, warnings=(), sources=None, review_info=None) -> None:
         self.state = state
         self.predictions = predictions
         audited = np.concatenate([state.train_idx, state.test_idx])
@@ -233,12 +390,14 @@ class Audit:
         self.settings = {}
         self.result = None
         self.sensitivity = None
+        self.review_info = review_info
+        self.proxy_check = None
 
     @classmethod
     def from_files(cls, data, split, target, predictions=None, group_col=None, time_col=None,
                    id_col=None, seed: int = 42, task=None, positive_label=None) -> Audit:
         """Load the data, the split and (optionally) a predictions file."""
-        from leakshap.io.loaders import load_data, load_predictions
+        from leakshap.io.loaders import file_sha256, load_data, load_predictions
 
         loaded = load_data(data, split, target, group_col, time_col, id_col, seed)
         state = loaded.state
@@ -261,7 +420,33 @@ class Audit:
             "task": task,
             "positive_label": positive_label,
         }
+        sources["sha256"] = {key: file_sha256(sources[key]) for key in ("data", "split", "predictions")
+                             if isinstance(sources[key], str) and Path(sources[key]).is_file()}
         return cls(state, preds, task, loaded.warnings, sources)
+
+    @classmethod
+    def review(cls, data, split, target, reported, reported_metric, predictions=None, group_col=None,
+               time_col=None, id_col=None, seed: int = 42, task=None, positive_label=None) -> Audit:
+        """Load someone else's files to check the score their paper reports (reviewer mode).
+
+        With their predictions the estimand is reviewer-filter (their predictions, scored
+        on the test rows that survive the fixes); without them it is reviewer-surrogate
+        (a stand-in model trained on their split). `reported` is the number as written
+        ("0.97", "97.3%"); `reported_metric` is its metric ("auc", "accuracy", "r2", ...).
+        """
+        audit = cls.from_files(data, split, target, predictions=predictions, group_col=group_col,
+                               time_col=time_col, id_col=id_col, seed=seed, task=task, positive_label=positive_label)
+        audit.review_info = ReviewInfo.parse(reported, reviewed_metric(reported_metric, audit.task))
+        audit.sources["reported"] = audit.review_info.reported_text
+        audit.sources["reported_metric"] = audit.review_info.metric
+        return audit
+
+    @property
+    def estimand(self) -> str:
+        """What the scores estimate: "own_work", "reviewer_filter" or "reviewer_surrogate"."""
+        if self.predictions is not None:
+            return "reviewer_filter"
+        return "reviewer_surrogate" if self.review_info is not None else "own_work"
 
     @property
     def mode(self) -> str:
@@ -288,8 +473,8 @@ class Audit:
             detectors.append(TemporalLeakageDetector(gap=temporal_gap, date_format=date_format))
         if self.task != "regression":
             detectors.append(OversamplingDetector())
-        if self.mode == "retrain":
-            detectors.append(TargetProxyDetector(confirmed=[]))
+        # in reviewer-filter, proxies are flagged for the side check; they cannot join the game there
+        detectors.append(TargetProxyDetector(confirmed=[]))
 
         self.detectors = {d.leak_type: d for d in detectors}
         self.findings = {d.leak_type: d.detect(self.state) for d in detectors}
@@ -306,13 +491,14 @@ class Audit:
         detector = self.detectors.get("target_proxy")
         if detector is None:
             if columns:
-                raise InputError("Target proxies can only be dropped in retrain mode, after detect().")
+                raise InputError("Run detect() before confirming target proxies.")
             return
         unknown = [c for c in columns if c not in self.state.feature_columns]
         if unknown:
             raise InputError(f"Not feature columns: {', '.join(unknown)}.")
         detector.confirmed = list(columns)
         self.settings["confirmed_proxies"] = list(columns)
+        self.proxy_check = None  # a side check belongs to the columns it was run with
 
     def _players(self):
         if not self.findings:
@@ -366,6 +552,12 @@ class Audit:
         """
         if ci_method not in ("bca", "percentile"):
             raise InputError("The interval method must be 'bca' or 'percentile'.")
+        if self.review_info is not None:
+            wanted = self.review_info.metric
+            if metric not in ("auto", wanted) and reviewed_metric(metric, self.task) != wanted:
+                raise InputError(f"A review is scored with the reported metric ({wanted}); leave the metric "
+                                 f"as 'auto' or use '{wanted}'.")
+            metric = wanted
         m = get_metric(metric, self.task)
         if self.mode == "predictions" and m.needs_proba and self.predictions.proba is None:
             raise InputError(f"The metric '{m.name}' needs a 'score' column in the predictions file.")
@@ -401,17 +593,30 @@ class Audit:
                 pooled = pool([boot, *repeats.boots], game.players)
 
         warnings = list(self.warnings)
-        if np.isnan(game.scores).any():
-            warnings.append("Some combinations of fixes left too few test rows to score; their values are missing.")
-        if boot and boot.n_boot and boot.n_skipped / boot.n_boot > 0.01:
-            warnings.append("Over 1% of bootstrap samples could not be scored; the test set may be too small.")
-        if boot is not None and units is not None:
-            n_groups = len(np.unique(units[test_rows(game)]))
-            if n_groups < MIN_TEST_GROUPS:
-                warnings.append(f"Only {n_groups} groups of '{unit_name}' are in the corrected test set; "
-                                "the interval is unreliable.")
-        warnings += small_test_warnings(self.state, self.task, test_rows(game), units is not None)
-        reported = m(self.predictions) if self.predictions is not None else None
+        if len(test_rows(game)) == 0:
+            # one plain warning instead of the small-test-set ones below, which all follow from it
+            warnings.append(emptied_warning(len(self.state.test_idx), self.mode))
+        else:
+            if np.isnan(game.scores).any():
+                warnings.append("Some combinations of fixes left too few test rows to score; their values are "
+                                "missing.")
+            if boot and boot.n_boot and boot.n_skipped / boot.n_boot > 0.01:
+                warnings.append("Over 1% of bootstrap samples could not be scored; the test set may be too small.")
+            if boot is not None and units is not None:
+                n_groups = len(np.unique(units[test_rows(game)]))
+                if n_groups < MIN_TEST_GROUPS:
+                    warnings.append(f"Only {n_groups} groups of '{unit_name}' are in the corrected test set; "
+                                    "the interval is unreliable.")
+            warnings += small_test_warnings(self.state, self.task, test_rows(game), units is not None)
+        reproduced = m(self.predictions) if self.predictions is not None else None
+        consistency = None
+        if self.review_info is not None:
+            interval = boot.leaky_ci if boot is not None else None
+            if reproduced is not None and n_boot and (interval is None or any(math.isnan(v) for v in interval)):
+                # no round of the game could be scored (the fixes left no usable test set): bootstrap the
+                # reproduced score on its own, with the same units, classes and number of rounds
+                interval = score_interval(m, self.predictions, self.state, units, n_boot, stratify=stratify)
+            consistency = check_consistency(self.review_info, reproduced, interval, self.estimand)
         chance = chance_score(m, self.state.data[self.state.target].iloc[self.state.test_idx])
         if not np.isnan(game.corrected) and chance is not None:
             margin = m.gain(game.corrected, chance)
@@ -430,20 +635,57 @@ class Audit:
         self.settings.update({"metric": m.name, "n_boot": n_boot, "n_repeats": n_repeats, "model": model})
         self.settings["ci_unit"] = ci_unit
         self.settings["ci_method"] = ci_method
-        self.result = AuditResult(self.mode, self.task, m.name, reported, game, boot, baseline, repeats,
-                                  dict(self.findings), warnings, chance, pooled, extra_scores)
+        self.result = AuditResult(self.mode, self.task, m.name, reproduced, game, boot, baseline, repeats,
+                                  dict(self.findings), warnings, chance, pooled, extra_scores,
+                                  estimand=self.estimand, review=self.review_info, consistency=consistency)
         if progress is not None:
             progress(1.0, "Done")
         return self.result
 
-    def corrected_state(self):
-        """The data and split after every fix."""
+    def corrected_state(self, trace=None):
+        """The data and split after every fix; `trace(player, how, before, after)` sees each step."""
         players = self._players()
-        state = base_state(self.state, [p for p in players if p.kind != "test_filter"])
+        state = base_state(self.state, [p for p in players if p.kind != "test_filter"], trace)
         for player in players:
             if player.kind == "test_filter":
-                state = player.apply(state)
+                state = step(player, "apply", state, trace)
         return state
+
+    def removed_rows(self):
+        """The rows the fixes take out: row_id, split_before (in the original split), reason and detail.
+
+        The corrected state is rebuilt one fix at a time in the game's order; a row is listed
+        under the first fix that removed it.
+        """
+        from leakshap.core.removed import removed_rows
+
+        return removed_rows(self)
+
+    def proxy_side_check(self, n_boot: int = 2000, model: str | None = None) -> ProxySideCheck:
+        """Reviewer-filter: the confirmed target proxies' effect on a stand-in model.
+
+        The authors' predictions cannot show what dropping a feature changes, so a stand-in
+        model is trained on their split with and without the confirmed columns, and the
+        difference is reported with a paired bootstrap interval. It is labelled as a
+        stand-in result and never enters the Shapley game.
+        """
+        if self.estimand != "reviewer_filter":
+            raise InputError("The proxy side check is for reviews with a predictions file; elsewhere confirmed "
+                             "proxies are part of the Shapley attribution.")
+        detector = self.detectors.get("target_proxy")
+        if detector is None or not detector.confirmed:
+            raise InputError("Confirm the target proxies to check first (confirm_proxies).")
+        name = self.settings.get("metric") or (self.review_info.metric if self.review_info else "auto")
+        metric = get_metric(name, self.task)
+        model = model or self.settings.get("model", "boosting")
+        with_proxies = fit_predict(self.state, self.task, model)
+        without = fit_predict(detector.fix(self.state), self.task, model)
+        units, _ = self.bootstrap_units(self.settings.get("ci_unit", "auto"))
+        delta, delta_ci = paired_difference(metric, with_proxies, without, self.state, units, n_boot,
+                                            stratify=self.task != "regression")
+        self.proxy_check = ProxySideCheck(list(detector.confirmed), metric.name, model, metric(with_proxies),
+                                          metric(without), delta, delta_ci)
+        return self.proxy_check
 
     def preprocessing_sensitivity(self, k: int = 20, n_boot: int = 500):
         """Leaky vs correct preprocessing on the corrected split (retrain mode only)."""
@@ -455,12 +697,15 @@ class Audit:
                                                      model=model, n_boot=n_boot)
         return self.sensitivity
 
-    def export(self, folder, copy_inputs: bool = False) -> list[Path]:
-        """Write report.json, environment.txt, reproduce.py, fixed_split.csv, safe_pipeline.py and model_info_sheet.md.
+    def export(self, folder, copy_inputs: bool | None = None) -> list[Path]:
+        """Write report.json, environment.txt, reproduce.py, fixed_split.csv, safe_pipeline.py, model_info_sheet.md,
+        cleaned_data.csv (the data without the rows the fixes remove) and removed_rows.csv (those rows and why).
 
         The scripts find the input files relative to `folder`, so the export still works after
         the data and the folder are moved together. With `copy_inputs`, the input files are
-        copied into `folder/inputs`, so the folder alone reproduces the audit.
+        copied into `folder/inputs` (each copy checked against its SHA-256), so the folder alone
+        reproduces the audit; by default reviews copy them and own-work audits do not. A review
+        also writes reviewer_report.md and reviewer_report.html.
         """
         from leakshap.io.repro import export_run
 

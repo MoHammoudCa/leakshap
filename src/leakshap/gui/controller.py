@@ -5,7 +5,7 @@ import math
 from dataclasses import dataclass
 from pathlib import Path
 
-from leakshap.core.audit import Audit, AuditResult
+from leakshap.core.audit import ESTIMANDS, Audit, AuditResult, ReviewInfo
 from leakshap.core.detectors import suggest_group_columns
 from leakshap.core.errors import InputError
 from leakshap.core.evaluate import METRICS
@@ -25,6 +25,7 @@ LEAK_LABELS = {
 }
 
 METRIC_CHOICES = ["auto", *METRICS]
+REPORTED_METRIC_CHOICES = list(METRICS)
 MODEL_CHOICES = ["boosting", "linear"]
 CI_METHOD_CHOICES = ["bca", "percentile"]
 
@@ -87,6 +88,9 @@ class AuditRequest:
     n_boot: int = 2000
     n_repeats: int = 5
     ci_method: str = "bca"
+    review: bool = False
+    reported_text: str | None = None
+    reported_metric: str | None = None
 
     def validate(self) -> None:
         """Raise InputError with a plain message when the form is incomplete."""
@@ -122,21 +126,60 @@ class AuditRequest:
         if self.date_format is not None and "%" not in self.date_format:
             raise InputError(f"Write the date format with codes such as %d/%m/%Y (day/month/year), "
                              f"not '{self.date_format}'.")
+        if self.review:
+            if not (self.reported_text or "").strip():
+                raise InputError("Enter the reported score as the paper writes it, such as 0.97 or 97%.")
+            if self.reported_metric not in REPORTED_METRIC_CHOICES:
+                raise InputError("Choose the metric of the reported score.")
+            ReviewInfo.parse(self.reported_text, self.reported_metric)  # a plain message when it is not a number
+            if self.metric not in ("auto", self.reported_metric):
+                raise InputError(f"A review is scored with the reported metric ({self.reported_metric}); "
+                                 f"set the metric option to auto.")
 
 
 def build_audit(request: AuditRequest) -> Audit:
     """Load the files named in the form."""
     request.validate()
-    return Audit.from_files(
-        request.data_path,
-        split=request.split_column or request.split_file,
-        target=request.target,
-        predictions=request.predictions_path,
-        group_col=request.group_col,
-        time_col=request.time_col,
-        id_col=request.id_col,
-        seed=request.seed,
-    )
+    common = dict(split=request.split_column or request.split_file, target=request.target,
+                  predictions=request.predictions_path, group_col=request.group_col, time_col=request.time_col,
+                  id_col=request.id_col, seed=request.seed)
+    if request.review:
+        return Audit.review(request.data_path, reported=request.reported_text.strip(),
+                            reported_metric=request.reported_metric, **common)
+    return Audit.from_files(request.data_path, **common)
+
+
+def estimand_hint(review: bool, has_predictions: bool) -> str:
+    """What the scores will describe, shown under the reviewer fields before the audit starts."""
+    if review and has_predictions:
+        return "Their predictions, filtered: the authors' predictions are scored on the test rows that survive the fixes."
+    if review:
+        return ("Stand-in model: without their predictions, a reference model is trained on their split; the scores "
+                "describe that model, not theirs.")
+    if has_predictions:
+        return "Your predictions, filtered: scored on the test rows that survive the fixes (no retraining)."
+    return "Own work: leakshap's reference model is retrained after every fix."
+
+
+def estimand_text(result: AuditResult) -> str:
+    """The estimand line at the top of the results."""
+    return f"Estimand: {ESTIMANDS[result.estimand]}."
+
+
+def verdict(result: AuditResult) -> tuple[str, str]:
+    """The reproduction check of a review and its status ("" for own work)."""
+    check = result.consistency
+    if result.review is None or check is None:
+        return "", ""
+    return check.message, check.status
+
+
+def proxy_check_text(check) -> str:
+    """The stand-in model's proxy check in one paragraph."""
+    low, high = check.delta_ci
+    return (f"Target proxies ({', '.join(check.columns)}), {check.label}: {check.metric} {fmt(check.with_proxies)} "
+            f"with them, {fmt(check.without_proxies)} without; difference {fmt(check.delta, True)} "
+            f"(95% interval {fmt(low, True)} to {fmt(high, True)}).")
 
 
 def finding_rows(findings) -> list[tuple[str, str, str, str]]:
@@ -205,7 +248,8 @@ def headline(result: AuditResult) -> dict[str, str]:
     return {
         "metric": result.metric,
         "mode": "Predictions file (no retraining)" if result.mode == "predictions" else "Retrain reference model",
-        "reported": fmt(result.reported),
+        "reported": f"{result.review.reported_text} ({result.review.metric})" if result.review else "–",
+        "reproduced": fmt(result.reproduced),
         "leaky": fmt(result.leaky) + (f"  {fmt_ci(boot.leaky_ci, False)}" if boot else ""),
         "corrected": fmt(result.corrected) + (f"  {fmt_ci(boot.corrected_ci, False)}" if boot else ""),
         "inflation": fmt(result.inflation, True) + (f"  {fmt_ci(boot.inflation_ci)}" if boot else ""),
