@@ -315,6 +315,13 @@ def test_removed_rows_name_oversampling_and_the_temporal_gap(tmp_path):
     assert len(gap) == 3 and set(gap["reason"]) == {"temporal_leakage"} and set(gap["split_before"]) <= {"train"}
 
 
+@pytest.mark.parametrize("reported, metric", [("1.2", "auc"), ("101%", "accuracy"), ("-0.1", "f1")])
+def test_an_impossible_reported_score_is_an_input_error(tmp_path, reported, metric):
+    case = _write_case(tmp_path)
+    with pytest.raises(InputError, match="impossible"):
+        review(case, reported=reported, metric=metric)
+
+
 def test_consistency_has_a_real_interval_when_the_fixes_empty_the_test_set(tmp_path):
     # every patient is in both train and test, so the hidden-group filter leaves no usable test set
     case = _write_case(tmp_path)
@@ -323,3 +330,5 @@ def test_consistency_has_a_real_interval_when_the_fixes_empty_the_test_set(tmp_p
     result = audit.quantify(n_boot=N_BOOT)
     lo, hi = result.consistency.interval
     assert lo < result.reproduced < hi                         # the reproduced score's own bootstrap
+    assert result.baseline is None                             # nothing left to compare with random removal
+    assert len(result.warnings) == 1 and result.warnings[0].startswith("The fixes remove every test row")

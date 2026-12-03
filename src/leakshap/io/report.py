@@ -23,8 +23,6 @@ LIMITS = {
         "The corrected score is the authors' own predictions on a cleaned test set; no model was retrained.",
         "Fixes that need retraining (dropping a feature) cannot be applied to the authors' predictions; target "
         "proxies are shown only in a separate stand-in check, outside the Shapley shares.",
-        "Removing test rows changes which cases are scored, so the corrected score also reflects the cleaned test "
-        "set; the random-removal comparison shows how much removal alone would change it.",
     ],
     "reviewer_surrogate": [
         "Without the authors' predictions, every leaky and corrected score describes a stand-in model trained on "
@@ -109,9 +107,15 @@ def review_content(audit, copied: bool = False) -> dict:
          interval(result.inflation_ci, signed=True, method=method_of(boot, "inflation")),
          "leaky minus corrected (a gain in the metric's direction)"],
     ]
-    sections.append({"title": "Scores", "paragraphs": [
-        f"Metric: {result.metric}. Intervals: 95% bootstrap of the test rows (or groups); each names its method "
-        f"(BCa, or percentile for a number based on fewer than 10 units)."],
+    emptied = [w for w in result.warnings if w.startswith("The fixes remove every test row")]
+    what = "test rows"
+    if boot is not None and boot.unit != "rows":
+        what = f"groups of '{boot.unit}'"
+    if boot is not None and boot.scope == "pooled" and result.repeats is not None:
+        what += f", pooled over {len(result.repeats.seeds) + 1} splits"
+    sections.append({"title": "Scores", "after": emptied, "paragraphs": [
+        f"Metric: {result.metric}. Intervals: 95% bootstrap of {what}; each interval names its method (BCa, or "
+        f"percentile for a number based on fewer than 10 units and for intervals pooled over splits)."],
                      "table": {"header": ["Score", "Value", "95% interval", "Meaning"], "rows": score_rows}})
 
     finding_rows = [[f.leak_type, "yes" if f.detected else "no", str(f.n_affected) if f.detected else "",
@@ -146,9 +150,12 @@ def review_content(audit, copied: bool = False) -> dict:
             f"{number(p.delta, signed=True)} (95% interval {interval(p.delta_ci, signed=True)})."]})
 
     limits = list(LIMITS.get(estimand, []))
-    if boot is not None:
-        limits += boot.notes
-    limits += [f"Warning: {w}" for w in result.warnings]
+    if result.baseline is not None:
+        limits.append("Removing test rows changes which cases are scored, so the corrected score also reflects the "
+                      "cleaned test set; the random-removal comparison shows how much removal alone would change it.")
+    if result.bootstrap is not None:
+        limits += result.bootstrap.notes
+    limits += [f"Warning: {w}" for w in result.warnings if w not in emptied]
     sections.append({"title": "Limitations", "bullets": limits or ["None beyond the estimand described above."]})
 
     sections.append({"title": "How to reproduce", "paragraphs": [

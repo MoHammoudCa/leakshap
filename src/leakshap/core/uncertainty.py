@@ -366,7 +366,7 @@ class BaselineResult:
     @property
     def significant(self) -> bool:
         lo, hi = self.baseline_interval
-        return not lo <= self.observed <= hi
+        return bool(np.isfinite(self.observed)) and not lo <= self.observed <= hi
 
 
 def score_interval(metric, preds, state, units=None, n_boot: int = 2000, level: float = 0.95,
@@ -424,6 +424,8 @@ def random_removal_baseline(game: GameResult, metric, state, n_draws: int = 200,
     observed = float(game.values[full])
     if n_removed == 0:
         return BaselineResult(0, 0, observed, (0.0, 0.0), 1.0)
+    if not np.isfinite(observed):
+        return None  # the fixes leave nothing to score, so there is no change to compare
 
     rng = state.rng(STREAM_BASELINE)
     gains = []
@@ -435,6 +437,8 @@ def random_removal_baseline(game: GameResult, metric, state, n_draws: int = 200,
             gains.append(gain)
 
     gains = np.array(gains)
+    if len(gains) == 0:
+        return None
     centre = np.median(gains)
     as_extreme = np.abs(gains - centre) >= abs(observed - centre)
     p_value = (as_extreme.sum() + 1) / (len(gains) + 1)

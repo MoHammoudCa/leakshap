@@ -62,6 +62,8 @@ ESTIMANDS = {
     "reviewer_surrogate": "reviewer-surrogate: a stand-in model trained on the authors' split; the scores describe "
                           "this stand-in model, not the authors' model",
 }
+REPORTED_BOUNDS = {"roc_auc": (0.0, 1.0), "accuracy": (0.0, 1.0), "balanced_accuracy": (0.0, 1.0), "f1": (0.0, 1.0),
+                   "r2": (None, 1.0), "mae": (0.0, None), "rmse": (0.0, None)}
 METRIC_ALIASES = {"auc": "roc_auc", "roc auc": "roc_auc", "roc-auc": "roc_auc", "auroc": "roc_auc", "r²": "r2",
                   "r^2": "r2", "balanced accuracy": "balanced_accuracy", "f1 score": "f1", "f1-score": "f1"}
 
@@ -93,6 +95,11 @@ class ReviewInfo:
             raise InputError(f"The reported score must be a finite number, not '{text}'.")
         if text.endswith("%"):
             reported /= 100
+        low, high = REPORTED_BOUNDS.get(metric, (None, None))
+        if (low is not None and reported < low) or (high is not None and reported > high):
+            limits = (f"between {low:g} and {high:g}" if low is not None and high is not None
+                      else f"at most {high:g}" if high is not None else f"at least {low:g}")
+            raise InputError(f"A reported {metric} of {text} is impossible: it must be {limits}.")
         return cls(reported, text, metric)
 
     @property
@@ -187,6 +194,15 @@ def interval_basis(boot, repeats=None) -> str:
     return text
 
 
+def emptied_warning(n_test: int, mode: str) -> str:
+    """The fixes took out every test row: say so plainly, and what can still estimate the corrected score."""
+    text = f"The fixes remove every test row ({n_test}), so the corrected score and the inflation cannot be computed"
+    if mode == "predictions":
+        return (text + " from the predictions file. Without the predictions file, a stand-in model trained on a "
+                "corrected split can estimate them.")
+    return text + "."
+
+
 def small_test_warnings(state, task: str, rows: np.ndarray, grouped: bool) -> list[str]:
     """Warnings when the corrected test set is too small for a reliable score or interval."""
     warnings = []
@@ -260,8 +276,11 @@ class AuditResult:
 
     def summary(self) -> str:
         """A few lines in plain language."""
-        line = (f"{self.metric}: leaky {self.leaky:.3f} -> corrected {self.corrected:.3f}; "
-                f"inflation {self.inflation:+.3f}")
+        def num(value, signed=False):
+            return "n/a" if value is None or math.isnan(value) else f"{value:+.3f}" if signed else f"{value:.3f}"
+
+        line = (f"{self.metric}: leaky {num(self.leaky)} -> corrected {num(self.corrected)}; "
+                f"inflation {num(self.inflation, True)}")
         main = self.interval
         if main and not math.isnan(main.inflation_ci[0]):
             lo, hi = main.inflation_ci
@@ -292,7 +311,7 @@ class AuditResult:
         if self.reproduced is not None:
             lines.append(f"Reproduced score from the predictions file: {self.reproduced:.3f}")
         for name, value in sorted(self.shapley.items(), key=lambda item: -abs(item[1])):
-            lines.append(f"  {name:<18} {value:+.3f}")
+            lines.append(f"  {name:<18} {num(value, True)}")
         best = self.game.smallest_fix_set()
         if best is not None and len(best["fixes"]) < len(self.shapley):
             lines.append(f"Fixing only {' and '.join(best['fixes'])} removes {best['share_removed']:.0%} of the inflation.")
@@ -574,16 +593,21 @@ class Audit:
                 pooled = pool([boot, *repeats.boots], game.players)
 
         warnings = list(self.warnings)
-        if np.isnan(game.scores).any():
-            warnings.append("Some combinations of fixes left too few test rows to score; their values are missing.")
-        if boot and boot.n_boot and boot.n_skipped / boot.n_boot > 0.01:
-            warnings.append("Over 1% of bootstrap samples could not be scored; the test set may be too small.")
-        if boot is not None and units is not None:
-            n_groups = len(np.unique(units[test_rows(game)]))
-            if n_groups < MIN_TEST_GROUPS:
-                warnings.append(f"Only {n_groups} groups of '{unit_name}' are in the corrected test set; "
-                                "the interval is unreliable.")
-        warnings += small_test_warnings(self.state, self.task, test_rows(game), units is not None)
+        if len(test_rows(game)) == 0:
+            # one plain warning instead of the small-test-set ones below, which all follow from it
+            warnings.append(emptied_warning(len(self.state.test_idx), self.mode))
+        else:
+            if np.isnan(game.scores).any():
+                warnings.append("Some combinations of fixes left too few test rows to score; their values are "
+                                "missing.")
+            if boot and boot.n_boot and boot.n_skipped / boot.n_boot > 0.01:
+                warnings.append("Over 1% of bootstrap samples could not be scored; the test set may be too small.")
+            if boot is not None and units is not None:
+                n_groups = len(np.unique(units[test_rows(game)]))
+                if n_groups < MIN_TEST_GROUPS:
+                    warnings.append(f"Only {n_groups} groups of '{unit_name}' are in the corrected test set; "
+                                    "the interval is unreliable.")
+            warnings += small_test_warnings(self.state, self.task, test_rows(game), units is not None)
         reproduced = m(self.predictions) if self.predictions is not None else None
         consistency = None
         if self.review_info is not None:
