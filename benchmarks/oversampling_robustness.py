@@ -10,7 +10,8 @@ oracle that removes the true synthetic rows, and scores the plan's acceptance ta
     python benchmarks/oversampling_robustness.py --quick    # one seed, fewer cases
 
 Needs imbalanced-learn (benchmark only; LeakDeflator itself does not depend on it).
-Writes results/oversampling_robustness.csv, .md and oversampling_recall_curve.png.
+Writes results/paper/oversampling_robustness.csv, .md and oversampling_recall_curve.png (with --quick:
+results/quick/, which is not committed).
 """
 from __future__ import annotations
 
@@ -198,13 +199,13 @@ def main(quick: bool = False) -> None:
     runs = pd.DataFrame(rows)
     bench = leakbench_rows(seeds)
     oracle = pd.DataFrame([oracle_check(s) for s in (seeds if quick else range(5))])
-    RESULTS.mkdir(exist_ok=True)
-    suffix = "_quick" if quick else ""
-    runs.to_csv(RESULTS / f"oversampling_robustness{suffix}.csv", index=False)
-    write_summary(runs, bench, oracle, RESULTS / f"oversampling_robustness{suffix}.md", seeds)
+    out = RESULTS / ("quick" if quick else "paper")
+    out.mkdir(parents=True, exist_ok=True)
+    runs.to_csv(out / "oversampling_robustness.csv", index=False)
+    write_summary(runs, bench, oracle, out / "oversampling_robustness.md", seeds)
     if not quick:
-        plot_curve(runs, RESULTS / "oversampling_recall_curve.png")
-    print((RESULTS / f"oversampling_robustness{suffix}.md").read_text())
+        plot_curve(runs, out / "oversampling_recall_curve.png")
+    print((out / "oversampling_robustness.md").read_text())
 
 
 def acceptance(runs, bench, oracle):

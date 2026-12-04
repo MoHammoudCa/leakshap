@@ -3,9 +3,14 @@
 LeakBench plants leaks of known strength in clean public datasets, audits them with LeakDeflator, and checks the answers against the known truth.
 
 ```bash
-python benchmarks/leakbench.py            # 4 datasets x 5 seeds, about 10 minutes
-python benchmarks/leakbench.py --quick    # synthetic data, 2 seeds, under a minute
+python benchmarks/run_leakbench.py                  # the paper configuration, about 10 minutes -> results/paper/
+python benchmarks/run_leakbench.py --config quick   # synthetic data, 2 seeds, under a minute -> results/quick/
 ```
+
+The code is the package `benchmarks/leakbench/`: `datasets.py` (loaders), `plant.py` (planting leaks),
+`configs.py` (scenarios and run configurations), `run.py` (one audit), `engine.py` (a whole configuration),
+`report.py` (the summary) and `cli.py`. Only `results/paper/` is committed; every other results folder,
+such as `results/quick/`, is ignored by Git, so a quick run can never overwrite the paper's results.
 
 ## Datasets
 
@@ -37,7 +42,7 @@ Each run uses 500 base rows and a random 75/25 split.
 - **Order dependence.** For every order of applying the fixes one at a time, each leak's credit is recorded. The largest change, as a share of the total inflation, shows how much a one-at-a-time report depends on the order chosen.
 - **Proxy sensitivity.** How often a planted proxy is found as its noise grows.
 
-The results are in `results/leakbench_summary.md`, with every run in `results/leakbench_runs.csv` and the proxy sweep in `results/leakbench_proxy_sweep.csv`.
+The results are in `results/paper/leakbench_summary.md`, with every run in `results/paper/leakbench_runs.csv` and the proxy sweep in `results/paper/leakbench_proxy_sweep.csv`.
 
 ## Notes
 
@@ -48,7 +53,7 @@ The results are in `results/leakbench_summary.md`, with every run in `results/le
 
 Two test files guard the benchmark and what it found:
 
-- `tests/test_leakbench.py` runs one planted-duplicate scenario and one clean scenario from LeakBench. The duplicate must be found and measured, the Shapley values must add up to the inflation, and the clean run must have no false alarms.
+- `tests/test_leakbench.py` runs one planted-duplicate scenario and one clean scenario from LeakBench. The duplicate must be found and measured, the Shapley values must add up to the inflation, and the clean run must have no false alarms. It also checks that the package gives exactly the numbers of the script it replaced (`tests/data/leakbench_quick_reference.csv`), and that no configuration but `paper` writes to `results/paper/`.
 - `tests/test_benchmark_fixes.py` covers the three detector problems the first benchmark run exposed:
   1. Exact duplicates were taken for a hidden ID. The hidden-group search now counts each distinct row once.
   2. Image pixels were taken for a hidden ID. A key must now be nominal: equal values must matter at least 4 times more than nearby values.
@@ -79,5 +84,6 @@ python benchmarks/oversampling_robustness.py --quick    # 1 seed, fewer cases
 
 It reports recall (share of synthetic rows found), precision (share of flagged rows that are synthetic)
 and false alarms, scores the acceptance targets of the implementation plan, and draws recall and
-precision against the number of decimals stored. Results: `results/oversampling_robustness.md`, every run
-in `results/oversampling_robustness.csv`, and `results/oversampling_recall_curve.png`.
+precision against the number of decimals stored. Results: `results/paper/oversampling_robustness.md`, every run
+in `results/paper/oversampling_robustness.csv`, and `results/paper/oversampling_recall_curve.png` (`--quick` writes
+to `results/quick/` instead).

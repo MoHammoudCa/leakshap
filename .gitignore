@@ -14,6 +14,7 @@ htmlcov/
 .idea/
 .vscode/
 
-# Outputs of the examples and of quick benchmark runs (the full benchmark results are committed)
+# Outputs of the examples and of every benchmark run except the paper's (results/paper is committed)
 examples/*/output/
-benchmarks/results/*_quick.*
+benchmarks/results/*
+!benchmarks/results/paper/
