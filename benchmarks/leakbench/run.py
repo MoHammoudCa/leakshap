@@ -8,11 +8,15 @@ import numpy as np
 
 from leakdeflator import Audit
 
+from .configs import scenario_name
+from .datasets import TARGET
+from .oracle import true_score
 from .plant import STRENGTH, build
 
 
-LEAK_NAMES = {"dup": "exact_duplicates", "group": "group_leakage", "proxy": "target_proxy", "smote": "oversampling"}
-
+LEAK_NAMES = {"dup": "exact_duplicates", "near": "near_duplicates", "group": "group_leakage",
+              "hidden": "hidden_groups", "temporal": "temporal_leakage", "proxy": "target_proxy",
+              "smote": "oversampling"}
 
 def order_spread(game) -> float:
     """Largest change in any player's credit across all orders of adding fixes, relative to the total."""
@@ -29,27 +33,48 @@ def order_spread(game) -> float:
     return float(spread / abs(game.inflation))
 
 
-def run_one(dataset: str, leaks: dict, seed: int, n_boot: int) -> dict:
-    data, split, group_col, task = build(dataset, leaks, seed)
+def covered(low: float, high: float, truth: float):
+    """Whether the interval contains the truth (missing when the interval is)."""
+    return bool(low <= truth <= high) if np.isfinite(low) and np.isfinite(high) else np.nan
+
+
+def run_one(dataset: str, leaks: dict, seed: int, n_boot: int, natural: bool = False,
+            n_repeats: int = 0) -> dict:
+    built = build(dataset, leaks, seed, natural)
     started = time.time()
-    audit = Audit.from_files(data, split=split, target="y", group_col=group_col, seed=seed)
+    audit = Audit.from_files(built.data, split=built.split, target=TARGET, group_col=built.group_col,
+                             time_col=built.time_col, seed=seed, task=built.task)
     findings = {f.leak_type: f for f in audit.detect()}
     proxy = findings.get("target_proxy")
     flagged = list(proxy.details.get("flagged", [])) if proxy else []
-    audit.confirm_proxies([c for c in flagged if c == "proxy"])
-    result = audit.quantify(n_boot=n_boot, n_repeats=0)
+    audit.confirm_proxies([c for c in flagged if c in built.proxies])
+    result = audit.quantify(n_boot=n_boot, n_repeats=n_repeats)
     game = result.game
+    # the twin never has the natural leak: on the natural variant the truth covers both leaks
+    clean, truth_splits = true_score(dataset, leaks, seed, natural=False)
+    truth = result.leaky - clean
+    low, high = result.inflation_ci if result.inflation_ci else (np.nan, np.nan)
+    single = result.bootstrap.inflation_ci if result.bootstrap is not None else (np.nan, np.nan)
+    boot = result.interval
     row = {
         "dataset": dataset,
-        "task": task,
-        "scenario": "+".join(f"{k}:{v}" for k, v in sorted(leaks.items())) or "clean",
+        "task": built.task,
+        "variant": "natural" if natural else "clean",
+        "scenario": scenario_name(leaks),
         "seed": seed,
-        "n_rows": len(data),
+        "n_rows": len(built.data),
         "leaky": result.leaky,
         "corrected": result.corrected,
         "inflation": result.inflation,
-        "ci_low": result.inflation_ci[0] if result.inflation_ci else np.nan,
-        "ci_high": result.inflation_ci[1] if result.inflation_ci else np.nan,
+        "ci_low": low,
+        "ci_high": high,
+        "ci_method": boot.methods.get("inflation", boot.method) if boot is not None else "",
+        "true_inflation": truth,
+        "recovery_error": result.inflation - truth,
+        "covered": covered(low, high, truth),
+        "covered_single_split": covered(*single, truth),
+        "truth_splits": truth_splits,
+        "seed_repeats": n_repeats,
         "efficiency_gap": abs(sum(game.shapley.values()) - game.inflation),
         "order_spread": order_spread(game),
         "model_fits": game.n_model_calls,
@@ -60,8 +85,9 @@ def run_one(dataset: str, leaks: dict, seed: int, n_boot: int) -> dict:
         row[f"detected_{short}"] = bool(findings.get(name) and findings[name].detected)
         row[f"shapley_{short}"] = game.shapley.get(name, 0.0)
     row["detected_proxy"] = "proxy" in flagged
-    row["review_flags"] = len([c for c in flagged if c != "proxy"])
-    row["detected_hidden"] = bool(findings.get("hidden_groups") and findings["hidden_groups"].detected)
+    row["detected_natural"] = [c for c in built.proxies if c != "proxy" and c in flagged] if natural else []
+    row["detected_natural"] = ",".join(row["detected_natural"])
+    row["review_flags"] = len([c for c in flagged if c not in built.proxies])
     for (a, b), value in game.interactions.items():
         row[f"interaction_{a}|{b}"] = value
     return row
@@ -76,8 +102,9 @@ def proxy_sweep(dataset: str, seeds) -> list[dict]:
     for noise in PROXY_NOISE:
         STRENGTH["proxy"]["sweep"] = noise
         for seed in seeds:
-            data, split, _, _ = build(dataset, {"proxy": "sweep"}, seed)
-            audit = Audit.from_files(data, split=split, target="y", seed=seed)
+            built = build(dataset, {"proxy": "sweep"}, seed)
+            audit = Audit.from_files(built.data, split=built.split, target=TARGET, group_col=built.group_col,
+                                     time_col=built.time_col, seed=seed, task=built.task)
             finding = {f.leak_type: f for f in audit.detect()}.get("target_proxy")
             flagged = finding.details.get("flagged", []) if finding else []
             score = finding.details.get("scores", {}).get("proxy", np.nan) if finding else np.nan

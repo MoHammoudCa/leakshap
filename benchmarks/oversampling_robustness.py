@@ -129,10 +129,10 @@ def leakbench_rows(seeds):
     for dataset in ("breast_cancer", "digits", "synthetic"):
         for leaks in leakbench.scenarios("binary"):
             for seed in seeds:
-                data, split, group_col, _ = leakbench.build(dataset, leaks, seed)
-                split = np.asarray(split)
-                state = AuditState(data, "y", np.flatnonzero(split == "train"), np.flatnonzero(split == "test"),
-                                   group_col=group_col, seed=seed)
+                built = leakbench.build(dataset, leaks, seed)
+                split = np.asarray(built.split)
+                state = AuditState(built.data, "y", np.flatnonzero(split == "train"), np.flatnonzero(split == "test"),
+                                   group_col=built.group_col, seed=seed)
                 finding = OversamplingDetector().detect(state)
                 # balancing an almost balanced sample (digits) can add few or no rows
                 n_planted = leakbench_planted(dataset, leaks, seed) if "smote" in leaks else 0
@@ -147,8 +147,8 @@ def leakbench_planted(dataset, leaks, seed):
     import leakbench
 
     without = {k: v for k, v in leaks.items() if k != "smote"}
-    with_smote = leakbench.build(dataset, leaks, seed)[0]
-    return len(with_smote) - len(leakbench.build(dataset, without, seed)[0])
+    with_smote = leakbench.build(dataset, leaks, seed).data
+    return len(with_smote) - len(leakbench.build(dataset, without, seed).data)
 
 
 def oracle_check(seed):

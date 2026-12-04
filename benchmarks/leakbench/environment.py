@@ -11,7 +11,7 @@ from pathlib import Path
 
 import pandas as pd
 
-from .datasets import load
+from .datasets import SOURCES, load
 
 PACKAGES = ["leakdeflator", "numpy", "pandas", "scikit-learn", "scipy"]
 REPO = Path(__file__).resolve().parents[2]
@@ -32,7 +32,9 @@ def git_state() -> dict:
 
 
 def data_fingerprint(name: str) -> str:
-    """SHA-256 of a dataset exactly as LeakBench loads it (features, target and task)."""
+    """SHA-256 of a dataset: of its source file for the UCI datasets, else of the data as loaded."""
+    if name in SOURCES:
+        return SOURCES[name].sha256
     X, y, task = load(name)
     digest = hashlib.sha256()
     digest.update(pd.util.hash_pandas_object(X, index=True).to_numpy().tobytes())
