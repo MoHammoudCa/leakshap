@@ -660,7 +660,8 @@ class TargetProxyDetector(Detector):
         else:
             smallest_class = int(pd.Series(y).value_counts().min())
             if smallest_class < 2:
-                return {"scores": {}, "full": None, "flagged": [], "metric": None, "screened_out": []}
+                return {"scores": {}, "full": None, "flagged": [], "metric": None, "screened_out": [],
+                        "top_features": {}}
             cv = StratifiedKFold(n_splits=min(5, smallest_class), shuffle=True, random_state=seed)
             scoring = "roc_auc" if task == "binary" else "roc_auc_ovr"
             tree = DecisionTreeClassifier(max_depth=4, min_samples_leaf=leaf, random_state=seed)
@@ -706,7 +707,7 @@ class TargetProxyDetector(Detector):
         flagged = result["flagged"]
         if not flagged:
             message = "No single feature predicts the target suspiciously well."
-            if result["top_features"] and result["full"] is not None:
+            if result.get("top_features") and result["full"] is not None:
                 best, score = next(iter(result["top_features"].items()))
                 message += f" Best single feature: '{best}' ({score:.3f}; full model {result['full']:.3f})."
             return self._no_leak(message, **result)

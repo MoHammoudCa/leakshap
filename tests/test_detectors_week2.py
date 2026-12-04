@@ -160,3 +160,14 @@ def test_filter_may_empty_the_test_set():
     state = AuditState(data, "y", np.array([0, 2]), np.array([1, 3]), group_col="pid")
     filtered = GroupLeakageDetector().filter(state)
     assert len(filtered.test_idx) == 0 and filtered.test_fraction == 0
+
+
+def test_target_proxy_check_survives_a_class_with_one_row():
+    """A multiclass target where one class has a single training row: no cross-validation is possible,
+    so the check reports nothing instead of crashing (found by LeakBench on Abalone's ring counts)."""
+    rng = np.random.default_rng(0)
+    y = np.r_[np.repeat([1, 2, 3], 30), 4]
+    data = pd.DataFrame({"x": rng.normal(size=len(y)), "y": y})
+    state = AuditState(data, "y", np.arange(len(y)), np.array([], dtype=int), allow_empty_test=True)
+    finding = TargetProxyDetector().detect(state)
+    assert not finding.detected
