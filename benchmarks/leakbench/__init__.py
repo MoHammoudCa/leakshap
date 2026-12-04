@@ -1,6 +1,6 @@
 """LeakBench: plant leaks of known strength in clean public datasets and check what LeakDeflator reports.
 
-Run from the repository root:  python benchmarks/run_leakbench.py [--config paper | quick]
+Run from the repository root:  python benchmarks/run_leakbench.py [--config paper | quick] [--jobs N] [--resume]
 """
 from .configs import CONFIGS, scenarios, tasks
 from .datasets import load

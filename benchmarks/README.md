@@ -5,11 +5,20 @@ LeakBench plants leaks of known strength in clean public datasets, audits them w
 ```bash
 python benchmarks/run_leakbench.py                  # the paper configuration, about 10 minutes -> results/paper/
 python benchmarks/run_leakbench.py --config quick   # synthetic data, 2 seeds, under a minute -> results/quick/
+python benchmarks/run_leakbench.py --jobs 4         # 4 scenarios at a time (each worker uses one thread)
+python benchmarks/run_leakbench.py --resume         # continue a run that was interrupted
 ```
+
+Each finished scenario is saved at once (`runs.partial.jsonl` in the output folder), so `--resume` only runs
+what is missing. Tables are always written in the configuration's order: a resumed or parallel run gives the
+same numbers as an uninterrupted one. Every results folder also gets `environment.json`, which records
+what produced it: the configuration, the Python and library versions, the operating system, the Git commit
+(and whether there were uncommitted changes), a SHA-256 fingerprint of every dataset as loaded, and the
+start and end times.
 
 The code is the package `benchmarks/leakbench/`: `datasets.py` (loaders), `plant.py` (planting leaks),
 `configs.py` (scenarios and run configurations), `run.py` (one audit), `engine.py` (a whole configuration),
-`report.py` (the summary) and `cli.py`. Only `results/paper/` is committed; every other results folder,
+`report.py` (the summary), `environment.py` (what produced a run) and `cli.py`. Only `results/paper/` is committed; every other results folder,
 such as `results/quick/`, is ignored by Git, so a quick run can never overwrite the paper's results.
 
 ## Datasets
