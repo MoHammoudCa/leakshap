@@ -42,7 +42,8 @@ def natural_scenarios(kind: str) -> list[dict]:
 # A configuration fixes everything a run depends on, so its results can be reproduced. "paper" is the
 # committed full run (WP4 plan, decision D7), "quick" a smoke test, "tiny" the configuration the tests use.
 CONFIGS = {
-    "paper": {"datasets": NAMES, "seeds": 10, "n_boot": 500, "n_repeats": 5, "sweep": True, "interactions": True},
+    "paper": {"datasets": NAMES, "seeds": 10, "n_boot": 500, "n_repeats": 5, "sweep": True, "interactions": True,
+              "checks": True},
     "quick": {"datasets": ["synthetic"], "seeds": 2, "n_boot": 200, "sweep": True},
     "tiny": {"datasets": ["synthetic"], "seeds": 2, "n_boot": 20, "sweep": False,
              "scenarios": [{}, {"dup": "high"}]},

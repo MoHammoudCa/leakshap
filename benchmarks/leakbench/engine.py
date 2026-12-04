@@ -14,6 +14,7 @@ from pathlib import Path
 import pandas as pd
 
 from . import environment
+from .checks import check_all, summarise_checks
 from .configs import CONFIGS, scenario_name, tasks
 from .report import summarise
 from .run import proxy_sweep, run_one
@@ -101,6 +102,10 @@ def run_config(config_name: str = "quick", out=None, jobs: int = 1, resume: bool
         sweep = pd.DataFrame([r for dataset in config["datasets"]
                               for r in proxy_sweep(dataset, range(config["seeds"]))])
         sweep.to_csv(out / "leakbench_proxy_sweep.csv", index=False)
+    if config.get("checks"):
+        checks = check_all(config["datasets"], range(config["seeds"]))
+        checks.to_csv(out / "clean_base_checks.csv", index=False)
+        (out / "clean_base_checks.md").write_text(summarise_checks(checks), encoding="utf-8")
     runs.to_csv(out / "leakbench_runs.csv", index=False)
     summary = summarise(runs, sweep)
     (out / "leakbench_summary.md").write_text(summary, encoding="utf-8")

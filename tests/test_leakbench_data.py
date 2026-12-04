@@ -1,4 +1,4 @@
-"""LeakBench's public datasets and oracle, on small stand-in files.
+"""LeakBench's public datasets, oracle and clean-base checks, on small stand-in files.
 
 The real archives are not in the repository, so each test writes a tiny zip with the same layout and
 column names as the UCI file and points LEAKBENCH_DATA at it.
@@ -15,7 +15,7 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "benchmarks"))
 
 import leakbench  # noqa: E402
-from leakbench import datasets, oracle, plant  # noqa: E402
+from leakbench import checks, datasets, oracle, plant  # noqa: E402
 from leakbench.datasets import ENTITY, TARGET, TIME  # noqa: E402
 
 
@@ -201,3 +201,17 @@ def test_natural_variant_truth_counts_both_leaks(stand_in):
     assert row["variant"] == "natural" and row["detected_natural"] == "total_UPDRS"
     assert row["true_inflation"] > 0.1            # the natural proxy alone inflates the score
 
+
+def test_independent_checks_find_nothing_on_a_clean_base(stand_in):
+    row = checks.check_base("parkinsons", 0)
+    assert row["exact_duplicates"] == 0 and row["entities_in_both"] == 0
+    row = checks.check_base("appliances", 0)
+    assert row["time_ordered"] and row["identical_columns"] == 1          # rv1 = rv2
+    table = checks.check_all(["abalone", "bike"], range(2))
+    assert "| abalone |" in checks.summarise_checks(table)
+
+
+def test_independent_checks_see_a_planted_copy(stand_in, monkeypatch):
+    real_build = plant.build
+    monkeypatch.setattr(checks, "build", lambda name, leaks, seed: real_build(name, {"dup": "high"}, seed))
+    assert checks.check_base("abalone", 0)["exact_duplicates"] > 0
