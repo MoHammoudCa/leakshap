@@ -75,6 +75,17 @@
   and tests Python 3.10, 3.12 and 3.13.
 
 ### Fixed
+- Found by LeakBench's public datasets (each with a test):
+  - On hourly data the hidden-ID check took calendar columns for an ID (weekday + month on Bike Sharing),
+    reporting +0.17 inflation on clean data. Columns that the date, the hour, the weekday or the month of the
+    time column decide (allowing 10% of rows to disagree) are no longer candidates. A calendar part is used
+    only when most of its values hold more than one row, so one visit per day never hides a real ID.
+  - When the fixes left no test rows (a time re-split followed by the group filter), retraining crashed with
+    a scikit-learn error. The score is now missing and the existing "every test row removed" warning explains it.
+  - The proxy check, the oversampling check and the group re-split guessed the task on their own. A
+    whole-number regression target with few values (abalone rings) was treated as classes there, and the
+    proxy check missed a planted proxy. Every check now uses the audit's task.
+  - The proxy check crashed on a class with a single row.
 - The random-removal comparison called a missing corrected score "beyond" random removal (with p = 1) and
   raised an empty-mean warning when the fixes left no test rows; it is now left out in that case.
 - On pandas 3 every date was 1,000 times too small when turned into seconds (pandas 3 stores dates in
@@ -92,6 +103,19 @@
   coverage import numpy early. The source is now the folder `src/leakshap/core` in pyproject.toml, CI and README.
 
 ### Added
+- LeakBench is now a package (`benchmarks/leakbench/`) with run configurations (`--config paper | quick`),
+  parallel runs (`--jobs N`), resumable runs (`--resume`) and `environment.json` in every results folder
+  (configuration, versions, Git commit, dataset checksums, times). Only `results/paper/` is committed.
+- LeakBench uses six public UCI datasets besides the four built-in ones: Parkinson's Telemonitoring and HAR
+  (split by patient or person), Bike Sharing and Appliances Energy (split by time, between two days), Wine
+  Quality and Abalone. The files are read unchanged from `LEAKBENCH_DATA` and checked against their SHA-256.
+  New planted leaks: near duplicates, hidden groups and temporal leakage.
+- LeakBench's oracle: every scenario is compared with its clean twin (same rows and leak-free split, nothing
+  planted), giving the true inflation, the recovery error and how often the interval covers the truth (pooled
+  over seed repeats and for one split). An interaction experiment keeps the natural leak of Parkinson's and
+  Bike and plants a second one, to compare the true interaction with the estimate. `checks.py` checks every
+  clean base without LeakDeflator; `benchmarks/clean_bases.md` records how each base is made leak-free.
+- CI runs the quick LeakBench configuration in a separate job.
 - Reviewer mode, to check someone else's reported result from their files:
   - `Audit.review(data, split, target, reported, reported_metric, predictions=None, ...)`, `--reported` and
     `--reported-metric` on the command line, and "Review someone else's files" in the GUI. The reported score
