@@ -29,11 +29,18 @@ class Detector:
     `kind` says what the fix does:
     "test_filter" removes test rows, "resplit" makes a new split, "feature_drop" removes
     columns, "train_filter" removes training rows. Only test filters work without retraining.
+
+    `task` is the audit's task ("binary", "multiclass" or "regression"). The audit sets it;
+    a detector used on its own guesses it from the target.
     """
 
     leak_type = ""
     kind = ""
     supports_filter = True
+    task: str | None = None
+
+    def task_of(self, y) -> str:
+        return self.task or detect_task(pd.Series(y))
 
     def detect(self, state: AuditState) -> Finding:
         raise NotImplementedError
@@ -267,7 +274,7 @@ class GroupLeakageDetector(Detector):
         groups = labels[rows]
         seed = state.child_seed(STREAM_SPLIT)
         n_splits = max(2, round(1 / state.test_fraction))
-        task = detect_task(state.data[state.target].iloc[rows])
+        task = self.task_of(state.data[state.target].iloc[rows])
 
         if task != "regression" and len(np.unique(groups)) >= n_splits:
             y = state.data[state.target].astype(str).to_numpy()[rows]
@@ -689,7 +696,7 @@ class TargetProxyDetector(Detector):
         if len(rows) > self.max_rows:
             rows = np.sort(state.rng(STREAM_DETECT).choice(rows, size=self.max_rows, replace=False))
         y = state.data[state.target].to_numpy()[rows]
-        task = detect_task(pd.Series(y))
+        task = self.task_of(y)
         seed = state.child_seed(STREAM_DETECT)
         leaf = max(1, min(20, len(rows) // 20))
         groups = state.data[state.group_col].to_numpy()[rows] if state.group_col else None
@@ -950,7 +957,7 @@ class OversamplingDetector(Detector):
 
         y = state.data[state.target]
         numeric = self._numeric(state)
-        if detect_task(y.iloc[rows]) == "regression":
+        if self.task_of(y.iloc[rows]) == "regression":
             result = {"status": "not_applicable", "reason": "regression"}
         elif len(numeric) < 2:
             result = {"status": "cannot_assess", "reason": "fewer than 2 informative numeric columns"}

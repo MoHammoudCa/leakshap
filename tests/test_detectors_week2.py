@@ -11,6 +11,7 @@ from leakdeflator.core.detectors import (
 )
 from leakdeflator.core.errors import InputError
 from leakdeflator.core.state import AuditState
+from leakdeflator import Audit
 
 
 def test_exact_duplicates_ignore_case_and_spaces():
@@ -171,3 +172,16 @@ def test_target_proxy_check_survives_a_class_with_one_row():
     state = AuditState(data, "y", np.arange(len(y)), np.array([], dtype=int), allow_empty_test=True)
     finding = TargetProxyDetector().detect(state)
     assert not finding.detected
+
+
+def test_proxy_check_uses_the_audit_task_for_a_whole_number_target():
+    # ages in years: whole numbers with a one-row class, but the audit says regression
+    rng = np.random.default_rng(3)
+    years = rng.integers(1, 11, 400)
+    years[0] = 15
+    data = pd.DataFrame({"x": rng.normal(size=400), "proxy": years + 0.1 * rng.normal(size=400), "y": years})
+    split = ["train"] * 300 + ["test"] * 100
+    audit = Audit.from_files(data, split=split, target="y", task="regression", seed=0)
+    finding = {f.leak_type: f for f in audit.detect()}["target_proxy"]
+    assert finding.details["metric"] == "r2"
+    assert finding.detected and "proxy" in finding.details["flagged"]
