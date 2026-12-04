@@ -16,7 +16,7 @@ OLD = "leak" + "shap"            # spelled in two halves, so this file does not 
 NEW = "leakdeflator"
 TEXT = {".py", ".md", ".toml", ".cff", ".yml", ".yaml", ".txt", ".cfg", ".ini", ".json", ".csv", ".html", ".sh"}
 
-# Left on purpose (R plan v1): the changelog's history, an old naming note that WP6 removes (D6), the
+# Left on purpose (Rename plan v1): the changelog's history, an old naming note that WP6 removes (D6), the
 # repository address until the repository itself is renamed (D4) and a benchmark line that records which
 # package produced those numbers (D5).
 ALLOWED_FILES = {"CHANGELOG.md", "paper/novelty_report.md"}
