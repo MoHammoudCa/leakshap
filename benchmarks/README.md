@@ -62,7 +62,7 @@ The results are in `results/paper/leakbench_summary.md`, with every run in `resu
 
 Two test files guard the benchmark and what it found:
 
-- `tests/test_leakbench.py` runs one planted-duplicate scenario and one clean scenario from LeakBench. The duplicate must be found and measured, the Shapley values must add up to the inflation, and the clean run must have no false alarms. It also checks that the package gives exactly the numbers of the script it replaced (`tests/data/leakbench_quick_reference.csv`), and that no configuration but `paper` writes to `results/paper/`.
+- `tests/test_leakbench.py` runs one planted-duplicate scenario and one clean scenario from LeakBench. The duplicate must be found and measured, the Shapley values must add up to the inflation, and the clean run must have no false alarms. It also checks that the same scenario and seed always give the same numbers, that resumed and parallel runs give the same table as a normal one, and that no configuration but `paper` writes to `results/paper/`.
 - `tests/test_benchmark_fixes.py` covers the three detector problems the first benchmark run exposed:
   1. Exact duplicates were taken for a hidden ID. The hidden-group search now counts each distinct row once.
   2. Image pixels were taken for a hidden ID. A key must now be nominal: equal values must matter at least 4 times more than nearby values.

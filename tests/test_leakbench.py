@@ -1,10 +1,12 @@
 """LeakBench as a package (WP4 plan, steps 4.1 and 4.2).
 
-The package must give exactly the numbers of the script it replaced, never write a quick run over the
-paper's results, and give the same table whether a run is resumed, run in parallel or run in one go.
+The package must never write a quick run over the paper's results, must give the same numbers every time
+for the same scenario and seed, and must give the same table whether a run is resumed, run in parallel or
+run in one go. (That it gives exactly the numbers of the script it replaced was checked once, on Python
+3.10 and 3.13, when it was written; saved numbers cannot be a permanent test, because scikit-learn's
+results differ slightly between its versions. See WP4 plan v4, section 12.)
 """
 import json
-import math
 import sys
 from pathlib import Path
 
@@ -17,21 +19,8 @@ sys.path.insert(0, str(BENCH))
 import leakbench  # noqa: E402
 from leakbench import engine  # noqa: E402
 
-# Rows of the quick run of benchmarks/leakbench.py on 4 December 2026, before it became a package.
-REFERENCE = Path(__file__).parent / "data" / "leakbench_quick_reference.csv"
-
-
 def quiet(*_):
     pass
-
-
-def same(a, b) -> bool:
-    missing = [v is None or v == "" or (isinstance(v, float) and math.isnan(v)) for v in (a, b)]
-    if any(missing):
-        return all(missing)
-    if isinstance(a, (int, float)) and isinstance(b, (int, float)) and not isinstance(a, bool):
-        return a == pytest.approx(b, rel=1e-12, abs=1e-12)
-    return str(a) == str(b)
 
 
 def numbers(table: pd.DataFrame) -> pd.DataFrame:
@@ -50,15 +39,13 @@ def test_clean_data_has_no_planted_leak_flagged():
     assert not any(row[f"detected_{short}"] for short in leakbench.LEAK_NAMES)
 
 
-@pytest.mark.parametrize("scenario, seed", [("dup:high", 0), ("group:high+proxy:high", 1),
-                                            ("dup:high+group:high+smote:high", 0)])
-def test_the_package_gives_the_numbers_of_the_old_script(scenario, seed):
-    reference = pd.read_csv(REFERENCE, keep_default_na=False, na_values=[""])
-    expected = reference[(reference.scenario == scenario) & (reference.seed == seed)].iloc[0]
-    leaks = dict(part.split(":") for part in scenario.split("+"))
-    row = leakbench.run_one("synthetic", leaks, seed, n_boot=200)
-    different = [c for c in reference.columns if not same(row.get(c), expected[c])]
-    assert different == []
+@pytest.mark.parametrize("leaks, seed", [({"dup": "high"}, 0), ({"group": "high", "proxy": "high"}, 1),
+                                         ({"dup": "high", "group": "high", "smote": "high"}, 0)])
+def test_the_same_scenario_and_seed_give_the_same_numbers(leaks, seed):
+    first = leakbench.run_one("synthetic", leaks, seed, n_boot=50)
+    second = leakbench.run_one("synthetic", leaks, seed, n_boot=50)
+    first.pop("seconds"), second.pop("seconds")
+    assert pd.Series(first).equals(pd.Series(second))
 
 
 def test_a_quick_run_never_writes_over_the_paper_results():
