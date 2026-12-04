@@ -299,6 +299,10 @@ class HiddenGroupDetector(GroupLeakageDetector):
     A hidden key can merge several real entities into one group. The fix then stays
     leak-free but is stricter than splitting by the true ID, so the corrected score is
     conservative.
+
+    With a date-time column, columns that the calendar date or the hour of day decides
+    (weekday, month, season, holiday, hour) say when a row was measured, not who was
+    measured, so they are not candidates.
     """
 
     leak_type = "hidden_groups"
@@ -313,9 +317,46 @@ class HiddenGroupDetector(GroupLeakageDetector):
         self.max_rows = max_rows
         self._cache = {}
 
+    @staticmethod
+    def calendar_columns(state: AuditState) -> set[str]:
+        """Feature columns that the calendar date, the hour, the weekday or the month decides.
+
+        "Decides" allows a few rows that disagree (CALENDAR_AGREEMENT): a copied record or a
+        typo must not turn the weekday into a person.
+        """
+        col = state.time_col
+        if col is None or col not in state.data.columns:
+            return set()
+        series = state.data[col]
+        if pd.api.types.is_numeric_dtype(series) and not pd.api.types.is_datetime64_any_dtype(series):
+            return set()                      # plain numbers (a step count) have no calendar
+        try:
+            seconds, _ = parse_time(series)
+        except InputError:
+            return set()
+        stamps = pd.to_datetime(np.floor(seconds), unit="s")
+        parts = [stamps.normalize(), stamps.hour, stamps.day_of_week, stamps.month]
+        # a part decides nothing when most of its values hold a single row (one visit per day)
+        parts = [np.asarray(p) for p in parts if pd.Series(p).duplicated(keep=False).mean() >= 0.5]
+        found = set()
+        for name in state.feature_columns:
+            values = state.data[name].astype(str)
+            if values.nunique() < 2:
+                continue
+            for part in parts:
+                # share of rows that carry the most common value of their date (or hour, ...)
+                counts = pd.DataFrame({"part": part, "value": values.to_numpy()}).value_counts()
+                if counts.groupby(level="part").max().sum() >= CALENDAR_AGREEMENT * len(values):
+                    found.add(name)
+                    break
+        return found
+
     def _candidates(self, state: AuditState) -> list[str]:
         candidates = []
+        calendar = self.calendar_columns(state)
         for col in state.feature_columns:
+            if col in calendar:
+                continue
             series = state.data[col]
             n_unique = series.nunique()
             if not 2 <= n_unique <= len(series) / 2:
@@ -415,6 +456,9 @@ class HiddenGroupDetector(GroupLeakageDetector):
                    f"share a value with training rows. If this is right, add the real ID as the group "
                    f"column; grouping by {names} is stricter and gives a conservative estimate.")
         return self._found(rows, state, message, **details)
+
+
+CALENDAR_AGREEMENT = 0.9  # share of rows that must follow the calendar
 
 
 NUMERIC_DATE = r"^\s*(\d{1,2})[/.\-](\d{1,2})[/.\-](\d{2,4})\b"
