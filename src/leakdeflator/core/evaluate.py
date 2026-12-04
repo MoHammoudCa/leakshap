@@ -293,11 +293,18 @@ def fit_predict(state: AuditState, task: Task, kind: ModelKind = "boosting") -> 
     else:
         pipeline.fit(X_train, y_train)
 
+    classes = None if task == "regression" else pipeline.named_steps["model"].classes_
+    if len(state.test_idx) == 0:
+        # fixes can remove every test row; the score is then missing, not an error
+        empty = np.empty(0)
+        if task == "regression":
+            return PredictionSet(rows=state.test_idx, y_true=y_test, values=empty)
+        return PredictionSet(rows=state.test_idx, y_true=y_test, proba=np.empty((0, len(classes))), classes=classes)
     if task == "regression":
         return PredictionSet(rows=state.test_idx, y_true=y_test, values=pipeline.predict(X_test))
     return PredictionSet(
         rows=state.test_idx,
         y_true=y_test,
         proba=pipeline.predict_proba(X_test),
-        classes=pipeline.named_steps["model"].classes_,
+        classes=classes,
     )

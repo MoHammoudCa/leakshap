@@ -164,3 +164,13 @@ def test_coalition_that_empties_test_set_scores_nan():
     result = run_game(state, make_players([GroupLeakageDetector()], "predictions"),
                       lambda st: supplied.subset(np.isin(supplied.rows, st.test_idx)), get_metric("roc_auc", "binary"))
     assert np.isnan(result.corrected) and result.n_test[-1] == 0
+
+
+def test_retraining_coalition_that_empties_test_set_scores_nan():
+    # a time split followed by the group filter can leave no test rows; that must not crash
+    data = pd.DataFrame({"pid": np.tile([1, 2, 3, 4], 10), "t": np.arange(40.0),
+                         "x": np.random.default_rng(0).normal(size=40), "y": [0, 1, 1, 0] * 10})
+    state = AuditState(data, "y", np.arange(0, 40, 2), np.arange(1, 40, 2), group_col="pid", time_col="t")
+    players = make_players([GroupLeakageDetector(), TemporalLeakageDetector()])
+    result = run_game(state, players, lambda s: fit_predict(s, "binary"), get_metric("roc_auc", "binary"))
+    assert np.isnan(result.corrected) and result.n_test[-1] == 0
