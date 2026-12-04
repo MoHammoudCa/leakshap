@@ -5,6 +5,8 @@
 ### Changed
 - CI tests Python 3.10, 3.12 and 3.14 on Ubuntu and Windows (3.14 replaces 3.13, which is still tested
   locally before every push; same number of CI runs).
+- `pyproject.toml` declares the licence as an SPDX expression (`license = "MIT"`, setuptools 77 or later)
+  and drops the old licence classifier, so installing no longer prints setuptools' deprecation warnings.
 - **Renamed: leakshap is now LeakDeflator** (name approved by Dr. Kadry on 2 December 2026). The package,
   the import and the commands are `leakdeflator` and `leakdeflator-gui` (`pip install leakdeflator`,
   `from leakdeflator import Audit`); `LeakshapError` is `LeakDeflatorError`; `report.json` has
