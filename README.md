@@ -142,9 +142,9 @@ leakdeflator data.csv --split split.csv --target y --predictions their_predictio
 
 ## Benchmark
 
-`benchmarks/leakbench.py` plants leaks of known strength in four public datasets and checks what LeakDeflator reports
+LeakBench (`benchmarks/run_leakbench.py`) plants leaks of known strength in four public datasets and checks what LeakDeflator reports
 against the truth. Over 190 audits, planted duplicates, group overlap and strong proxies were always found, with no
-false alarms on runs where they were not planted. See `benchmarks/README.md` and `benchmarks/results/leakbench_summary.md`.
+false alarms on runs where they were not planted. See `benchmarks/README.md` and `benchmarks/results/paper/leakbench_summary.md`.
 
 ## License
 

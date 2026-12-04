@@ -475,6 +475,8 @@ class Audit:
             detectors.append(OversamplingDetector())
         # in reviewer-filter, proxies are flagged for the side check; they cannot join the game there
         detectors.append(TargetProxyDetector(confirmed=[]))
+        for detector in detectors:
+            detector.task = self.task
 
         self.detectors = {d.leak_type: d for d in detectors}
         self.findings = {d.leak_type: d.detect(self.state) for d in detectors}

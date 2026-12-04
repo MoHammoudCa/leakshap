@@ -1,60 +1,110 @@
 # LeakBench
 
-LeakBench plants leaks of known strength in clean public datasets, audits them with LeakDeflator, and checks the answers against the known truth.
+LeakBench plants leaks of known strength in clean public datasets, audits them with LeakDeflator, and checks the
+answers against the known truth: the score of the same data with nothing planted.
 
 ```bash
-python benchmarks/leakbench.py            # 4 datasets x 5 seeds, about 10 minutes
-python benchmarks/leakbench.py --quick    # synthetic data, 2 seeds, under a minute
+python benchmarks/run_leakbench.py --jobs 2         # the paper configuration -> results/paper/ (about 75 minutes on 2 cores)
+python benchmarks/run_leakbench.py --config quick   # synthetic data, 2 seeds, under a minute -> results/quick/
+python benchmarks/run_leakbench.py --resume         # continue a run that was interrupted
 ```
+
+`--jobs N` runs N scenarios at a time (each worker uses one thread). Each finished scenario is saved at once
+(`runs.partial.jsonl` in the output folder), so `--resume` only runs what is missing. Tables are always written
+in the configuration's order: a resumed or parallel run gives the same numbers as an uninterrupted one. Every
+results folder also gets `environment.json`, which records what produced it: the configuration, the Python
+and library versions, the operating system, the Git commit (and whether there were uncommitted changes), the
+SHA-256 of every dataset file, and the start and end times.
+
+The code is the package `benchmarks/leakbench/`: `datasets.py` (loaders), `plant.py` (clean bases and planted
+leaks), `oracle.py` (the true scores), `configs.py` (scenarios and run configurations), `run.py` (one audit),
+`engine.py` (a whole configuration), `checks.py` (independent checks of the clean bases), `report.py` (the
+summary), `environment.py` (what produced a run) and `cli.py`. Only `results/paper/` is committed; every other
+results folder, such as `results/quick/`, is ignored by Git, so a quick run can never overwrite the paper's
+results.
 
 ## Datasets
 
-All four come with scikit-learn, so nothing needs to be downloaded:
+| Dataset | Source | Task | Kind | Leak-free split |
+| --- | --- | --- | --- | --- |
+| breast_cancer | scikit-learn | binary | plain | random |
+| digits | scikit-learn | binary (digit >= 5) | plain | random |
+| diabetes | scikit-learn | regression (R²) | plain | random |
+| synthetic | scikit-learn `make_classification` | binary, 85/15 | plain | random |
+| parkinsons | UCI 189, Parkinson's Telemonitoring ([10.24432/C5ZS3N](https://doi.org/10.24432/C5ZS3N)) | regression (motor UPDRS) | entity (patients) | by patient |
+| har | UCI 240, Human Activity Recognition Using Smartphones ([10.24432/C54S4K](https://doi.org/10.24432/C54S4K)) | binary (standing vs sitting) | entity (people) | by person |
+| bike | UCI 275, Bike Sharing ([10.24432/C5W894](https://doi.org/10.24432/C5W894)) | regression (hourly rentals) | time | by time, between days |
+| appliances | UCI 374, Appliances Energy Prediction ([10.24432/C5VC8G](https://doi.org/10.24432/C5VC8G)) | regression (energy use) | time | by time, between days |
+| wine | UCI 186, Wine Quality ([10.24432/C56S3T](https://doi.org/10.24432/C56S3T)) | binary (quality >= 7) | plain | random |
+| abalone | UCI 1, Abalone ([10.24432/C55C7W](https://doi.org/10.24432/C55C7W)) | regression (rings) | plain | random |
 
-| Dataset | Task | Notes |
-| --- | --- | --- |
-| breast_cancer | binary | AUC close to 1, so leaks have little room to inflate it |
-| digits | binary (digit >= 5) | integer pixels, used to test hidden-group false alarms |
-| diabetes | regression (R²) | the hardest task, where leaks inflate the score most |
-| synthetic | binary, 85/15 | imbalanced, used for oversampling |
+The four scikit-learn datasets need no download. The six UCI files (all CC BY 4.0) are read, unchanged, from the
+folder named by the `LEAKBENCH_DATA` environment variable (default `~/.cache/leakdeflator/leakbench`); each
+file is checked against its recorded SHA-256 before use, and a missing file gives its download address.
+`leakbench/datasets.py` lists the files, checksums, citations and licences. How each dataset is made
+leak-free, and every decision taken on the way, is in [`clean_bases.md`](clean_bases.md).
 
-Each run uses 500 base rows and a random 75/25 split.
+Each run uses 500 base rows (480 on entity datasets: up to 40 entities) with a 75/25 split.
 
 ## Planted leaks
 
-| Leak | Low | High |
-| --- | --- | --- |
-| Exact duplicates: training rows copied into the test set | 10% of the test set | 40% of the test set |
-| Group overlap: every row repeated with 5% jitter, as repeated measurements of one entity | 3 repeats | 8 repeats |
-| Target proxy: the target plus noise | noise 1.5 × sd(y) | noise 0.4 × sd(y) |
-| SMOTE before the split | half the class gap filled | the whole gap filled |
+| Leak | How | Datasets | Low | High |
+| --- | --- | --- | --- | --- |
+| Exact duplicates | training rows copied into the test set | all | 10% of the test set | 40% |
+| Near duplicates | the same, with noise of 1% of each feature's spread | all | 10% | 40% |
+| Group overlap | entity datasets: a random row split instead of the entity split; others: every row repeated with 5% jitter | all | 3 repeats | 8 repeats |
+| Hidden groups | a random row split with the entity column removed | entity | - | yes |
+| Temporal leakage | a random split instead of the time split | time | - | yes |
+| Target proxy | the target plus noise | all | noise 1.5 × sd(y) | 0.4 × sd(y) |
+| SMOTE before the split | synthetic minority rows made before the split | classification | half the class gap | the whole gap |
 
 ## Measurements
 
-- **Detection and false alarms.** Each detector is checked on runs where its leak was planted and on runs where it was not.
+- **True inflation (the oracle).** Leaky score minus the score of the scenario's clean twin: the same rows and the
+  same leak-free split with nothing planted, scored by the same reference model. Group leaks and hidden groups
+  are fixed by a new split, so for them the twin's score is the average over 10 leak-free splits.
+- **Recovery and coverage.** Recovery error = reported inflation − true inflation. Coverage = how often the
+  interval contains the true inflation, both for the paper's interval (pooled over LeakDeflator's 5 seed
+  repeats) and for the single-split interval (BCa or percentile, as recorded).
+- **Detection and false alarms**, per leak type, including the clean scenario of every dataset.
+- **Clean bases**, checked independently of LeakDeflator (`clean_base_checks.md`).
 - **Ranking.** When one leak is planted strong and another weak, the strong one should get the larger Shapley value.
-- **Interactions.** The pairwise interaction index for every pair of fixes.
-- **Order dependence.** For every order of applying the fixes one at a time, each leak's credit is recorded. The largest change, as a share of the total inflation, shows how much a one-at-a-time report depends on the order chosen.
+- **Interactions.** The pairwise interaction index for every pair of fixes, and an **interaction experiment**:
+  on Parkinson's and Bike, the natural leak (`total_UPDRS`; `casual` and `registered`) is kept and a second leak
+  is planted on top, so the true interaction of the two leaks can be compared with LeakDeflator's estimate.
+- **Order dependence.** For every order of applying the fixes one at a time, each leak's credit is recorded. The
+  largest change, as a share of the total inflation, shows how much a one-at-a-time report depends on the order.
 - **Proxy sensitivity.** How often a planted proxy is found as its noise grows.
 
-The results are in `results/leakbench_summary.md`, with every run in `results/leakbench_runs.csv` and the proxy sweep in `results/leakbench_proxy_sweep.csv`.
+Results: `results/paper/leakbench_summary.md`, every run in `leakbench_runs.csv`, the proxy sweep in
+`leakbench_proxy_sweep.csv`, the clean-base checks in `clean_base_checks.md` and `.csv`, and `environment.json`.
 
 ## Notes
 
-- The benchmark confirms only the planted proxy column. Other flagged features are counted as review flags. In the real workflow the user reviews every flag before anything is dropped.
+- The benchmark confirms only the planted proxy column (and, in the interaction experiment, the natural ones).
+  Other flagged features are counted as review flags. In the real workflow the user reviews every flag before
+  anything is dropped.
 - Inflation on breast_cancer and digits is small because their AUC is already close to 1.
 
 ## Tests
 
-Two test files guard the benchmark and what it found:
-
-- `tests/test_leakbench.py` runs one planted-duplicate scenario and one clean scenario from LeakBench. The duplicate must be found and measured, the Shapley values must add up to the inflation, and the clean run must have no false alarms.
+- `tests/test_leakbench.py` runs planted-duplicate and clean scenarios on synthetic data: the duplicate must be
+  found and measured, the Shapley values must add up to the inflation, and the clean run must have no false
+  alarms. Same scenario and seed always give the same numbers; resumed and parallel runs give the same table as
+  a normal one; no configuration but `paper` writes to `results/paper/`.
+- `tests/test_leakbench_data.py` writes small stand-in files with the layout of each UCI file and checks the
+  loaders, the clean bases (entities kept whole, time in order, cut between days), where each leak can be
+  planted, the oracle (including a case with a known answer: a copy of the target on pure noise inflates the
+  AUC by 0.5), the averaged truth, and the independent checks.
 - `tests/test_benchmark_fixes.py` covers the three detector problems the first benchmark run exposed:
   1. Exact duplicates were taken for a hidden ID. The hidden-group search now counts each distinct row once.
   2. Image pixels were taken for a hidden ID. A key must now be nominal: equal values must matter at least 4 times more than nearby values.
   3. A proxy was missed when group leakage was also present. The proxy check now uses grouped cross-validation when a group column is given.
+- The public datasets exposed four more, each with its own test: calendar columns taken for a hidden ID
+  (`tests/test_hidden_groups.py`), a crash when the fixes left no test rows (`tests/test_game.py`), and the proxy
+  check guessing the task on its own and crashing on a class with one row (`tests/test_detectors_week2.py`).
 
-The full benchmark is not part of the test suite because it takes about 10 minutes.
+The full benchmark is not part of the test suite because of its run time; CI runs the quick configuration.
 
 # Oversampling robustness
 
@@ -79,5 +129,6 @@ python benchmarks/oversampling_robustness.py --quick    # 1 seed, fewer cases
 
 It reports recall (share of synthetic rows found), precision (share of flagged rows that are synthetic)
 and false alarms, scores the acceptance targets of the implementation plan, and draws recall and
-precision against the number of decimals stored. Results: `results/oversampling_robustness.md`, every run
-in `results/oversampling_robustness.csv`, and `results/oversampling_recall_curve.png`.
+precision against the number of decimals stored. Results: `results/paper/oversampling_robustness.md`, every run
+in `results/paper/oversampling_robustness.csv`, and `results/paper/oversampling_recall_curve.png` (`--quick` writes
+to `results/quick/` instead).

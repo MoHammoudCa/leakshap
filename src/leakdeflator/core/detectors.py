@@ -29,11 +29,18 @@ class Detector:
     `kind` says what the fix does:
     "test_filter" removes test rows, "resplit" makes a new split, "feature_drop" removes
     columns, "train_filter" removes training rows. Only test filters work without retraining.
+
+    `task` is the audit's task ("binary", "multiclass" or "regression"). The audit sets it;
+    a detector used on its own guesses it from the target.
     """
 
     leak_type = ""
     kind = ""
     supports_filter = True
+    task: str | None = None
+
+    def task_of(self, y) -> str:
+        return self.task or detect_task(pd.Series(y))
 
     def detect(self, state: AuditState) -> Finding:
         raise NotImplementedError
@@ -267,7 +274,7 @@ class GroupLeakageDetector(Detector):
         groups = labels[rows]
         seed = state.child_seed(STREAM_SPLIT)
         n_splits = max(2, round(1 / state.test_fraction))
-        task = detect_task(state.data[state.target].iloc[rows])
+        task = self.task_of(state.data[state.target].iloc[rows])
 
         if task != "regression" and len(np.unique(groups)) >= n_splits:
             y = state.data[state.target].astype(str).to_numpy()[rows]
@@ -299,6 +306,10 @@ class HiddenGroupDetector(GroupLeakageDetector):
     A hidden key can merge several real entities into one group. The fix then stays
     leak-free but is stricter than splitting by the true ID, so the corrected score is
     conservative.
+
+    With a date-time column, columns that the calendar date or the hour of day decides
+    (weekday, month, season, holiday, hour) say when a row was measured, not who was
+    measured, so they are not candidates.
     """
 
     leak_type = "hidden_groups"
@@ -313,9 +324,46 @@ class HiddenGroupDetector(GroupLeakageDetector):
         self.max_rows = max_rows
         self._cache = {}
 
+    @staticmethod
+    def calendar_columns(state: AuditState) -> set[str]:
+        """Feature columns that the calendar date, the hour, the weekday or the month decides.
+
+        "Decides" allows a few rows that disagree (CALENDAR_AGREEMENT): a copied record or a
+        typo must not turn the weekday into a person.
+        """
+        col = state.time_col
+        if col is None or col not in state.data.columns:
+            return set()
+        series = state.data[col]
+        if pd.api.types.is_numeric_dtype(series) and not pd.api.types.is_datetime64_any_dtype(series):
+            return set()                      # plain numbers (a step count) have no calendar
+        try:
+            seconds, _ = parse_time(series)
+        except InputError:
+            return set()
+        stamps = pd.to_datetime(np.floor(seconds), unit="s")
+        parts = [stamps.normalize(), stamps.hour, stamps.day_of_week, stamps.month]
+        # a part decides nothing when most of its values hold a single row (one visit per day)
+        parts = [np.asarray(p) for p in parts if pd.Series(p).duplicated(keep=False).mean() >= 0.5]
+        found = set()
+        for name in state.feature_columns:
+            values = state.data[name].astype(str)
+            if values.nunique() < 2:
+                continue
+            for part in parts:
+                # share of rows that carry the most common value of their date (or hour, ...)
+                counts = pd.DataFrame({"part": part, "value": values.to_numpy()}).value_counts()
+                if counts.groupby(level="part").max().sum() >= CALENDAR_AGREEMENT * len(values):
+                    found.add(name)
+                    break
+        return found
+
     def _candidates(self, state: AuditState) -> list[str]:
         candidates = []
+        calendar = self.calendar_columns(state)
         for col in state.feature_columns:
+            if col in calendar:
+                continue
             series = state.data[col]
             n_unique = series.nunique()
             if not 2 <= n_unique <= len(series) / 2:
@@ -415,6 +463,9 @@ class HiddenGroupDetector(GroupLeakageDetector):
                    f"share a value with training rows. If this is right, add the real ID as the group "
                    f"column; grouping by {names} is stricter and gives a conservative estimate.")
         return self._found(rows, state, message, **details)
+
+
+CALENDAR_AGREEMENT = 0.9  # share of rows that must follow the calendar
 
 
 NUMERIC_DATE = r"^\s*(\d{1,2})[/.\-](\d{1,2})[/.\-](\d{2,4})\b"
@@ -645,7 +696,7 @@ class TargetProxyDetector(Detector):
         if len(rows) > self.max_rows:
             rows = np.sort(state.rng(STREAM_DETECT).choice(rows, size=self.max_rows, replace=False))
         y = state.data[state.target].to_numpy()[rows]
-        task = detect_task(pd.Series(y))
+        task = self.task_of(y)
         seed = state.child_seed(STREAM_DETECT)
         leaf = max(1, min(20, len(rows) // 20))
         groups = state.data[state.group_col].to_numpy()[rows] if state.group_col else None
@@ -660,7 +711,8 @@ class TargetProxyDetector(Detector):
         else:
             smallest_class = int(pd.Series(y).value_counts().min())
             if smallest_class < 2:
-                return {"scores": {}, "full": None, "flagged": [], "metric": None, "screened_out": []}
+                return {"scores": {}, "full": None, "flagged": [], "metric": None, "screened_out": [],
+                        "top_features": {}}
             cv = StratifiedKFold(n_splits=min(5, smallest_class), shuffle=True, random_state=seed)
             scoring = "roc_auc" if task == "binary" else "roc_auc_ovr"
             tree = DecisionTreeClassifier(max_depth=4, min_samples_leaf=leaf, random_state=seed)
@@ -706,7 +758,7 @@ class TargetProxyDetector(Detector):
         flagged = result["flagged"]
         if not flagged:
             message = "No single feature predicts the target suspiciously well."
-            if result["top_features"] and result["full"] is not None:
+            if result.get("top_features") and result["full"] is not None:
                 best, score = next(iter(result["top_features"].items()))
                 message += f" Best single feature: '{best}' ({score:.3f}; full model {result['full']:.3f})."
             return self._no_leak(message, **result)
@@ -905,7 +957,7 @@ class OversamplingDetector(Detector):
 
         y = state.data[state.target]
         numeric = self._numeric(state)
-        if detect_task(y.iloc[rows]) == "regression":
+        if self.task_of(y.iloc[rows]) == "regression":
             result = {"status": "not_applicable", "reason": "regression"}
         elif len(numeric) < 2:
             result = {"status": "cannot_assess", "reason": "fewer than 2 informative numeric columns"}
