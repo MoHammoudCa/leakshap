@@ -1,0 +1,71 @@
+{
+ "version": "0.19.1",
+ "seconds": 1.35,
+ "results": [
+  {
+   "check": "TrainTestSamplesMix",
+   "on": "train-test",
+   "conditions": [
+    {
+     "passed": true,
+     "details": "No samples mix found"
+    }
+   ]
+  },
+  {
+   "check": "IndexTrainTestLeakage",
+   "on": "train-test",
+   "error": "DatasetValidationError: Dataset does not contain an index"
+  },
+  {
+   "check": "DateTrainTestLeakageOverlap",
+   "on": "train-test",
+   "error": "DatasetValidationError: Dataset does not contain a datetime"
+  },
+  {
+   "check": "DateTrainTestLeakageDuplicates",
+   "on": "train-test",
+   "error": "DatasetValidationError: Dataset does not contain a datetime"
+  },
+  {
+   "check": "FeatureLabelCorrelationChange",
+   "on": "train-test",
+   "conditions": [
+    {
+     "passed": false,
+     "details": "Found 2 out of 10 features with PPS difference above threshold: {'f3': '0.25', 'f9': '0.27'}"
+    }
+   ]
+  },
+  {
+   "check": "FeatureLabelCorrelation",
+   "on": "train",
+   "conditions": [
+    {
+     "passed": true,
+     "details": "Passed for 10 relevant columns"
+    }
+   ]
+  },
+  {
+   "check": "FeatureLabelCorrelation",
+   "on": "test",
+   "conditions": [
+    {
+     "passed": true,
+     "details": "Passed for 10 relevant columns"
+    }
+   ]
+  },
+  {
+   "check": "IdentifierLabelCorrelation",
+   "on": "train",
+   "error": "DatasetValidationError: Dataset does not contain an index or a datetime"
+  },
+  {
+   "check": "IdentifierLabelCorrelation",
+   "on": "test",
+   "error": "DatasetValidationError: Dataset does not contain an index or a datetime"
+  }
+ ]
+}

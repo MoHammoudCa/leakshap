@@ -1,0 +1,1 @@
+{"version":"0.4.1","mode":"audit","metric":"auc","duplicate_pairs":2272,"proxy_features":["worst perimeter","mean concave points","worst concave points","worst radius","worst area"],"permutation_p":0.00497512,"cv_score":0.99686766,"seconds":10.76315117}

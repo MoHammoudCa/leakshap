@@ -1,0 +1,2 @@
+model	X_fit	$invo8	LogisticRegression.fit	[, ]	model	X_eval	$invo9	LogisticRegression.predict_proba	[, ]	_var3	X
+model	X_fit	$invo8	LogisticRegression.fit	[, ]	model	X_eval	$invo9	LogisticRegression.predict_proba	[, ]	X_scaled	X
