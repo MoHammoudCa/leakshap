@@ -8,8 +8,12 @@ from leakbench import environment
 from .tools import bioleak, deepchecks_, yang
 
 
-def record(config_name: str, config: dict, jobs: int, permutations: str, started: float) -> dict:
+def record(config_name: str, config: dict, jobs: int, permutations: str, started: float,
+           git: dict | None = None) -> dict:
+    """`git` is the state taken when the run started, before the run wrote its own result files."""
     env = environment.record(config_name, {**config, "datasets": list(config["datasets"])}, jobs)
+    if git is not None:
+        env["git"] = git
     env["tools"] = {
         "deepchecks": deepchecks_.version(),
         "yang": yang.version("yang"),

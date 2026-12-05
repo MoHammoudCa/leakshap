@@ -16,11 +16,14 @@ from leakdeflator import Audit
 from leakbench.configs import scenario_name, scenarios
 from leakbench.datasets import NAMES, TARGET, dataset
 from leakbench.engine import RESULTS, plain
+from leakbench.environment import git_state
 from leakbench.run import LEAK_NAMES
 
 from . import codegen
 from .cases import SPLIT, code_case, data_case
 from .categories import found
+from .environment import record
+from .report import summarise
 from .tools import bioleak, deepchecks_
 from .tools.yang import StaticTool
 
@@ -160,6 +163,7 @@ def run_comparison(config_name: str = "quick", out=None, jobs: int = 1, resume: 
             entry = json.loads(line)
             done[entry["key"]] = entry["rows"]
     started = time.time()
+    git = git_state()       # before this run writes anything into the results folder
     todo = [t for t in tasks(config) if key(t) not in done]
     delta = bool(config.get("delta"))
     with partial.open("a", encoding="utf-8") as handle:
@@ -182,10 +186,8 @@ def run_comparison(config_name: str = "quick", out=None, jobs: int = 1, resume: 
     rows = [r for t in tasks(config) for r in done[key(t)]]
     table = pd.DataFrame(rows)
     table.to_csv(out / "comparison_runs.csv", index=False)
-    from .environment import record
-    from .report import summarise
-
-    env = record(config_name, config, jobs, permutations, started)
+    env = record(config_name, config, jobs, permutations, started, git)
     (out / "environment.json").write_text(json.dumps(env, indent=1, default=str), encoding="utf-8")
     (out / "comparison_summary.md").write_text(summarise(table, env), encoding="utf-8")
+    partial.unlink()        # the finished table replaces it, as in LeakBench
     return table
