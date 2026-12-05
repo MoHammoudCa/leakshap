@@ -103,6 +103,11 @@
   coverage import numpy early. The source is now the folder `src/leakshap/core` in pyproject.toml, CI and README.
 
 ### Added
+- A comparison with four other leakage tools (`benchmarks/run_compare.py`): Deepchecks, Yang et al.'s static
+  analysis, LeakageDetector 2.0 and bioLeak. It covers LeakBench's planted data, 28 generated leaky and clean
+  scripts, a capability matrix from each tool's documentation, and bioLeak's inflation estimates. There is an
+  install script per tool, and `--bioleak-permutations fixed | refit`. The results are in
+  `benchmarks/results/paper/comparison/`.
 - LeakBench is now a package (`benchmarks/leakbench/`) with run configurations (`--config paper | quick`),
   parallel runs (`--jobs N`), resumable runs (`--resume`) and `environment.json` in every results folder
   (configuration, versions, Git commit, dataset checksums, times). Only `results/paper/` is committed.

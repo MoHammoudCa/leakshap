@@ -106,6 +106,67 @@ Results: `results/paper/leakbench_summary.md`, every run in `leakbench_runs.csv`
 
 The full benchmark is not part of the test suite because of its run time; CI runs the quick configuration.
 
+# Tool comparison
+
+`run_compare.py` runs LeakDeflator next to four other leakage tools on the same cases (WP4b):
+
+| Tool | Reads | Version |
+| --- | --- | --- |
+| Deepchecks (tabular checks) | a training and a test table | 0.19.1 |
+| Yang et al., ASE 2022 (static analysis) | a Python script | commit `a7d038b` |
+| LeakageDetector 2.0 (VS Code extension) | a Jupyter notebook; its pre-built program runs Yang et al.'s analysis | extension 1.1.4 |
+| bioLeak (R) | data, metadata and resampling pipelines | 0.4.1 |
+
+```bash
+python benchmarks/run_compare.py --config quick               # 13 cases, about 5 minutes
+python benchmarks/run_compare.py --config paper --jobs 2      # 322 cases, about 90 minutes on 2 cores
+```
+
+The tools are installed separately (`compare/setup/`, one script per tool with the exact versions) and found
+through environment variables. A tool that is not installed is recorded and skipped.
+
+**Cases.**
+- **Planted data:** every LeakBench scenario on the ten datasets, seeds 0 to 2 (294 cases). The data and the
+  split are handed over as a user would; a hidden group has no column.
+- **Generated scripts:** 28 short scikit-learn scripts (`compare/codegen.py`), each leaky and clean, for leaks
+  that live in code: oversampling, scaling or feature selection before the split, the test set used to choose
+  a model, a split that ignores groups or time, and copied rows. The data tools get the rows each script
+  trained and scored on.
+
+**Rules, fixed before the run** (`compare/categories.py`):
+- Each tool's findings are mapped to one leak vocabulary from the tool's own documentation.
+- A planted leak counts as found when the tool reports that kind of leak.
+- Every tool runs with its default settings.
+  - The one exception is bioLeak's permutation test. It shuffles labels without refitting
+    (`--bioleak-permutations fixed`), because the refitting default takes about 30 times longer, and the
+    test is not used to detect any leak type.
+  - bioLeak audits with its own 5-fold cross-validation, as its guide shows.
+- LeakDeflator's "possible proxy, please review" flags count as alarms, like the other tools' feature warnings.
+
+**Results** (`results/paper/comparison/`, run 5 December 2026):
+- **Planted data:**
+  - LeakDeflator reports the planted kind of leak for every duplicate, near-duplicate, group and time leak, and
+    97% of oversampling cases. Hidden groups: 50%.
+  - Deepchecks has no check for near copies, groups or oversampling (0%).
+  - bioLeak finds copies and oversampled rows, but has no time check (0%).
+- **False alarms on clean data:** LeakDeflator 20% (strong genuine features flagged for review, and one near
+  copy in Abalone), Deepchecks 67%, bioLeak 60%.
+- **Generated scripts:**
+  - Yang et al. and LeakageDetector find every code-level leak, with no false alarm. Their results are
+    identical on all 28 scripts.
+  - They cannot see split or data leaks. The data tools cannot see preprocessing, feature selection or
+    multi-test leaks.
+- **Inflation:**
+  - bioLeak gives an estimate for every group and time case (Delta LSI). It needs the user to build both the
+    naive and the guarded pipeline, and it gives no valid interval there, because the two pipelines use
+    different folds.
+  - It cannot estimate hidden-group leaks, because no group column exists.
+  - Only LeakDeflator builds the corrected evaluation itself and splits the inflation between several leaks.
+
+The summary (`comparison_summary.md`) holds the capability matrix (documented and observed), the detection and
+false-alarm tables and bioLeak's estimates; every case is in `comparison_runs.csv`, and `environment.json`
+records the tool versions and settings.
+
 # Oversampling robustness
 
 `oversampling_robustness.py` stress-tests the oversampling (SMOTE before the split) detector with
