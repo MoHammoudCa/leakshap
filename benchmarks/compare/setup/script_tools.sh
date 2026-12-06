@@ -20,5 +20,15 @@ install ml-code-smell-detector "ml-code-smell-detector==0.1.2"
 [ -d yang ] || git clone https://github.com/malusamayo/leakage-analysis yang
 git -C yang checkout a7d038b
 
+# The second outside set: the 100 notebooks Yang et al. labelled by hand for their paper.
+[ -d crawler ] || git clone https://github.com/malusamayo/GitHubAPI-Crawler crawler
+git -C crawler checkout 3aec5fa
+
+# The script check as it was in the first run on outside code, as a package of its own (run from the repository).
+REPOSITORY="$(git -C "$(dirname "$0")" rev-parse --show-toplevel)"
+mkdir -p leakdeflator-first-run/script_first_run
+git -C "$REPOSITORY" archive 5c80af3 src/leakdeflator/script \
+    | tar -x --strip-components=3 -C leakdeflator-first-run/script_first_run
+
 echo "export LEAKBENCH_SCRIPT_TOOLS=$ROOT"
-echo "python benchmarks/run_script_compare.py --yang $ROOT/yang"
+echo "python benchmarks/run_script_compare.py --yang $ROOT/yang --sample $ROOT/crawler"

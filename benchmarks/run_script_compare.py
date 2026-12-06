@@ -8,7 +8,11 @@ Three sets of scripts:
   shows coverage, not accuracy.
 - "paper": the 28 scripts of the paper's tool comparison (`compare/codegen.py`).
 - "yang": the test files of Yang et al.'s tool (real notebooks, with the leaks its authors expect), read from
-  a clone of their repository. Nothing of ours was written on them.
+  a clone of their repository. The first run on them was the judgement of 6 December 2026; the reader was
+  then changed because of them, so they are development material now.
+- "sample": the 100 notebooks Yang et al. labelled by hand for their paper (`--sample`, a clone of
+  github.com/malusamayo/GitHubAPI-Crawler). Fixed as the second outside set before the reader was changed
+  (`results/script_checks/second_set_rules.md`).
 
 Tools that are not installed are left out (see `compare/setup/script_tools.sh`).
 """
@@ -16,8 +20,10 @@ from __future__ import annotations
 
 import argparse
 import ast
+import csv
 import json
 import sys
+import zipfile
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -26,7 +32,10 @@ import pandas as pd
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from compare import codegen, script_cases, script_tools  # noqa: E402
-from compare.script_tools import OVERLAP, PREPROCESSING, Flag, names  # noqa: E402
+from compare.script_tools import MULTI_TEST, OVERLAP, PREPROCESSING, Flag, names  # noqa: E402
+
+KINDS = {"preprocessing": PREPROCESSING, "overlap": OVERLAP, "multi": MULTI_TEST}
+REPORTED = "Yang et al. (their own run)"
 
 PAPER_RULES = {"oversampling_code": "S4", "preprocessing_code": "S1", "selection_code": "S2",
                "multi_test_code": "S11", "split_groups_code": "S12", "split_time_code": "S13"}
@@ -69,6 +78,72 @@ def yang_scripts(repository: Path) -> list[dict]:
     return out
 
 
+def sample_labels(repository: Path) -> dict[str, dict]:
+    """The hand labels of Yang et al.'s 100 sampled notebooks: name -> preprocessing, overlap, multi.
+
+    A label that starts with "Y" is a leak; "N" and an empty label (a notebook with no model) are none.
+    """
+    labels = {}
+    with (repository / "evaluation_materials" / "ground-truth.csv").open(encoding="utf-8", newline="") as file:
+        rows = list(csv.reader(file))
+    for row in rows[1:]:
+        labels[sample_name(row[0])] = {kind: row[i].strip().upper().startswith("Y")
+                                       for kind, i in (("preprocessing", 2), ("overlap", 3), ("multi", 4))}
+    return labels
+
+
+def sample_name(listed: str) -> str:
+    """GitHub-data/notebooks/2021-09-05/nb_1244.py -> 2021-09-05-nb_1244, the name inside the archive."""
+    day, name = Path(listed).parts[-2:]
+    return f"{day}-{Path(name).stem}"
+
+
+def sample_scripts(repository: Path, folder: Path) -> list[dict]:
+    """The 100 notebooks as Python files every tool can read. Their .html twins are not opened."""
+    from leakdeflator.script import read
+
+    labels = sample_labels(repository)
+    target = folder / "sample"
+    target.mkdir(parents=True, exist_ok=True)
+    out = []
+    with zipfile.ZipFile(repository / "evaluation_materials" / "sample-notebooks.zip") as archive:
+        for member in sorted(archive.namelist()):
+            name = Path(member).stem
+            if not member.endswith(".ipynb") or name not in labels:
+                continue
+            notebook = target / f"{name}.ipynb"
+            notebook.write_bytes(archive.read(member))
+            try:
+                text, unreadable = read(notebook).text, False
+                ast.parse(text)
+            except Exception:                   # not a notebook, or not Python 3: no tool can read it
+                text, unreadable = "", True
+            path = target / f"{name}.py"
+            path.write_text(text, encoding="utf-8")
+            out.append({"set": "sample", "name": name, "path": path, "text": None, "unreadable": unreadable,
+                        **labels[name]})
+    return out
+
+
+def reported_by_yang(repository: Path, scripts: list[dict]) -> pd.DataFrame:
+    """What Yang et al.'s own tool said about the sample, from the results they published with it."""
+    said = {}
+    with (repository / "evaluation_materials" / "analysis-result.csv").open(encoding="utf-8", newline="") as file:
+        for row in csv.DictReader(file):
+            said[sample_name(row["nb"])] = row
+    rows = []
+    for script in scripts:
+        if script["set"] != "sample":
+            continue
+        theirs = said.get(script["name"])
+        row = {k: v for k, v in script.items() if k not in ("path", "text")}
+        row.update(tool=REPORTED, failed=theirs is None, found="", possible="")
+        for kind, column in (("preprocessing", "pre"), ("overlap", "overlap"), ("multi", "multi")):
+            row[f"says_{kind}"] = row[f"says_{kind}_any"] = bool(theirs) and theirs[column] == "True"
+        rows.append(row)
+    return pd.DataFrame(rows)
+
+
 def run_all(scripts: list[dict], tools: list[str], cache: Path, jobs: int) -> pd.DataFrame:
     for script in scripts:
         if script["text"] is not None:
@@ -87,12 +162,14 @@ def run_all(scripts: list[dict], tools: list[str], cache: Path, jobs: int) -> pd
             saved.write_text(json.dumps(raw))
         found = None if raw is None else [Flag(frozenset(r), level, code, line) for r, level, code, line in raw]
         row = {k: v for k, v in script.items() if k not in ("path", "text")}
-        row.update(tool=tool, failed=found is None)
+        row.update(tool=tool, failed=found is None or bool(script.get("unreadable")))
         found = found or []
         row["found"] = " ".join(sorted({f.code for f in found if f.level == "found"}))
         row["possible"] = " ".join(sorted({f.code for f in found if f.level == "possible"}))
-        if script["set"] == "yang":
-            for kind, rules in (("preprocessing", PREPROCESSING), ("overlap", OVERLAP)):
+        if script["set"] in ("yang", "sample"):
+            for kind, rules in KINDS.items():
+                if kind == "multi" and script["set"] == "yang":
+                    continue
                 row[f"says_{kind}"] = names(found, rules)
                 row[f"says_{kind}_any"] = names(found, rules, "any")
         else:
@@ -122,7 +199,7 @@ def summarise(runs: pd.DataFrame, tools: list[str]) -> str:
     lines += [f"Tools: {versions}.", ""]
 
     for name, title, note in (
-            ("ours", "The 84 development scripts", "LeakDeflator's rules were written against these scripts, so its "
+            ("ours", "The development scripts", "LeakDeflator's rules were written against these scripts, so its "
              "own row shows coverage, not accuracy."),
             ("paper", "The scripts of the paper's comparison", "Written for Yang et al. and LeakageDetector, before "
              "the script check existed. The group and time splits cannot be settled from code, so they count under "
@@ -169,6 +246,28 @@ def summarise(runs: pd.DataFrame, tools: list[str]) -> str:
                           share(known.loc[~expected, f"says_{kind}"].astype(bool))]
             lines.append(f"| {tool} | " + " | ".join(cells) + f" | {int(rows['failed'].sum())} |")
         lines.append("")
+    part = runs[runs["set"] == "sample"]
+    if not part.empty:
+        listed = [*tools, REPORTED] if REPORTED in set(part["tool"]) else tools
+        unreadable = int(part.drop_duplicates("name")["unreadable"].sum())
+        lines += ["## The 100 notebooks Yang et al. labelled by hand", "",
+                  "The second outside set, fixed before the reader was changed. Hit: a labelled leak is named. "
+                  "False alarm: a leak is named where the label says none. "
+                  f"{unreadable} notebooks could not be read as Python 3 by any tool and count as nothing named.", ""]
+        for level, suffix in (("Found level", ""), ("Found or possible", "_any")):
+            lines += [f"{level}:", "",
+                      "| Tool | Preprocessing: hits | false alarms | Overlap: hits | false alarms "
+                      "| Multi-test: hits | false alarms | Failed |",
+                      "| --- | --- | --- | --- | --- | --- | --- | --- |"]
+            for tool in listed:
+                rows = part[part["tool"] == tool]
+                cells = []
+                for kind in KINDS:
+                    expected = rows[kind].astype(bool)
+                    cells += [share(rows.loc[expected, f"says_{kind}{suffix}"].astype(bool)),
+                              share(rows.loc[~expected, f"says_{kind}{suffix}"].astype(bool))]
+                lines.append(f"| {tool} | " + " | ".join(cells) + f" | {int(rows['failed'].sum())} |")
+            lines.append("")
     return "\n".join(lines) + "\n"
 
 
@@ -176,6 +275,7 @@ def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("--out", default="benchmarks/results/script_checks")
     parser.add_argument("--yang", help="a clone of github.com/malusamayo/leakage-analysis (its tests are the outside set)")
+    parser.add_argument("--sample", help="a clone of github.com/malusamayo/GitHubAPI-Crawler (the second outside set)")
     parser.add_argument("--work", help="where scripts and raw tool outputs are kept (default: <out>/work)")
     parser.add_argument("--jobs", type=int, default=2)
     args = parser.parse_args(argv)
@@ -185,11 +285,15 @@ def main(argv=None) -> int:
     scripts = our_scripts(work / "scripts")
     if args.yang:
         scripts += yang_scripts(Path(args.yang))
+    if args.sample:
+        scripts += sample_scripts(Path(args.sample), work / "scripts")
     tools = [tool for tool in script_tools.TOOLS if script_tools.installed(tool)]
     missing = [tool for tool in script_tools.TOOLS if tool not in tools]
     if missing:
         print("Not installed, left out:", ", ".join(missing))
     runs = run_all(scripts, tools, work / "raw", args.jobs)
+    if args.sample:
+        runs = pd.concat([runs, reported_by_yang(Path(args.sample), scripts)], ignore_index=True)
     out.mkdir(parents=True, exist_ok=True)
     runs.to_csv(out / "script_compare_runs.csv", index=False)
     summary = summarise(runs, tools)
