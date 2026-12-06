@@ -19,15 +19,12 @@ def _rate(values: pd.Series) -> str:
 def single_leak(runs: pd.DataFrame) -> pd.Series:
     """The leak of a one-leak scenario, '' for the clean scenario and '+' for several leaks.
 
-    A control (a harmless look-alike, nothing to recover) is named apart, such as "id control".
+    A control (a harmless look-alike) has nothing to recover and is left out like the clean scenario.
     """
     def name(scenario: str) -> str:
-        if scenario == "clean":
+        if scenario == "clean" or scenario.endswith(":control"):
             return ""
-        if "+" in scenario:
-            return "+"
-        leak, level = scenario.split(":")
-        return f"{leak} control" if level == "control" else leak
+        return "+" if "+" in scenario else scenario.split(":")[0]
 
     return runs["scenario"].map(name)
 
@@ -59,12 +56,15 @@ def new_leak_tables(runs: pd.DataFrame, sweep: pd.DataFrame | None) -> list[str]
             f"{dataset} " + ", ".join(f"{NEW_LEAK_NAMES[s]} {r[f'other_flags_{s}']:.1f}" for s in shorts
                                       if r[f"other_flags_{s}"] > 0) for dataset, r in noisy.iterrows()) + "."]
 
-    lines += ["", "## Controls", "", "Harmless look-alikes that must not be flagged.", "",
-              "| Check | Control flagged | Control |", "| --- | --- | --- |"]
+    lines += ["", "## Controls", "",
+              "Harmless look-alikes that must not be flagged. Score change: the control's score minus its clean "
+              "twin's (median), which shows what the look-alike column itself does to the model.", "",
+              "| Check | Control flagged | Control | Score change |", "| --- | --- | --- | --- |"]
     for short in shorts:
         control = runs[f"planted_{short}"] == "control"
         flagged = runs[f"caught_by_{short}"].fillna("") != ""
-        lines.append(f"| {NEW_LEAK_NAMES[short]} | {rate(control, flagged)} | {CONTROLS[short]} |")
+        change = runs.loc[control, "true_inflation"].median() if control.any() else float("nan")
+        lines.append(f"| {NEW_LEAK_NAMES[short]} | {rate(control, flagged)} | {CONTROLS[short]} | {change:+.3f} |")
 
     if sweep is not None and len(sweep):
         lines += ["", "## Detection as the new leaks get weaker", ""]
