@@ -130,6 +130,22 @@ def apply(flow: Flow) -> list[ScriptFinding]:
                 if learned.source == ALL and not learned.fold:
                     from_learned(learned, BY_KIND[learned.kind], f"and the split comes after (line {event.line})")
 
+    # 1b. something learned from the training rows, and those rows are then split again. If no other held-out
+    #     part is ever scored, the part held out by this second split is the test set, and it had been seen.
+    #     (A table that is only named "train", or the labelled part of a competition file, is the usual case.)
+    for event in events:
+        again = event.kind == "split" and event.detail.get("how") != "folds" and event.value.role == TRAIN
+        if not again or event.value.fold:
+            continue
+        scored_elsewhere = any(e.kind == "eval" and e.value.role in HELD_OUT and not e.value.fold
+                               and e.value.cut != event.line for e in events)
+        if scored_elsewhere:
+            continue
+        for learned in learned_in(event):
+            if learned.source == TRAIN and not learned.fold and learned.line < event.line:
+                from_learned(learned, BY_KIND[learned.kind], f"and those rows are split again on line {event.line}, "
+                                                             f"so the part held out there had already been seen")
+
     # 2. something learned from the rows that are then cross-validated: every fold's test part was seen
     for event in events:
         folds = event.kind == "split" and event.detail.get("how") == "folds"
@@ -141,6 +157,18 @@ def apply(flow: Flow) -> list[ScriptFinding]:
             rule = {"resample": "S4", "copy": "S16", "target_encode": "S7"}.get(learned.kind, "S3")
             from_learned(learned, rule, f"before the cross-validation on line {event.line}, so each fold's "
                                         f"test part had already been used")
+
+    # 2b. the folds are drawn over other data (the labels, row numbers), and the rows of a fold are then taken
+    #     from a table that carries something learned before the loop
+    for event in events:
+        if event.kind != "eval" or not event.value.fold or event.value.role not in HELD_OUT:
+            continue
+        for learned in learned_in(event):
+            if learned.fold or learned.source not in (ALL, TRAIN):
+                continue
+            rule = {"resample": "S4", "copy": "S16", "target_encode": "S7"}.get(learned.kind, "S3")
+            from_learned(learned, rule, f"before the folds, so the test part of each fold (scored on line "
+                                        f"{event.line}) had already been used")
 
     # 3. a model is trained on data that carries something learned from test rows
     for event in events:

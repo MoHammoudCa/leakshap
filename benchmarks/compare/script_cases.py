@@ -543,6 +543,85 @@ X_test, y_test = test.drop(columns=drop).fillna(0), test["y"]
     case("S16", "rows_shuffled_before_the_split", "hard", '''data = data.sample(frac=1, random_state=0).reset_index(drop=True)
 data = data.drop_duplicates()
 ''' + XY_FILLED + SPLIT + FIT_SCORE),
+    # ---- habits of real notebooks (added after the first run on outside code, 6 December 2026)
+    case("S1", "table_named_train_split_later", "leaky", '''from sklearn.preprocessing import StandardScaler
+train = data[data["f0"].notna()]
+features = train.drop(columns=["y", "record_id", "city", "entity", "time"]).fillna(0)
+labels = train["y"]
+features = StandardScaler().fit_transform(features)
+X_train, X_test, y_train, y_test = train_test_split(features, labels, test_size=0.25, random_state=0)
+''' + FIT_SCORE),
+    case("S1", "labelled_part_cut_by_position_then_split", "leaky", '''from sklearn.preprocessing import StandardScaler
+labelled = data.iloc[:450]
+unlabelled = data.iloc[450:]
+X = labelled.drop(columns=["y", "record_id", "city", "entity", "time"]).fillna(0)
+y = labelled["y"]
+scaler = StandardScaler()
+scaler.fit(X)
+X = scaler.transform(X)
+X_train, X_test, y_train, y_test = train_test_split(X, y, test_size=0.25, random_state=0)
+''' + FIT_SCORE),
+    case("S1", "scaler_inside_apply", "leaky", XY_FILLED + '''from sklearn.preprocessing import MinMaxScaler
+
+
+def rescale(column):
+    return MinMaxScaler().fit_transform(column.to_frame()).ravel()
+
+
+X = X.apply(rescale)
+''' + SPLIT + FIT_SCORE),
+    case("S1", "scale_function_after_fit_and_transform", "leaky", XY_FILLED + '''from sklearn import preprocessing
+from sklearn.decomposition import PCA
+pca = PCA(n_components=4)
+pca.fit(X)
+reduced = pca.transform(X)
+X = preprocessing.scale(reduced)
+''' + SPLIT + FIT_SCORE),
+    case("S1", "scale_function_before_the_split", "leaky", XY_FILLED + '''from sklearn import preprocessing
+X = preprocessing.scale(X)
+''' + SPLIT + FIT_SCORE),
+    case("S1", "validation_cut_from_scaled_training_rows", "hard", XY_FILLED + SPLIT + '''from sklearn.preprocessing import StandardScaler
+scaler = StandardScaler().fit(X_train)
+X_train = scaler.transform(X_train)
+X_test = scaler.transform(X_test)
+X_fit, X_val, y_fit, y_val = train_test_split(X_train, y_train, test_size=0.2, random_state=0)
+best = None
+for c in (0.1, 1.0, 10.0):
+    candidate = LogisticRegression(C=c, max_iter=1000).fit(X_fit, y_fit)
+    auc = roc_auc_score(y_val, candidate.predict_proba(X_val)[:, 1])
+    if best is None or auc > best[0]:
+        best = (auc, candidate)
+model = best[1]
+score = roc_auc_score(y_test, model.predict_proba(X_test)[:, 1])
+'''),
+    case("S3", "reduced_once_then_folds_over_the_target", "leaky", XY_FILLED + SPLIT + '''from sklearn.decomposition import PCA
+from sklearn.model_selection import StratifiedKFold
+reduced = PCA(n_components=4).fit_transform(X_train)
+labels = y_train.to_numpy()
+scores = []
+for train_index, test_index in StratifiedKFold(n_splits=4, shuffle=True, random_state=0).split(labels, labels):
+    model = LogisticRegression(max_iter=1000).fit(reduced[train_index], labels[train_index])
+    scores.append(roc_auc_score(labels[test_index], model.predict_proba(reduced[test_index])[:, 1]))
+score = float(np.mean(scores))
+'''),
+    case("S6", "column_filled_through_attribute", "leaky", '''data.f1 = data.f1.fillna(data.f1.mean())
+''' + XY + SPLIT + FIT_SCORE),
+    case("S6", "filled_in_place_with_numpy_mean", "leaky", '''data.fillna(np.mean(data["f1"]), inplace=True)
+''' + XY + SPLIT + FIT_SCORE),
+    case("S6", "standardised_inside_apply", "leaky", XY_FILLED + '''X = X.apply(lambda column: (column - column.mean()) / column.std())
+''' + SPLIT + FIT_SCORE),
+    case("S6", "standardised_in_a_helper_behind_a_flag", "leaky", XY_FILLED + '''def prepare(table, standardise=False):
+    if standardise:
+        out = (table - table.mean()) / table.std()
+    else:
+        out = table
+    return out
+
+
+X = prepare(X, standardise=True)
+''' + SPLIT + FIT_SCORE),
+    case("S6", "row_mean_with_apply", "hard", XY_FILLED + '''X["row_mean"] = X.apply(lambda row: row.mean(), axis=1)
+''' + SPLIT + FIT_SCORE),
 ]
 
 RULES = sorted({c.rule for c in CASES}, key=lambda r: int(r[1:]))

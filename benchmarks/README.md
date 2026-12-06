@@ -304,3 +304,30 @@ python benchmarks/run_script_compare.py --yang ~/leakbench-tools/script/yang
   and 3 of 4 overlap leaks (none on 2). mlguard-lint and waldean name 17 of 27. On real notebooks
   LeakDeflator is level with the other tools, not ahead.
   - `results/script_checks/first_run_notes.md` lists the 12 misses with their causes.
+
+## After the first run: the reader changed, and a second outside set
+
+The first run's misses came from habits of real notebooks, and the reader was changed to follow them
+(`results/script_checks/first_run_notes.md`). Yang et al.'s 38 test files are development material since
+then. Before the change, a second outside set was fixed with its counting rules
+(`results/script_checks/second_set_rules.md`): the 100 notebooks Yang et al. labelled by hand for their paper.
+
+```bash
+python benchmarks/run_script_compare.py --yang ~/leakbench-tools/script/yang \
+    --sample ~/leakbench-tools/script/crawler --leave-out 2021-09-29-nb_1147
+```
+
+**Results** (`results/script_checks/second_run/`, run once on 6 December 2026 at commit `8abb289`):
+- **Development:** on the 38 test files the changed reader names 24 of 27 preprocessing leaks (15 before) and
+  4 of 4 overlap leaks (3 before). The development scripts are now 96; it names all 58 certain leaks and flags
+  none of the 34 clean ones at "found".
+- **Second outside set (99 notebooks, one left out as a copy of a test file):** the changed reader and the
+  reader of the first run give the same counts. Preprocessing: 12 of 20 leaks named, 7 false alarms on 79
+  (waldean 13 and 3, mlguard-lint 11 and 5). Overlap: 4 of 8, 3 false alarms on 91 (the other syntax tools:
+  10 to 16 false alarms). Multi-test: 5 of 32 with no false alarm (no other syntax tool names any at its
+  strongest level).
+- **Yang et al.'s own analysis** is better than every syntax tool on all three kinds: 15 of 20, 7 of 8 and
+  18 of 32, with one false alarm in total.
+- 13 notebooks have a cell that does not parse; the conversion then gives up on the whole notebook, and it
+  counts as nothing named for every tool run here.
+- `results/script_checks/second_run_notes.md` says what this means for the paper's claims.

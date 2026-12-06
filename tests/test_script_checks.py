@@ -272,3 +272,153 @@ def test_an_identifier_kept_as_a_feature_is_found_when_the_data_agrees():
     assert audit.findings["id_leakage"].details["flagged"] == ["record_id"]
     (linked,) = link(suspicion, audit)
     assert linked.finding.level == "found" and linked.data_leaks == ("id_leakage",)
+
+
+# ---- habits of real notebooks (found on Yang et al.'s test files; these are written by us, in that habit)
+
+def rules_found(text: str) -> set[str]:
+    return {f.rule for f in check_text(text, strict=True) if f.level == "found"}
+
+
+def test_joined_train_and_test_files_with_no_score_at_all():
+    """A competition script: both files joined, gaps filled from the joined table, cut back, and only predicted."""
+    text = """
+import numpy as np
+import pandas as pd
+from sklearn.linear_model import LogisticRegression
+train = pd.read_csv("../input/train.csv")
+test = pd.read_csv("../input/test.csv")
+both = pd.concat([train, test], sort=False)
+both["fare"].fillna(np.mean(both["fare"]), inplace=True)
+middle = both["age"].mean()
+spread = both["age"].std()
+both["age"].fillna(np.random.randint(middle - spread, middle + spread), inplace=True)
+train = both[:len(train)]
+test = both[len(train):]
+y_train = train["survived"]
+X_train = train.drop("survived", axis=1)
+X_test = test.drop("survived", axis=1)
+model = LogisticRegression().fit(X_train, y_train)
+predicted = model.predict(X_test)
+"""
+    found = [f for f in check_text(text, strict=True) if f.rule == "S6" and f.level == "found"]
+    assert {f.line for f in found} >= {8, 9}
+
+
+def test_a_fold_object_of_the_old_kind_is_followed():
+    """Before scikit-learn 0.18 a fold object took the labels and was looped over directly."""
+    text = """
+from sklearn.cross_validation import StratifiedKFold, train_test_split
+from sklearn.decomposition import PCA
+from sklearn.linear_model import SGDClassifier
+X_train, X_test, y_train, y_test = train_test_split(X, y)
+folds = StratifiedKFold(y=y_train, n_folds=4, shuffle=True)
+reduced = PCA(n_components=5).fit_transform(X_train)
+for k, (train_index, cv_index) in enumerate(folds):
+    model = SGDClassifier().fit(reduced[train_index], y_train[train_index])
+    print(model.score(reduced[cv_index], y_train[cv_index]))
+"""
+    assert "S3" in rules_found(text)
+
+
+def test_a_fold_loop_with_the_step_inside_stays_clean():
+    text = """
+from sklearn.model_selection import StratifiedKFold, train_test_split
+from sklearn.decomposition import PCA
+from sklearn.linear_model import SGDClassifier
+X_train, X_test, y_train, y_test = train_test_split(X, y)
+for train_index, cv_index in StratifiedKFold(4).split(y_train, y_train):
+    pca = PCA(n_components=5).fit(X_train[train_index])
+    model = SGDClassifier().fit(pca.transform(X_train[train_index]), y_train[train_index])
+    print(model.score(pca.transform(X_train[cv_index]), y_train[cv_index]))
+"""
+    assert rules_found(text) == set()
+
+
+def test_a_statistic_of_all_rows_inside_a_lambda():
+    text = """
+import pandas as pd
+from sklearn.linear_model import LogisticRegression
+from sklearn.model_selection import train_test_split
+data = pd.read_csv("data.csv")
+data["high"] = data["income"].apply(lambda value: 1 if value > data["income"].mean() else 0)
+X = data.drop(columns=["y"])
+X_train, X_test, y_train, y_test = train_test_split(X, data["y"])
+print(LogisticRegression().fit(X_train, y_train).score(X_test, y_test))
+"""
+    assert "S6" in rules_found(text)
+
+
+def test_a_training_file_scaled_and_split_with_a_scored_test_file_is_left_alone():
+    """The validation part saw the scaler, but the reported score is on a test file that did not."""
+    text = """
+import pandas as pd
+from sklearn.linear_model import LogisticRegression
+from sklearn.model_selection import train_test_split
+from sklearn.preprocessing import StandardScaler
+train = pd.read_csv("train.csv")
+test = pd.read_csv("test.csv")
+scaler = StandardScaler().fit(train.drop(columns=["y"]))
+X = scaler.transform(train.drop(columns=["y"]))
+X_fit, X_val, y_fit, y_val = train_test_split(X, train["y"])
+model = LogisticRegression().fit(X_fit, y_fit)
+print(model.score(X_val, y_val))
+print(model.score(scaler.transform(test.drop(columns=["y"])), test["y"]))
+"""
+    assert rules_found(text) == set()
+
+
+def test_the_same_training_file_with_no_other_score_is_a_leak():
+    text = """
+import pandas as pd
+from sklearn.linear_model import LogisticRegression
+from sklearn.model_selection import train_test_split
+from sklearn.preprocessing import StandardScaler
+train = pd.read_csv("train.csv")
+scaler = StandardScaler().fit(train.drop(columns=["y"]))
+X = scaler.transform(train.drop(columns=["y"]))
+X_fit, X_val, y_fit, y_val = train_test_split(X, train["y"])
+model = LogisticRegression().fit(X_fit, y_fit)
+print(model.score(X_val, y_val))
+"""
+    assert rules_found(text) == {"S1"}
+
+
+def test_a_table_rebuilt_column_by_column_is_still_the_table():
+    text = """
+import pandas as pd
+from sklearn import preprocessing
+from sklearn.linear_model import LogisticRegression
+from sklearn.model_selection import train_test_split
+data = pd.read_csv("data.csv")
+def encode(table):
+    out = pd.DataFrame(index=table.index)
+    for name, column in table.items():
+        if column.dtype == object:
+            column = pd.get_dummies(column, prefix=name)
+        out = out.join(column)
+    return out
+X = encode(data.drop(columns=["y"]))
+X = preprocessing.scale(X)
+X_train, X_test, y_train, y_test = train_test_split(X, data["y"])
+print(LogisticRegression().fit(X_train, y_train).score(X_test, y_test))
+"""
+    assert rules_found(text) == {"S1"}
+
+
+def test_a_list_of_rows_is_still_the_table_and_a_slice_of_a_row_is_no_split():
+    text = """
+import numpy as np
+from sklearn import preprocessing
+from sklearn.linear_model import LogisticRegression
+from sklearn.model_selection import train_test_split
+rows = np.loadtxt("data.csv", delimiter=",")
+target = [int(row[0]) for row in rows]
+rows = [row[1:] for row in rows]
+X = preprocessing.scale(rows)
+X_train, X_test, y_train, y_test = train_test_split(X, target)
+print(LogisticRegression().fit(X_train, y_train).score(X_test, y_test))
+"""
+    findings = check_text(text, strict=True)
+    assert {f.rule for f in findings if f.level == "found"} == {"S1"}
+    assert not [f for f in findings if f.rule == "S13"]       # row[1:] did not count as a cut by position

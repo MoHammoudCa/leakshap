@@ -23,12 +23,15 @@ import csv
 import json
 import os
 import subprocess
+import sys
 import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 
 PREPROCESSING = {"S1", "S2", "S3", "S6", "S7", "S8"}      # Yang et al.'s "preprocessing leakage"
 OVERLAP = {"S4", "S5", "S9", "S16"}                       # Yang et al.'s "overlap leakage"
+MULTI_TEST = {"S11"}                                      # Yang et al.'s "multi-test leakage"
+FIRST_RUN = "leakdeflator-first-run"                      # the reader as it was at commit 5c80af3
 BEFORE_SPLIT = {"S1", "S2", "S4", "S6", "S7"}             # what "fitted before the split" can mean
 
 MLGUARD = {"MLG001": {"S1", "S2", "S7"}, "MLG002": {"S3", "S4"}, "MLG003": {"S9"}, "MLG004": {"S4"},
@@ -65,6 +68,8 @@ def program(tool: str, name: str | None = None) -> Path:
 
 
 def installed(tool: str) -> bool:
+    if tool == FIRST_RUN:
+        return (home() / FIRST_RUN / "script_first_run" / "__init__.py").exists()
     return tool == "leakdeflator" or program(tool, "python").exists()
 
 
@@ -82,6 +87,20 @@ def json_part(text: str):
 
 def leakdeflator(path: Path) -> list[Flag]:
     from leakdeflator.script import check
+
+    return [Flag(frozenset({f.rule}), f.level, f.rule, f.line) for f in check(path)]
+
+
+def first_run_reader(path: Path) -> list[Flag]:
+    """The script check as it was in the first run on outside code, to compare with the reader of today.
+
+    `setup/script_tools.sh` copies `src/leakdeflator/script` of commit 5c80af3 into the tools folder as the
+    package `script_first_run`.
+    """
+    folder = str(home() / FIRST_RUN)
+    if folder not in sys.path:
+        sys.path.insert(0, folder)
+    from script_first_run import check
 
     return [Flag(frozenset({f.rule}), f.level, f.rule, f.line) for f in check(path)]
 
@@ -142,7 +161,7 @@ def smells(path: Path) -> list[Flag]:
     return list(flags.values())
 
 
-TOOLS = {"leakdeflator": leakdeflator, "mlguard-lint": mlguard, "waldean": waldean, "leaklens": leaklens,
+TOOLS = {"leakdeflator": leakdeflator, FIRST_RUN: first_run_reader, "mlguard-lint": mlguard, "waldean": waldean, "leaklens": leaklens,
          "demyst": demyst, "reproguard": reproguard, "ml-code-smell-detector": smells}
 
 
