@@ -79,3 +79,60 @@ def test_the_paper_run_gives_the_numbers_of_the_status_report():
     assert rows["Every planted leak detected"] + rows["A planted leak missed"] == rows["All runs with a planted leak"]
     assert rows["All runs with a planted leak"] == 880
     assert "| All runs with a planted leak | 880 | 0.005 | 84.0% | 78.3% |" in text
+
+
+# ---- measured before any rule changes: how many planted rows a check finds, and what a planted proxy scores
+
+def test_the_benchmark_knows_which_rows_it_planted():
+    from leakbench import plant
+
+    clean = plant.build("synthetic", {}, 0)
+    built = plant.build("synthetic", {"dup": "high", "near": "high", "smote": "high"}, 0)
+    rows = built.planted_rows
+    assert set(rows) == {"dup", "near", "smote"} and clean.planted_rows == {}
+    assert len(rows["dup"]) == len(rows["near"]) > 0 and len(rows["smote"]) > 0
+    assert not set(rows["dup"]) & set(rows["near"]) and not set(rows["near"]) & set(rows["smote"])
+    split = pd.Series(built.split)
+    assert (split[rows["dup"]] == "test").all() and (split[rows["near"]] == "test").all()
+    assert max(max(part) for part in rows.values()) == len(built.data) - 1
+
+
+def test_a_run_records_how_many_planted_copies_were_found():
+    from leakbench.run import run_one
+
+    row = run_one("synthetic", {"near": "high"}, 0, n_boot=0)
+    assert row["rows_planted_near"] > 0
+    assert row["rows_found_near"] == row["rows_planted_near"]          # near copies are found in full on this data
+    assert row["rows_other_near"] == 0 and row["rows_planted_dup"] == 0
+    clean = run_one("synthetic", {}, 0, n_boot=0)
+    assert clean["rows_planted_near"] == 0 and clean["rows_found_near"] == 0
+
+
+def test_a_run_records_what_the_planted_proxy_scores():
+    from leakbench.run import run_one
+
+    row = run_one("diabetes", {"proxy": "high"}, 0, n_boot=0)
+    assert 0.5 < row["proxy_alone"] <= 1.0 and 0.5 < row["proxy_full"] <= 1.0
+    assert row["proxy_without"] < row["proxy_alone"] - 0.2             # the other features cannot do what it does
+    clean = run_one("diabetes", {}, 0, n_boot=0)
+    assert pd.isna(clean["proxy_alone"]) and pd.isna(clean["proxy_without"])
+
+
+def test_the_summary_shows_the_planted_rows_and_the_proxy_scores(runs):
+    runs["rows_planted_near"] = [0, 0, 0, 0, 0, 0]
+    runs["rows_found_near"] = 0
+    runs["rows_other_near"] = 0
+    runs.loc[1, ["planted_near", "detected_near", "rows_planted_near", "rows_found_near", "rows_other_near"]] = \
+        ["high", True, 40, 10, 2]
+    runs["proxy_alone"], runs["proxy_full"], runs["proxy_without"] = float("nan"), float("nan"), float("nan")
+    runs.loc[2, ["proxy_alone", "proxy_full", "proxy_without"]] = [0.75, 0.70, -0.50]
+    text = summarise(runs)
+    assert "## Planted rows found" in text
+    assert "| near_duplicates | toy | 1 | 25% | 2 |" in text
+    assert "## The planted proxy: alone, with it, without it" in text
+    assert "| toy | 1 | 0% (1) | 0.750 | 0.700 | -0.500 |" in text
+
+
+def test_results_from_before_these_measurements_still_summarise():
+    text = summarise(pd.read_csv(PAPER))
+    assert "## Planted rows found" not in text and "## The planted proxy" not in text
