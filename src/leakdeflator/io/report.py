@@ -70,6 +70,8 @@ def input_rows(audit) -> list[list[str]]:
     if predictions:
         rows.append([Path(predictions).name, "predictions", f"{len(audit.predictions):,}",
                      hashes.get("predictions", "–")])
+    if sources.get("script"):
+        rows.append([Path(sources["script"]).name, "script", "–", hashes.get("script", "–")])
     return rows
 
 
@@ -123,6 +125,22 @@ def review_content(audit, copied: bool = False) -> dict:
                      f.message] for f in result.findings.values()]
     sections.append({"title": "Findings", "table": {"header": ["Check", "Found", "Rows", "What was found"],
                                                     "rows": finding_rows}})
+
+    if result.script is not None:
+        script = result.script
+        rows = [[script["where"].get(str(f["line"]), f"line {f['line']}"), f["title"],
+                 "yes" if f["level"] == "found" else "possible", f["evidence"], f"{f['message']} {f['fix']}"]
+                for f in script["findings"]]
+        paragraphs = [f"{script['file']} was read for leaks that only the code shows. It was not run."]
+        if not rows:
+            paragraphs.append("No leak was found in the code.")
+        if script["only_in_the_data"]:
+            paragraphs.append("Found in the data, with no line of the script that explains it: "
+                              + ", ".join(script["only_in_the_data"]) + ".")
+        section = {"title": "Script", "paragraphs": paragraphs}
+        if rows:
+            section["table"] = {"header": ["Where", "Leak", "Found", "Evidence", "What the code does"], "rows": rows}
+        sections.append(section)
 
     share_rows = [[name, number(value, signed=True),
                    interval(boot.shapley_ci.get(name) if boot else None, signed=True,

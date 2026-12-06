@@ -158,6 +158,53 @@ ID finding says so, because a model of yours that used it would be inflated.
 The target-encoding check recognises the plain average per category. Smoothed, leave-one-out and ordered
 encodings do not match it and are not found.
 
+## Leaks in the code
+
+Some leaks leave no trace in the data file: a scaler fitted before the split, features selected on all rows,
+a test set used to pick the model. Give LeakDeflator the script or notebook that produced the result and it
+reads the code for them. The code is parsed, never run, and it stays on your computer.
+
+```python
+audit = Audit.from_files("data.csv", split="split.csv", target="y", script="train.py")
+audit.detect()
+for linked in audit.script_findings:
+    print(linked.finding.line, linked.finding.title, linked.evidence)
+```
+
+On the command line it is `--script train.py`; in the window it is the field "Script or notebook". A script
+can also be checked on its own, with no data: `python -m leakdeflator.script train.py`.
+
+| Rule | Leak in the code |
+| --- | --- |
+| S1 | A scaler, imputer, encoder or PCA fitted before the split |
+| S2 | Feature selection before the split |
+| S3 | Preprocessing fitted once, then cross-validation |
+| S4 | Oversampling or undersampling before the split, or outside the cross-validation pipeline |
+| S5 | Resampling applied to test rows |
+| S6 | Features built from statistics of all rows (`fillna(X.mean())`, group averages, quantile bins) |
+| S7 | Target encoding computed with the test rows |
+| S8 | A transformer fitted again on test rows |
+| S9 | A model scored on rows it was trained on |
+| S10 | No separate test set: the score that chose the model is reported |
+| S11 | Test rows used to choose a model, a setting, a threshold or the stopping point |
+| S12 | A random split although the rows belong to groups |
+| S13 | A shuffled split of time-ordered data |
+| S14 | The target, or a column computed from it, among the features |
+| S15 | An identifier kept as a feature |
+| S16 | Rows copied or augmented before the split |
+
+Each finding gives the line (the cell and line for a notebook), the reason and the fix. A finding is "found"
+when the code shows the leak, and "possible" when code alone cannot settle it. S12, S13 and S15 start as
+possible: a dropped column named `patient_id` may or may not be a group. The data settles it. If its values
+have rows on both sides of the split the finding becomes found, and if every row has its own value it is
+dropped. When the code and the data show the same leak, the report gives one finding with both kinds of
+evidence; a leak only the code can show is marked "code only".
+
+Script findings are reported, not fixed: the fix is in your code, and LeakDeflator does not change it. They
+take no share of the inflation. Pipelines, cross-validation helpers, fold loops, helper functions in the same
+file and hand-made splits (by mask, by position, by date) are followed. Code spread over several files, deep
+learning data loaders and R scripts are not.
+
 ## Benchmark
 
 **LeakBench** (`benchmarks/run_leakbench.py`) plants leaks of known strength in 10 public datasets and compares

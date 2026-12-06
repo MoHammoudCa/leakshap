@@ -93,6 +93,7 @@ class AuditRequest:
     batch_col: str | None = None
     date_format: str | None = None
     predictions_path: str | None = None
+    script_path: str | None = None
     seed: int = 42
     metric: str = "auto"
     model: str = "boosting"
@@ -153,7 +154,7 @@ def build_audit(request: AuditRequest) -> Audit:
     request.validate()
     common = dict(split=request.split_column or request.split_file, target=request.target,
                   predictions=request.predictions_path, group_col=request.group_col, time_col=request.time_col,
-                  id_col=request.id_col, seed=request.seed)
+                  id_col=request.id_col, seed=request.seed, script=request.script_path)
     if request.review:
         return Audit.review(request.data_path, reported=request.reported_text.strip(),
                             reported_metric=request.reported_metric, **common)
@@ -203,6 +204,19 @@ def finding_rows(findings) -> list[tuple[str, str, str, str]]:
             status = "Yes" if finding.detected else "No"
         affected = str(finding.n_affected) if finding.detected else ""
         rows.append((label(finding.leak_type), status, affected, finding.message))
+    return rows
+
+
+def script_rows(audit: Audit) -> list[tuple[str, str, str, str]]:
+    """The leaks read from the script, as rows of the findings table: what, status, where, message."""
+    rows = []
+    for linked in audit.script_findings:
+        found = linked.finding
+        where = audit.script_places.get(str(found.line), f"line {found.line}")
+        status = "Yes" if found.level == "found" else "Possible"
+        rows.append((f"Script: {found.title}", status, where, f"{found.message} {found.fix} ({linked.evidence})"))
+    if audit.sources.get("script") and not rows:
+        rows.append(("Script", "No", "", "No leak was found in the code."))
     return rows
 
 

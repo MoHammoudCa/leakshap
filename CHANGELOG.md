@@ -109,6 +109,25 @@
   coverage import numpy early. The source is now the folder `src/leakshap/core` in pyproject.toml, CI and README.
 
 ### Added
+- **Script checks** (`leakdeflator.script`): LeakDeflator reads the script or notebook that produced a
+  result for the leaks that leave no trace in the data. The code is parsed with Python's `ast` module, never
+  run, and there is no new dependency. 16 rules (S1 to S16): preprocessing, feature selection, resampling,
+  statistics of all rows and target encoding before the split or outside cross-validation; transformers or
+  samplers fitted on test rows; a model scored on its own training rows; no separate test set; test rows used
+  to choose; splits that ignore groups or time; the target or an identifier among the features; rows copied
+  before the split. Each finding gives the line (cell and line in a notebook), the reason and the fix, and is
+  "found" or, where code alone cannot settle it, "possible".
+- The script is an optional input of an audit: `Audit.from_files(..., script="train.py")`, `--script` on the
+  command line, the field "Script or notebook" in the window. Each code finding is joined with the data
+  findings (`Audit.script_findings`): both kinds of evidence when the data shows the same leak, "code only"
+  otherwise. A possible group column becomes found when its values have rows on both sides of the split and
+  is dropped when every row has its own value. The findings appear in the summary, `report.json`, the
+  reviewer report (section "Script") and the model info sheet, which now answers L1.2 and L1.3 from the code
+  and adds a question on test-set reuse. The script is copied and fingerprinted with the other inputs, and
+  `reproduce.py` passes it on. Without a script, every output is as before.
+- `python -m leakdeflator.script train.py` checks a script on its own.
+- 84 test scripts for the script checks (`benchmarks/compare/script_cases.py`): each leak as a leaky script,
+  a clean twin and clean scripts written in unusual ways, all of them run by the tests.
 - Three more leak checks, each with its own finding, its own fix and its own share of the inflation:
   - **ID leakage** (`id_leakage`). A feature column that looks like a record number (nearly every value
     different, whole numbers or text) is scored alone. It is flagged when it predicts the target (AUC 0.60

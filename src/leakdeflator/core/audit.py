@@ -247,6 +247,7 @@ class AuditResult:
     estimand: str = "own_work"
     review: object = None
     consistency: object = None
+    script: dict | None = None      # what reading the user's script found, when one was given
 
     @property
     def reported(self) -> float | None:
@@ -329,6 +330,8 @@ class AuditResult:
                          f"(p = {self.baseline.p_value:.3f}).")
         for warning in self.warnings:
             lines.append(f"Warning: {warning}")
+        if self.script is not None:
+            lines.append(script_summary(self.script))
         return "\n".join(lines)
 
     def to_dict(self) -> dict:
@@ -380,7 +383,23 @@ class AuditResult:
             summary = self.repeats.summary()
             result["seed_repeats"] = {"seeds": self.repeats.seeds,
                                       "summary": {k: {"mean": m, "sd": s} for k, (m, s) in summary.items()}}
+        if self.script is not None:
+            result["script"] = self.script
         return json_safe(result)
+
+
+def script_summary(script: dict) -> str:
+    """One line per leak read from the script, for the text summary."""
+    findings = script["findings"]
+    if not findings:
+        return f"Script {script['file']}: no leak found in the code."
+    lines = [f"Script {script['file']}: {sum(f['level'] == 'found' for f in findings)} found, "
+             f"{sum(f['level'] == 'possible' for f in findings)} possible."]
+    for f in findings:
+        mark = "!" if f["level"] == "found" else "?"
+        lines.append(f"  {mark} {script['where'].get(str(f['line']), 'line ' + str(f['line']))}: {f['title']} "
+                     f"({f['evidence']}). {f['message']}")
+    return "\n".join(lines)
 
 
 class Audit:
@@ -400,11 +419,18 @@ class Audit:
         self.sensitivity = None
         self.review_info = review_info
         self.proxy_check = None
+        self.script_findings = []        # leaks read from the user's script, joined with the data findings
+        self.script_only_in_data = []    # data leaks that no line of the script explains
+        self.script_places = {}          # line -> "line 12" or "cell 3, line 2"
 
     @classmethod
     def from_files(cls, data, split, target, predictions=None, group_col=None, time_col=None,
-                   id_col=None, seed: int = 42, task=None, positive_label=None) -> Audit:
-        """Load the data, the split and (optionally) a predictions file."""
+                   id_col=None, seed: int = 42, task=None, positive_label=None, script=None) -> Audit:
+        """Load the data, the split and (optionally) a predictions file.
+
+        `script` is the .py file or notebook that produced the result. It is read for leaks
+        that only the code shows; it is never run.
+        """
         from leakdeflator.io.loaders import file_sha256, load_data, load_predictions
 
         loaded = load_data(data, split, target, group_col, time_col, id_col, seed)
@@ -428,13 +454,18 @@ class Audit:
             "task": task,
             "positive_label": positive_label,
         }
-        sources["sha256"] = {key: file_sha256(sources[key]) for key in ("data", "split", "predictions")
-                             if isinstance(sources[key], str) and Path(sources[key]).is_file()}
+        if script is not None:
+            from leakdeflator.script import read
+
+            read(script).tree()     # a script that cannot be read is reported now, not after the detection
+            sources["script"] = as_path(script)
+        sources["sha256"] = {key: file_sha256(sources[key]) for key in ("data", "split", "predictions", "script")
+                             if isinstance(sources.get(key), str) and Path(sources[key]).is_file()}
         return cls(state, preds, task, loaded.warnings, sources)
 
     @classmethod
     def review(cls, data, split, target, reported, reported_metric, predictions=None, group_col=None,
-               time_col=None, id_col=None, seed: int = 42, task=None, positive_label=None) -> Audit:
+               time_col=None, id_col=None, seed: int = 42, task=None, positive_label=None, script=None) -> Audit:
         """Load someone else's files to check the score their paper reports (reviewer mode).
 
         With their predictions the estimand is reviewer-filter (their predictions, scored
@@ -442,8 +473,8 @@ class Audit:
         (a stand-in model trained on their split). `reported` is the number as written
         ("0.97", "97.3%"); `reported_metric` is its metric ("auc", "accuracy", "r2", ...).
         """
-        audit = cls.from_files(data, split, target, predictions=predictions, group_col=group_col,
-                               time_col=time_col, id_col=id_col, seed=seed, task=task, positive_label=positive_label)
+        audit = cls.from_files(data, split, target, predictions=predictions, group_col=group_col, time_col=time_col,
+                               id_col=id_col, seed=seed, task=task, positive_label=positive_label, script=script)
         audit.review_info = ReviewInfo.parse(reported, reviewed_metric(reported_metric, audit.task))
         audit.sources["reported"] = audit.review_info.reported_text
         audit.sources["reported_metric"] = audit.review_info.metric
@@ -513,7 +544,41 @@ class Audit:
         self.settings["temporal_gap"] = temporal_gap
         self.settings["batch_col"] = batch_col
         self.settings["date_format"] = date_format
+        if self.sources.get("script"):
+            self.read_script()
         return list(self.findings.values())
+
+    def read_script(self, script=None) -> list:
+        """Read the script for leaks and join them with the data findings. Call `detect` first.
+
+        Returns the linked findings (`leakdeflator.script.Linked`). They are reported, not fixed:
+        the fix is in the user's code, and LeakDeflator does not run or change it.
+        """
+        from leakdeflator.script import check, link, only_in_the_data
+
+        if script is not None:
+            self.sources["script"] = as_path(script)
+        if not self.sources.get("script"):
+            raise InputError("No script was given to read.")
+        if not self.findings:
+            raise InputError("Run detect() before reading the script, so its findings can be joined with the data.")
+        from leakdeflator.script import read
+
+        source = read(self.sources["script"])
+        found = check(self.sources["script"], columns=list(self.state.data.columns), target=self.state.target)
+        self.script_findings = link(found, self)
+        self.script_only_in_data = only_in_the_data(found, self)
+        self.script_places = {str(f.finding.line): source.where(f.finding.line) for f in self.script_findings}
+        return self.script_findings
+
+    def script_report(self) -> dict | None:
+        """The script findings as a dictionary, or None when no script was read."""
+        if not self.sources.get("script"):
+            return None
+        return {"file": Path(self.sources["script"]).name,
+                "findings": [linked.to_dict() for linked in self.script_findings],
+                "where": dict(self.script_places),
+                "only_in_the_data": list(self.script_only_in_data)}
 
     def confirm_proxies(self, columns) -> None:
         """Record which flagged columns the user wants to drop.
@@ -685,7 +750,8 @@ class Audit:
         self.settings["ci_method"] = ci_method
         self.result = AuditResult(self.mode, self.task, m.name, reproduced, game, boot, baseline, repeats,
                                   dict(self.findings), warnings, chance, pooled, extra_scores,
-                                  estimand=self.estimand, review=self.review_info, consistency=consistency)
+                                  estimand=self.estimand, review=self.review_info, consistency=consistency,
+                                  script=self.script_report())
         if progress is not None:
             progress(1.0, "Done")
         return self.result
