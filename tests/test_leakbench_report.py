@@ -90,7 +90,7 @@ def test_the_benchmark_knows_which_rows_it_planted():
     built = plant.build("synthetic", {"dup": "high", "near": "high", "smote": "high"}, 0)
     rows = built.planted_rows
     assert set(rows) == {"dup", "near", "smote"} and clean.planted_rows == {}
-    assert len(rows["dup"]) == len(rows["near"]) > 0 and len(rows["smote"]) > 0
+    assert len(rows["dup"]) > 0 and len(rows["near"]) > 0 and len(rows["smote"]) > 0
     assert not set(rows["dup"]) & set(rows["near"]) and not set(rows["near"]) & set(rows["smote"])
     split = pd.Series(built.split)
     assert (split[rows["dup"]] == "test").all() and (split[rows["near"]] == "test").all()

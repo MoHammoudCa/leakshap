@@ -60,6 +60,7 @@ class Built:
     time_col: str | None = None
     proxies: list[str] = field(default_factory=list)  # planted and natural proxy columns present in the data
     columns: dict[str, str] = field(default_factory=dict)  # planted ID, emptiness or encoding column, by leak
+    planted_rows: dict[str, list] = field(default_factory=dict)  # positions of planted copies and synthetic rows
 
 
 def smote(X: np.ndarray, n_new: int, rng, k: int = 5) -> np.ndarray:
@@ -155,6 +156,7 @@ def build(name: str, leaks: dict, seed: int, natural: bool = False, n_base: int 
     group_col = data.entity
     time_col = data.time
     proxies = list(data.natural)
+    planted_rows = {}
     unknown = set(leaks) - set(STRENGTH)
     if unknown:
         raise ValueError(f"unknown leaks: {sorted(unknown)}")
@@ -194,6 +196,7 @@ def build(name: str, leaks: dict, seed: int, natural: bool = False, n_base: int 
         extra[cols] = synthetic                   # text columns are taken from a minority row
         if group_col:
             extra[group_col] = -1 - np.arange(n_new)
+        planted_rows["smote"] = list(range(len(frame), len(frame) + n_new))
         frame = pd.concat([frame, extra], ignore_index=True)
         split = np.concatenate([split, random_split(n_new)])
 
@@ -231,6 +234,7 @@ def build(name: str, leaks: dict, seed: int, natural: bool = False, n_base: int 
             copies[group_col] = -10_000 - np.arange(n_copy) - (n_copy if leak == "near" else 0)
         if time_col:                              # a copy is recorded in the test period
             copies[time_col] = frame[time_col].iloc[rng.choice(test_rows, size=n_copy)].to_numpy()
+        planted_rows[leak] = list(range(len(frame), len(frame) + n_copy))
         frame = pd.concat([frame, copies], ignore_index=True)
         split = np.concatenate([split, ["test"] * n_copy])
 
@@ -238,4 +242,4 @@ def build(name: str, leaks: dict, seed: int, natural: bool = False, n_base: int 
         frame = frame.assign(cat_rate=target_encoding(frame, split, data.task, leaks["tenc"] == "control"))
     if group_col is None and ENTITY in frame.columns:
         frame = frame.drop(columns=[ENTITY])
-    return Built(frame, list(split), data.task, group_col, time_col, proxies, columns)
+    return Built(frame, list(split), data.task, group_col, time_col, proxies, columns, planted_rows)

@@ -60,6 +60,37 @@ def found_and_missed(runs: pd.DataFrame) -> list[str]:
     return lines
 
 
+def measured_before_fixing(runs: pd.DataFrame) -> list[str]:
+    """How many planted rows each row check found, and what the planted proxy scores (newer results only)."""
+    lines = []
+    shorts = [s for s in ("dup", "near", "smote") if f"rows_planted_{s}" in runs.columns]
+    rows = []
+    for short in shorts:
+        planted = runs[runs[f"rows_planted_{short}"] > 0]
+        for dataset, g in planted.groupby("dataset", sort=False):
+            share = (g[f"rows_found_{short}"] / g[f"rows_planted_{short}"]).median()
+            rows.append(f"| {LEAK_NAMES[short]} | {dataset} | {len(g)} | {share:.0%} | "
+                        f"{g[f'rows_other_{short}'].median():.0f} |")
+    if rows:
+        lines += ["", "## Planted rows found", "",
+                  "A check can raise its flag on a few rows and still miss most of what was planted. Found: the share "
+                  "of the planted rows that the leak's own check flagged (median over runs). Other rows: rows it "
+                  "flagged that were not planted for it (median).", "",
+                  "| Leak | Dataset | Runs | Planted rows found | Other rows flagged |", "| --- | --- | --- | --- | --- |",
+                  *rows]
+    if "proxy_alone" in runs.columns and runs["proxy_alone"].notna().any():
+        single = runs[(runs["scenario"].str.startswith("proxy:")) & runs["proxy_alone"].notna()]
+        lines += ["", "## The planted proxy: alone, with it, without it", "",
+                  "Scenarios with the proxy as the only planted leak. Alone: the planted column scored on its own. "
+                  "With it: all features together. Without it: all the other features. Medians over runs, all "
+                  "measured as the proxy check measures (training rows, its folds).", "",
+                  "| Dataset | Runs | Found | Alone | With it | Without it |", "| --- | --- | --- | --- | --- | --- |"]
+        for dataset, g in single.groupby("dataset", sort=False):
+            lines.append(f"| {dataset} | {len(g)} | {_rate(g['detected_proxy'])} | {g['proxy_alone'].median():.3f} | "
+                         f"{g['proxy_full'].median():.3f} | {g['proxy_without'].median():.3f} |")
+    return lines
+
+
 def single_leak(runs: pd.DataFrame) -> pd.Series:
     """The leak of a one-leak scenario, '' for the clean scenario and '+' for several leaks.
 
@@ -195,6 +226,7 @@ def summarise(runs: pd.DataFrame, sweep: pd.DataFrame | None = None, new_sweep: 
                      f"{_rate(g['covered_single_split'])} | {methods} |")
 
     lines += found_and_missed(runs)
+    lines += measured_before_fixing(runs)
 
     lines += ["", "## Ranking: strong leak gets the larger share", ""]
     for strong, weak in (("dup", "proxy"), ("proxy", "dup")):
