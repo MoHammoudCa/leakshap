@@ -41,6 +41,7 @@ TITLES = {
     "S15": "An ID column kept as a feature",
     "S16": "Rows copied or augmented before the split",
 }
+MEASURED = ("S1", "S2", "S3")     # the leaks an audit can run both ways (core/sensitivity.py)
 BY_KIND = {"preprocess": "S1", "select": "S2", "resample": "S4", "stat": "S6", "target_encode": "S7", "copy": "S16"}
 FIXES = {
     "S1": "Split first. Fit the step on the training rows only and apply it to the test rows, or put it in a "
@@ -86,14 +87,16 @@ class ScriptFinding:
     message: str
     fix: str
     column: str | None = None     # the column the finding is about, when there is one
+    step: str | None = None       # S1 to S3: the step that was fitted too early, such as "StandardScaler"
 
     @property
     def title(self) -> str:
         return TITLES[self.rule]
 
 
-def finding(rule: str, line: int, message: str, level: str = "found", column: str | None = None) -> ScriptFinding:
-    return ScriptFinding(rule, LEAKS[rule], level, line, message, FIXES[rule], column)
+def finding(rule: str, line: int, message: str, level: str = "found", column: str | None = None,
+            step: str | None = None) -> ScriptFinding:
+    return ScriptFinding(rule, LEAKS[rule], level, line, message, FIXES[rule], column, step)
 
 
 def describe(learned: Learned) -> str:
@@ -106,14 +109,16 @@ def apply(flow: Flow) -> list[ScriptFinding]:
     found: dict[tuple, ScriptFinding] = {}
     seen: set[Learned] = set()
 
-    def report(rule: str, line: int, message: str, level: str = "found", column: str | None = None) -> None:
-        found.setdefault((rule, line, column), finding(rule, line, message, level, column))
+    def report(rule: str, line: int, message: str, level: str = "found", column: str | None = None,
+               step: str | None = None) -> None:
+        found.setdefault((rule, line, column), finding(rule, line, message, level, column, step))
 
     def from_learned(learned: Learned, rule: str, after: str) -> None:
         if learned in seen:
             return
         seen.add(learned)
-        report(rule, learned.line, f"{describe(learned)}, {after}.")
+        report(rule, learned.line, f"{describe(learned)}, {after}.",
+               step=learned.name if rule in MEASURED else None)
 
     def learned_in(event: Event) -> list[Learned]:
         return sorted((item for item in event.value.learned if item.kind in BY_KIND), key=lambda item: item.line)
