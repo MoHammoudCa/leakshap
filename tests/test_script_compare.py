@@ -105,3 +105,73 @@ def test_a_run_with_leakdeflator_alone(tmp_path):
     # the leak is a scaler fitted before the split: a preprocessing leak, and no overlap leak
     assert "| leakdeflator | 1 of 1 | 0 of 1 | 0 of 1 | 0 of 1 | 0 |" in text
     assert "## Yang et al.'s test files" in text
+
+
+# ---- the second outside set: Yang et al.'s 100 hand-labelled notebooks
+
+def notebook(code: str) -> str:
+    import json
+
+    return json.dumps({"cells": [{"cell_type": "code", "source": code.splitlines(keepends=True)}],
+                       "metadata": {}, "nbformat": 4, "nbformat_minor": 5})
+
+
+def crawler_clone(folder: Path) -> Path:
+    """A stand-in for github.com/malusamayo/GitHubAPI-Crawler with three notebooks."""
+    import zipfile
+
+    materials = folder / "evaluation_materials"
+    materials.mkdir(parents=True)
+    (materials / "ground-truth.csv").write_text(
+        "nb,model,pre,overlap,multi,\n"
+        "GitHub-data/notebooks/2021-09-05/nb_1.py,Y,Y (StandardScaler),N,N,,TRUE,\n"
+        "GitHub-data/notebooks/2021-09-05/nb_2.py,Y,N,N,N,,FALSE,\n"
+        "GitHub-data/notebooks/2021-09-07/nb_3.py,N,,,,,,\n", encoding="utf-8")
+    (materials / "analysis-result.csv").write_text(
+        ",nb,msg,model,pre,overlap,multi\n"
+        "0,GitHub-data/notebooks/2021-09-05/nb_1.py,Success!,True,True,False,False\n"
+        "1,GitHub-data/notebooks/2021-09-05/nb_2.py,Success!,True,False,False,True\n", encoding="utf-8")
+    with zipfile.ZipFile(materials / "sample-notebooks.zip", "w") as archive:
+        archive.writestr("sample_notebooks/2021-09-05-nb_1.ipynb", notebook(script_cases.cases("S1", "leaky")[0].text))
+        archive.writestr("sample_notebooks/2021-09-05-nb_1.html", "<html>their results</html>")
+        archive.writestr("sample_notebooks/2021-09-05-nb_2.ipynb", notebook(script_cases.cases("S1", "clean")[0].text))
+        archive.writestr("sample_notebooks/2021-09-07-nb_3.ipynb", notebook("print 'python 2'\n"))
+    return folder
+
+
+def test_the_hand_labels_of_the_sample_are_read(tmp_path):
+    assert compare.sample_name("GitHub-data/notebooks/2021-09-05/nb_1244.py") == "2021-09-05-nb_1244"
+    labels = compare.sample_labels(crawler_clone(tmp_path))
+    assert labels["2021-09-05-nb_1"] == {"preprocessing": True, "overlap": False, "multi": False}
+    assert labels["2021-09-07-nb_3"] == {"preprocessing": False, "overlap": False, "multi": False}     # no model
+
+
+def test_the_sample_is_run_as_python_files_and_summarised(tmp_path):
+    clone = crawler_clone(tmp_path / "crawler")
+    scripts = compare.sample_scripts(clone, tmp_path / "scripts")
+    assert [s["name"] for s in scripts] == ["2021-09-05-nb_1", "2021-09-05-nb_2", "2021-09-07-nb_3"]
+    assert [s["unreadable"] for s in scripts] == [False, False, True]
+    assert not list((tmp_path / "scripts").rglob("*.html"))            # their own results are not unpacked
+
+    runs = compare.run_all(scripts, ["leakdeflator"], tmp_path / "raw", jobs=1)
+    runs = pd.concat([runs, compare.reported_by_yang(clone, scripts)], ignore_index=True)
+    ours = runs[runs["tool"] == "leakdeflator"].set_index("name")
+    assert ours.loc["2021-09-05-nb_1", "says_preprocessing"] and not ours.loc["2021-09-05-nb_2", "says_preprocessing"]
+    assert ours.loc["2021-09-07-nb_3", "failed"] and not ours.loc["2021-09-07-nb_3", "says_preprocessing"]
+    theirs = runs[runs["tool"] == compare.REPORTED].set_index("name")
+    assert theirs.loc["2021-09-05-nb_2", "says_multi"] and theirs.loc["2021-09-07-nb_3", "failed"]
+
+    text = compare.summarise(runs, ["leakdeflator"])
+    assert "## The 100 notebooks Yang et al. labelled by hand" in text
+    assert "| leakdeflator | 1 of 1 | 0 of 2 | 0 of 0 | 0 of 3 | 0 of 0 | 0 of 3 | 1 |" in text
+    assert f"| {compare.REPORTED} | 1 of 1 | 0 of 2 | 0 of 0 | 0 of 3 | 0 of 0 | 1 of 3 | 1 |" in text
+
+
+def test_the_reader_of_the_first_run_is_a_tool_of_its_own(tmp_path, monkeypatch):
+    monkeypatch.setenv("LEAKBENCH_SCRIPT_TOOLS", str(tmp_path))
+    assert not script_tools.installed(script_tools.FIRST_RUN)
+    package = tmp_path / script_tools.FIRST_RUN / "script_first_run"
+    package.mkdir(parents=True)
+    (package / "__init__.py").write_text("def check(path):\n    return []\n")
+    assert script_tools.installed(script_tools.FIRST_RUN)
+    assert script_tools.flags(script_tools.FIRST_RUN, tmp_path / "x.py") == []
