@@ -9,12 +9,16 @@ import numpy as np
 import pandas as pd
 
 from leakdeflator.core.detectors import (
+    ColumnDropDetector,
     ExactDuplicateDetector,
     batch_confounding,
     GroupLeakageDetector,
     HiddenGroupDetector,
+    IdLeakageDetector,
+    MissingnessProxyDetector,
     NearDuplicateDetector,
     OversamplingDetector,
+    TargetEncodingDetector,
     TargetProxyDetector,
     TemporalLeakageDetector,
 )
@@ -54,6 +58,9 @@ def scaled_progress(progress, start: float, end: float):
         return None
     return lambda fraction, message: progress(start + (end - start) * fraction, message)
 
+
+# leaks that sit in one column; a column is given to the first of these checks that flags it
+COLUMN_LEAKS = ("target_encoding", "id_leakage", "missingness_proxy", "target_proxy")
 
 ESTIMANDS = {
     "own_work": "own work: a reference model retrained after every fix",
@@ -125,6 +132,7 @@ class ProxySideCheck:
     delta: float
     delta_ci: tuple
     label: str = "stand-in model trained on the authors' split, outside the Shapley attribution"
+    what: str = "Target proxies"   # "Flagged features" when an ID or an emptiness column is among them
 
     def to_dict(self) -> dict:
         return json_safe({"columns": self.columns, "metric": self.metric, "model": self.model,
@@ -473,13 +481,32 @@ class Audit:
             detectors.append(TemporalLeakageDetector(gap=temporal_gap, date_format=date_format))
         if self.task != "regression":
             detectors.append(OversamplingDetector())
-        # in reviewer-filter, proxies are flagged for the side check; they cannot join the game there
-        detectors.append(TargetProxyDetector(confirmed=[]))
+        # A column gets one explanation. These run in order, and each leaves out the columns
+        # an earlier one claimed: an encoding, then an identifier, then emptiness, then a proxy.
+        # In reviewer-filter they are flagged for the side check; they cannot join the game there.
+        encoding = TargetEncodingDetector()
+        detectors += [encoding, IdLeakageDetector(confirmed=[]),
+                      MissingnessProxyDetector(confirmed=[]), TargetProxyDetector(confirmed=[])]
         for detector in detectors:
             detector.task = self.task
 
+        # The encoding check runs first: an encoded column is the same for every row of a category,
+        # and the hidden-group check must not read that as one entity measured several times.
+        encoded = encoding.detect(self.state)
+        derived = frozenset(encoded.details["flagged"]) | frozenset(encoded.details["built_correctly"])
+
         self.detectors = {d.leak_type: d for d in detectors}
-        self.findings = {d.leak_type: d.detect(self.state) for d in detectors}
+        self.findings = {}
+        claimed: set[str] = set()
+        for detector in detectors:
+            if isinstance(detector, ColumnDropDetector):
+                detector.exclude = frozenset(claimed)
+            if isinstance(detector, HiddenGroupDetector):
+                detector.ignore = derived
+            finding = encoded if detector is encoding else detector.detect(self.state)
+            self.findings[detector.leak_type] = finding
+            if detector.leak_type in COLUMN_LEAKS:
+                claimed.update(finding.details["flagged"])
         if batch_col is not None:
             self.findings["batch_confounding"] = batch_confounding(self.state, batch_col)
         self.settings["near_ratio"] = near_ratio
@@ -489,25 +516,44 @@ class Audit:
         return list(self.findings.values())
 
     def confirm_proxies(self, columns) -> None:
-        """Record which flagged target-proxy columns the user wants to drop."""
-        detector = self.detectors.get("target_proxy")
-        if detector is None:
+        """Record which flagged columns the user wants to drop.
+
+        The columns may come from the target-proxy, the ID-leakage or the missingness
+        check; each goes to the detector that flagged it. A feature no check flagged is
+        treated as a target proxy, as before.
+        """
+        confirmable = self.confirmable()
+        if "target_proxy" not in confirmable:
             if columns:
                 raise InputError("Run detect() before confirming target proxies.")
             return
         unknown = [c for c in columns if c not in self.state.feature_columns]
         if unknown:
             raise InputError(f"Not feature columns: {', '.join(unknown)}.")
-        detector.confirmed = list(columns)
+        owner = {c: name for name in confirmable for c in self.findings[name].details.get("flagged", [])}
+        for name, detector in confirmable.items():
+            detector.confirmed = [c for c in columns if owner.get(c, "target_proxy") == name]
         self.settings["confirmed_proxies"] = list(columns)
         self.proxy_check = None  # a side check belongs to the columns it was run with
+
+    def confirmable(self) -> dict:
+        """The detectors whose flagged columns wait for the user's confirmation."""
+        return {name: d for name, d in self.detectors.items() if isinstance(d, ColumnDropDetector)}
+
+    def flagged_columns(self) -> dict[str, str]:
+        """Every column waiting for confirmation, with the leak type that flagged it."""
+        return {c: name for name in self.confirmable() for c in self.findings[name].details.get("flagged", [])}
+
+    def confirmed_columns(self) -> list[str]:
+        """The columns the user confirmed, over all the checks that ask for confirmation."""
+        return [c for d in self.confirmable().values() for c in (d.confirmed or [])]
 
     def _players(self):
         if not self.findings:
             self.detect()
         active = []
         for name, detector in self.detectors.items():
-            if name == "target_proxy":
+            if isinstance(detector, ColumnDropDetector):
                 if detector.confirmed:
                     active.append(detector)
             elif self.findings[name].detected:
@@ -674,19 +720,21 @@ class Audit:
         if self.estimand != "reviewer_filter":
             raise InputError("The proxy side check is for reviews with a predictions file; elsewhere confirmed "
                              "proxies are part of the Shapley attribution.")
-        detector = self.detectors.get("target_proxy")
-        if detector is None or not detector.confirmed:
+        confirmed = self.confirmed_columns()
+        if not confirmed:
             raise InputError("Confirm the target proxies to check first (confirm_proxies).")
         name = self.settings.get("metric") or (self.review_info.metric if self.review_info else "auto")
         metric = get_metric(name, self.task)
         model = model or self.settings.get("model", "boosting")
         with_proxies = fit_predict(self.state, self.task, model)
-        without = fit_predict(detector.fix(self.state), self.task, model)
+        without = fit_predict(self.state.without_features(confirmed), self.task, model)
         units, _ = self.bootstrap_units(self.settings.get("ci_unit", "auto"))
         delta, delta_ci = paired_difference(metric, with_proxies, without, self.state, units, n_boot,
                                             stratify=self.task != "regression")
-        self.proxy_check = ProxySideCheck(list(detector.confirmed), metric.name, model, metric(with_proxies),
-                                          metric(without), delta, delta_ci)
+        only_proxies = confirmed == list(self.detectors["target_proxy"].confirmed or [])
+        self.proxy_check = ProxySideCheck(confirmed, metric.name, model, metric(with_proxies),
+                                          metric(without), delta, delta_ci,
+                                          what="Target proxies" if only_proxies else "Flagged features")
         return self.proxy_check
 
     def preprocessing_sensitivity(self, k: int = 20, n_boot: int = 500):

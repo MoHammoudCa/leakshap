@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from dataclasses import replace
+from dataclasses import dataclass, replace
 
 import numpy as np
 import pandas as pd
@@ -28,7 +28,8 @@ class Detector:
 
     `kind` says what the fix does:
     "test_filter" removes test rows, "resplit" makes a new split, "feature_drop" removes
-    columns, "train_filter" removes training rows. Only test filters work without retraining.
+    columns, "feature_fix" rebuilds a column, "train_filter" removes training rows. Only
+    test filters work without retraining.
 
     `task` is the audit's task ("binary", "multiclass" or "regression"). The audit sets it;
     a detector used on its own guesses it from the target.
@@ -322,6 +323,10 @@ class HiddenGroupDetector(GroupLeakageDetector):
         self.min_groups = min_groups
         self.max_candidates = max_candidates
         self.max_rows = max_rows
+        # Columns left out when rows are compared. The audit puts target encodings here: rows of one
+        # category share the encoded value because it was computed from the category, not because the
+        # same entity was measured twice.
+        self.ignore: frozenset = frozenset()
         self._cache = {}
 
     @staticmethod
@@ -398,12 +403,12 @@ class HiddenGroupDetector(GroupLeakageDetector):
 
     def search(self, state: AuditState) -> dict | None:
         """Find the best hidden ID: its columns, lift and number of groups (or None)."""
-        cache_key = (id(state.data), state.seed)
+        cache_key = (id(state.data), state.seed, self.ignore)
         if cache_key in self._cache:
             return self._cache[cache_key]
 
         candidates = self._candidates(state)
-        others = [c for c in state.feature_columns if c not in candidates]
+        others = [c for c in state.feature_columns if c not in candidates and c not in self.ignore]
         numeric = state.data[others].select_dtypes(include="number")
         if not candidates or numeric.shape[1] == 0:
             self._cache[cache_key] = None
@@ -622,7 +627,103 @@ def skill(score: float, task: str) -> float:
     return score if task == "regression" else (score - 0.5) / 0.5
 
 
-class TargetProxyDetector(Detector):
+def encode_alone(series: pd.Series) -> np.ndarray:
+    """One feature as model input: numbers plus a missing flag, or text as category codes."""
+    col = prepare_features(series.to_frame()).iloc[:, 0]
+    if pd.api.types.is_numeric_dtype(col):
+        values = col.to_numpy(dtype=float)
+        missing = np.isnan(values)
+        fill = np.nanmedian(values) if (~missing).any() else 0.0
+        return np.column_stack([np.where(missing, fill, values), missing])
+    codes = pd.Categorical(col.astype(str).where(col.notna(), "<missing>")).codes
+    return codes.reshape(-1, 1).astype(float)
+
+
+@dataclass
+class AloneCheck:
+    """Scores one input alone against the target: a small tree, cross-validated on training rows.
+
+    The folds follow the group column when there is one, so an entity never sits on both
+    sides of a fold. `scoring` is "r2", "roc_auc" or "roc_auc_ovr".
+    """
+
+    rows: np.ndarray
+    y: np.ndarray
+    task: str
+    cv: object
+    groups: np.ndarray | None
+    scoring: str
+    tree: object
+    seed: int
+
+    def score(self, X: np.ndarray, y: np.ndarray | None = None, scoring: str | None = None) -> float:
+        y = self.y if y is None else y
+        return float(np.mean(cross_val_score(self.tree, X, y, groups=self.groups, cv=self.cv,
+                                             scoring=scoring or self.scoring)))
+
+
+def alone_check(state: AuditState, detector: Detector, max_rows: int = 20000) -> AloneCheck | None:
+    """Set up the single-input check, or None when a class has too few rows to cross-validate."""
+    rows = state.train_idx
+    if len(rows) > max_rows:
+        rows = np.sort(state.rng(STREAM_DETECT).choice(rows, size=max_rows, replace=False))
+    y = state.data[state.target].to_numpy()[rows]
+    task = detector.task_of(y)
+    seed = state.child_seed(STREAM_DETECT)
+    leaf = max(1, min(20, len(rows) // 20))
+    groups = state.data[state.group_col].to_numpy()[rows] if state.group_col else None
+    if groups is not None and len(np.unique(groups)) < 2:
+        groups = None
+
+    if task == "regression":
+        cv = KFold(n_splits=min(5, len(rows)), shuffle=True, random_state=seed)
+        scoring = "r2"
+        tree = DecisionTreeRegressor(max_depth=4, min_samples_leaf=leaf, random_state=seed)
+    else:
+        smallest_class = int(pd.Series(y).value_counts().min())
+        if smallest_class < 2:
+            return None
+        cv = StratifiedKFold(n_splits=min(5, smallest_class), shuffle=True, random_state=seed)
+        scoring = "roc_auc" if task == "binary" else "roc_auc_ovr"
+        tree = DecisionTreeClassifier(max_depth=4, min_samples_leaf=leaf, random_state=seed)
+
+    if groups is not None:
+        n_splits = min(5, len(np.unique(groups)))
+        if task == "regression":
+            cv = GroupKFold(n_splits=n_splits)
+        else:
+            cv = StratifiedGroupKFold(n_splits=min(n_splits, smallest_class), shuffle=True, random_state=seed)
+    return AloneCheck(rows, y, task, cv, groups, scoring, tree, seed)
+
+
+class ColumnDropDetector(Detector):
+    """A detector whose fix drops columns the user has confirmed.
+
+    Its flags are review requests. `confirmed` holds the user's choice; while it is None
+    (a detector used on its own), the fix drops every flagged column. `exclude` names
+    columns another detector has already claimed, so a column gets one explanation.
+    """
+
+    kind = "feature_drop"
+    supports_filter = False
+    needs_confirmation = True
+    confirmed: list | None = None
+    exclude: frozenset = frozenset()
+
+    def scores(self, state: AuditState) -> dict:
+        raise NotImplementedError
+
+    def columns_to_drop(self, state: AuditState) -> list[str]:
+        if self.confirmed is not None:
+            return [c for c in self.confirmed if c in state.data.columns]
+        return self.scores(state)["flagged"]
+
+    def fix(self, state: AuditState) -> AuditState:
+        columns = self.columns_to_drop(state)
+        return state.without_features(columns) if columns else state
+
+
+class TargetProxyDetector(ColumnDropDetector):
     """Features that predict the target almost perfectly on their own.
 
     Each feature is scored alone with a small decision tree and 5-fold cross-validation,
@@ -636,8 +737,6 @@ class TargetProxyDetector(Detector):
     """
 
     leak_type = "target_proxy"
-    kind = "feature_drop"
-    supports_filter = False
 
     def __init__(
         self,
@@ -662,18 +761,6 @@ class TargetProxyDetector(Detector):
         self.max_tree_features = max_tree_features
 
     @staticmethod
-    def _encode(series: pd.Series) -> np.ndarray:
-        """One feature as model input: numbers plus a missing flag, or text as category codes."""
-        col = prepare_features(series.to_frame()).iloc[:, 0]
-        if pd.api.types.is_numeric_dtype(col):
-            values = col.to_numpy(dtype=float)
-            missing = np.isnan(values)
-            fill = np.nanmedian(values) if (~missing).any() else 0.0
-            return np.column_stack([np.where(missing, fill, values), missing])
-        codes = pd.Categorical(col.astype(str).where(col.notna(), "<missing>")).codes
-        return codes.reshape(-1, 1).astype(float)
-
-    @staticmethod
     def quick_score(x: np.ndarray, y: np.ndarray, task: str) -> float:
         """A fast 0-to-1 proxy score: rank AUC distance from 0.5, or |Spearman correlation|.
 
@@ -692,40 +779,16 @@ class TargetProxyDetector(Detector):
 
     def scores(self, state: AuditState) -> dict:
         """Score each feature alone; return the scores, the full-model score and the flagged columns."""
-        rows = state.train_idx
-        if len(rows) > self.max_rows:
-            rows = np.sort(state.rng(STREAM_DETECT).choice(rows, size=self.max_rows, replace=False))
-        y = state.data[state.target].to_numpy()[rows]
-        task = self.task_of(y)
-        seed = state.child_seed(STREAM_DETECT)
-        leaf = max(1, min(20, len(rows) // 20))
-        groups = state.data[state.group_col].to_numpy()[rows] if state.group_col else None
-        if groups is not None and len(np.unique(groups)) < 2:
-            groups = None
+        check = alone_check(state, self, self.max_rows)
+        if check is None:
+            return {"scores": {}, "full": None, "flagged": [], "metric": None, "screened_out": [],
+                    "top_features": {}}
+        rows, y, task, seed = check.rows, check.y, check.task, check.seed
+        scoring, cv, groups = check.scoring, check.cv, check.groups
+        threshold = self.r2_threshold if task == "regression" else self.auc_threshold
 
-        if task == "regression":
-            cv = KFold(n_splits=min(5, len(rows)), shuffle=True, random_state=seed)
-            scoring = "r2"
-            tree = DecisionTreeRegressor(max_depth=4, min_samples_leaf=leaf, random_state=seed)
-            threshold = self.r2_threshold
-        else:
-            smallest_class = int(pd.Series(y).value_counts().min())
-            if smallest_class < 2:
-                return {"scores": {}, "full": None, "flagged": [], "metric": None, "screened_out": [],
-                        "top_features": {}}
-            cv = StratifiedKFold(n_splits=min(5, smallest_class), shuffle=True, random_state=seed)
-            scoring = "roc_auc" if task == "binary" else "roc_auc_ovr"
-            tree = DecisionTreeClassifier(max_depth=4, min_samples_leaf=leaf, random_state=seed)
-            threshold = self.auc_threshold
-
-        if groups is not None:
-            n_splits = min(5, len(np.unique(groups)))
-            if task == "regression":
-                cv = GroupKFold(n_splits=n_splits)
-            else:
-                cv = StratifiedGroupKFold(n_splits=min(n_splits, smallest_class), shuffle=True, random_state=seed)
-
-        encoded = {col: self._encode(state.data[col].iloc[rows]) for col in state.feature_columns}
+        encoded = {col: encode_alone(state.data[col].iloc[rows]) for col in state.feature_columns
+                   if col not in self.exclude}
         to_check = list(encoded)
         if len(to_check) > self.max_tree_features:
             quick = {col: self.quick_score(X, y, task) for col, X in encoded.items()}
@@ -733,7 +796,7 @@ class TargetProxyDetector(Detector):
 
         per_feature = {}
         for col in to_check:
-            per_feature[col] = float(np.mean(cross_val_score(tree, encoded[col], y, groups=groups, cv=cv, scoring=scoring)))
+            per_feature[col] = check.score(encoded[col])
 
         full = None
         if self.check_full_model and state.feature_columns:
@@ -766,14 +829,379 @@ class TargetProxyDetector(Detector):
         message = f"{len(flagged)} feature(s) predict the target almost on their own: {names}. Check whether each one is available at prediction time before dropping it."
         return Finding(self.leak_type, True, len(flagged), 0.0, message, result)
 
-    def columns_to_drop(self, state: AuditState) -> list[str]:
-        if self.confirmed is not None:
-            return [c for c in self.confirmed if c in state.data.columns]
-        return self.scores(state)["flagged"]
+def score_words(scoring: str, score: float) -> str:
+    return f"{'R²' if scoring == 'r2' else 'AUC'} {score:.2f}"
+
+
+class MissingnessProxyDetector(ColumnDropDetector):
+    """Columns where the fact that a cell is empty predicts the target.
+
+    A lab test ordered only when the disease is suspected is empty for most healthy
+    patients: a model can read the outcome from the emptiness. For each feature with at
+    least `min_cells` empty and `min_cells` filled training cells, the empty/filled flag
+    is scored alone, like a target proxy. It is flagged at `auc_threshold` (or
+    `r2_threshold` for a numeric target), far below the proxy thresholds, because a flag
+    with two values cannot reach them. With more than two classes the flag is scored for
+    each class against the rest and the best class counts: a value missing for one class
+    only is a leak for that class, however many other classes there are. Emptiness can be
+    legitimate (the value is missing for the same reason when the model is used), so the
+    user confirms what to drop.
+    """
+
+    leak_type = "missingness_proxy"
+
+    def __init__(self, auc_threshold: float = 0.75, r2_threshold: float = 0.25, min_cells: int = 20,
+                 confirmed=None, max_rows: int = 20000) -> None:
+        self.auc_threshold = auc_threshold
+        self.r2_threshold = r2_threshold
+        self.min_cells = min_cells
+        self.confirmed = list(confirmed) if confirmed is not None else None
+        self.max_rows = max_rows
+
+    @staticmethod
+    def profile(empty: np.ndarray, y: np.ndarray, task: str) -> dict:
+        """Where the empty cells are: the share of empty cells per class, or the mean target with and without."""
+        if task == "regression":
+            y = y.astype(float)
+            return {"mean_target_when_empty": float(y[empty].mean()), "mean_target_when_filled": float(y[~empty].mean())}
+        return {"empty_share_by_class": {str(c): float(empty[y == c].mean()) for c in pd.unique(y)}}
+
+    def scores(self, state: AuditState) -> dict:
+        check = alone_check(state, self, self.max_rows)
+        if check is None:
+            return {"scores": {}, "flagged": [], "metric": None, "profiles": {}}
+        threshold = self.r2_threshold if check.task == "regression" else self.auc_threshold
+        scores, profiles = {}, {}
+        for col in state.feature_columns:
+            if col in self.exclude:
+                continue
+            empty = state.data[col].isna().to_numpy()[check.rows]
+            if empty.sum() < self.min_cells or (~empty).sum() < self.min_cells:
+                continue
+            flag = empty.reshape(-1, 1).astype(float)
+            if check.task == "multiclass":
+                scores[col] = max(check.score(flag, check.y == c, scoring="roc_auc") for c in pd.unique(check.y))
+            else:
+                scores[col] = check.score(flag)
+            profiles[col] = self.profile(empty, check.y, check.task)
+        flagged = [col for col, score in scores.items() if score >= threshold]
+        metric = "roc_auc, best class against the rest" if check.task == "multiclass" else check.scoring
+        return {"scores": scores, "flagged": flagged, "metric": metric, "threshold": threshold, "profiles": profiles}
+
+    @staticmethod
+    def describe(col: str, profile: dict) -> str:
+        by_class = profile.get("empty_share_by_class")
+        if by_class is None:
+            return (f"'{col}' (mean target {profile['mean_target_when_empty']:.3g} when empty, "
+                    f"{profile['mean_target_when_filled']:.3g} when filled)")
+        shares = sorted(by_class.items(), key=lambda item: -item[1])
+        parts = ", ".join(f"{share:.0%} of class {name}" for name, share in (shares[0], shares[-1]))
+        return f"'{col}' (empty for {parts})"
+
+    def detect(self, state: AuditState) -> Finding:
+        result = self.scores(state)
+        flagged = result["flagged"]
+        if not flagged:
+            return self._no_leak("No column's empty cells predict the target.", **result)
+        names = "; ".join(self.describe(col, result["profiles"][col]) for col in flagged)
+        message = (f"In {len(flagged)} column(s), whether a cell is empty predicts the target: {names}. "
+                   "Check whether the value is missing for the same reason when the model is used, before dropping it.")
+        return Finding(self.leak_type, True, len(flagged), 0.0, message, result)
+
+
+def id_like(series: pd.Series, min_distinct: float = 0.95) -> bool:
+    """Whether a column looks like a record identifier and not like a measurement.
+
+    Nearly every value is different, and the values are text or whole numbers. Whole
+    numbers must also be dense (few gaps, like 1..n) or follow the file's order, which
+    record numbers do and measurements such as an income do not.
+    """
+    values = series.dropna()
+    if len(values) < 2 or values.nunique() < min_distinct * len(values):
+        return False
+    if pd.api.types.is_bool_dtype(values) or pd.api.types.is_datetime64_any_dtype(values):
+        return False
+    if not pd.api.types.is_numeric_dtype(values):
+        return True
+    numbers = values.to_numpy(dtype=float)
+    if not np.all(numbers == np.round(numbers)):
+        return False
+    dense = numbers.max() - numbers.min() + 1 <= 2 * len(np.unique(numbers))
+    steps = np.diff(numbers)
+    return bool(dense or np.all(steps > 0) or np.all(steps < 0))
+
+
+class IdLeakageDetector(ColumnDropDetector):
+    """Record identifiers that predict the target.
+
+    An identifier should carry no information. When case files are numbered before
+    control files, or a sample name starts with its class, a model can read the outcome
+    from it. Each ID-like feature (see `id_like`) is scored alone, like a target proxy,
+    and flagged when it reaches `auc_threshold` (or `r2_threshold`) and beats every one
+    of `n_shuffles` runs with the target shuffled. The bar is low on purpose: any real
+    skill is suspicious for an ID.
+
+    The column marked as the row ID is not a model input here, so it is never a leak in
+    LeakDeflator's own model. It is still scored, and the finding says so when it
+    predicts the target, because a model that used it would be inflated.
+    """
+
+    leak_type = "id_leakage"
+
+    def __init__(self, auc_threshold: float = 0.60, r2_threshold: float = 0.10, n_shuffles: int = 20,
+                 confirmed=None, max_rows: int = 20000) -> None:
+        self.auc_threshold = auc_threshold
+        self.r2_threshold = r2_threshold
+        self.n_shuffles = n_shuffles
+        self.confirmed = list(confirmed) if confirmed is not None else None
+        self.max_rows = max_rows
+
+    def predicts_target(self, check: AloneCheck, X: np.ndarray, score: float, state: AuditState) -> bool:
+        threshold = self.r2_threshold if check.task == "regression" else self.auc_threshold
+        if not score >= threshold:
+            return False
+        rng = state.rng(STREAM_DETECT)
+        shuffled = [check.score(X, rng.permutation(check.y)) for _ in range(self.n_shuffles)]
+        return score > max(shuffled)
+
+    def scores(self, state: AuditState) -> dict:
+        check = alone_check(state, self, self.max_rows)
+        empty = {"scores": {}, "flagged": [], "candidates": [], "metric": None, "marked_id": None}
+        if check is None:
+            return empty
+        candidates = [col for col in state.feature_columns if col not in self.exclude and id_like(state.data[col])]
+        scores, flagged = {}, []
+        for col in candidates:
+            X = encode_alone(state.data[col].iloc[check.rows])
+            scores[col] = check.score(X)
+            if self.predicts_target(check, X, scores[col], state):
+                flagged.append(col)
+        marked = None
+        if state.id_col:
+            X = encode_alone(state.data[state.id_col].iloc[check.rows])
+            score = check.score(X)
+            marked = {"column": state.id_col, "score": score,
+                      "predicts_target": self.predicts_target(check, X, score, state)}
+        return {"scores": scores, "flagged": flagged, "candidates": candidates, "metric": check.scoring,
+                "marked_id": marked}
+
+    def detect(self, state: AuditState) -> Finding:
+        result = self.scores(state)
+        flagged, marked = result["flagged"], result["marked_id"]
+        note = ""
+        if marked and marked["predicts_target"]:
+            note = (f" The row-ID column '{marked['column']}' predicts the target "
+                    f"({score_words(result['metric'], marked['score'])}). LeakDeflator's model does not use it; "
+                    "a model that used it would be inflated.")
+        if not flagged:
+            return self._no_leak("No identifier column used as a feature predicts the target." + note, **result)
+        names = ", ".join(f"'{col}' ({score_words(result['metric'], result['scores'][col])})" for col in flagged)
+        message = (f"{len(flagged)} identifier column(s) predict the target: {names}. An identifier should carry "
+                   "no information about the outcome; drop it unless you can explain why it does." + note)
+        return Finding(self.leak_type, True, len(flagged), 0.0, message, result)
+
+
+class TargetEncodingDetector(Detector):
+    """Target encoding (the mean target per category) computed with the test rows included.
+
+    Rows of one category share one encoded value, so the feature's own values give the
+    groups back. The fingerprint: group the rows by the feature's value; if each group's
+    mean target over ALL rows equals that value, the encoding used the test rows, and
+    every test row's feature contains its own label. If the means over TRAINING rows
+    equal it, the encoding was built correctly. Only groups where the target varies are
+    compared, so a plain copy of the target (a proxy) is not taken for an encoding. The
+    comparison allows for the precision the file was saved with.
+
+    A feature the target simply follows (last year's count, a calibrated risk score) also
+    matches its group means, but it matches them with or without the test rows. So three
+    things are asked: the all-rows means reproduce at least `min_match` of the rows; at
+    least `min_groups` groups are reproduced, so one large group cannot carry the match;
+    and of those groups, the training-rows means reproduce fewer than `max_other_match`,
+    so the test labels must have changed the column. That last share is counted in groups
+    because averages of a 0/1 target are simple fractions, and a large group can equal its
+    training mean by coincidence. The same rule, turned round, recognises an encoding
+    built correctly.
+
+    The fix rebuilds the column from training rows: test rows get their category's
+    training mean, training rows an out-of-fold value. That needs the category column,
+    which is searched among the other columns. When the file no longer has it, the
+    categories cannot be recovered (grouping by the leaked value would keep the leak),
+    so the column is dropped and the corrected score is a lower bound.
+
+    Smoothed, leave-one-out and ordered encodings do not match this fingerprint.
+    """
+
+    leak_type = "target_encoding"
+    kind = "feature_fix"
+    supports_filter = False
+
+    def __init__(self, min_match: float = 0.95, max_other_match: float = 0.5, min_groups: int = 5,
+                 n_folds: int = 5) -> None:
+        self.min_match = min_match
+        self.max_other_match = max_other_match
+        self.min_groups = min_groups
+        self.n_folds = n_folds
+        self.columns: dict | None = None
+
+    def targets(self, state: AuditState) -> dict:
+        """What an encoding could average: the numeric target, or one 0/1 flag per class."""
+        y = state.data[state.target]
+        if self.task_of(y.to_numpy()[state.train_idx]) == "regression":
+            return {None: y.to_numpy(dtype=float)}
+        return {c: (y == c).to_numpy(dtype=float) for c in pd.unique(y.dropna())}
+
+    @staticmethod
+    def group_means(codes: np.ndarray, t: np.ndarray, rows: np.ndarray, n: int) -> tuple[np.ndarray, np.ndarray]:
+        """Mean of `t` per group over `rows` (NaN where a group has none of them), and the group sizes."""
+        counts = np.bincount(codes[rows], minlength=n)
+        sums = np.bincount(codes[rows], weights=t[rows], minlength=n)
+        with np.errstate(invalid="ignore", divide="ignore"):
+            return sums / counts, counts
+
+    def fingerprint(self, f: np.ndarray, t: np.ndarray, state: AuditState, tol: float) -> dict | None:
+        """How well `f` matches the group means of `t` over all rows and over training rows."""
+        rows = np.concatenate([state.train_idx, state.test_idx])
+        rows = rows[np.isfinite(f[rows]) & np.isfinite(t[rows])]
+        train = rows[np.isin(rows, state.train_idx)]
+        codes = np.full(len(f), -1)
+        codes[rows], uniques = pd.factorize(f[rows])
+        n = len(uniques)
+        if n < self.min_groups or n == len(rows) or len(train) == 0:
+            return None
+
+        low = np.full(n, np.inf)
+        high = np.full(n, -np.inf)
+        np.minimum.at(low, codes[rows], t[rows])
+        np.maximum.at(high, codes[rows], t[rows])
+        varies = high > low
+        if varies.sum() < self.min_groups:
+            return None
+
+        all_mean, counts = self.group_means(codes, t, rows, n)
+        train_mean, train_count = self.group_means(codes, t, train, n)
+        prior = t[train].mean()
+        with np.errstate(invalid="ignore"):
+            by_all = varies & (np.abs(uniques - all_mean) <= tol)
+            by_train = varies & (((train_count > 0) & (np.abs(uniques - train_mean) <= tol))
+                                 | (np.abs(uniques - prior) <= tol))
+        size = counts[varies].sum()
+
+        def among(matched: np.ndarray, other: np.ndarray) -> float:
+            return float(other[matched].mean()) if matched.any() else 1.0
+
+        return {"match_all_rows": float(counts[by_all].sum() / size),
+                "match_training_rows": float(counts[by_train].sum() / size),
+                "groups_matching_all_rows": int(by_all.sum()), "groups_matching_training_rows": int(by_train.sum()),
+                "training_match_among_all": among(by_all, by_train), "all_match_among_training": among(by_train, by_all),
+                "n_groups": int(n)}
+
+    def source_column(self, col: str, f: np.ndarray, t: np.ndarray, state: AuditState, tol: float) -> str | None:
+        """The category column the encoding was computed from, if the file still has it."""
+        rows = np.concatenate([state.train_idx, state.test_idx])
+        rows = rows[np.isfinite(f[rows])]
+        for other in state.data.columns:
+            if other in (col, state.target):
+                continue
+            values = state.data[other]
+            if pd.api.types.is_float_dtype(values) and not np.all(values.dropna() == values.dropna().round()):
+                continue
+            codes, uniques = pd.factorize(values)
+            if len(uniques) < self.min_groups or len(uniques) > len(rows) // 2 or (codes[rows] < 0).any():
+                continue
+            means, _ = self.group_means(codes, t, rows, len(uniques))
+            if np.mean(np.abs(f[rows] - means[codes[rows]]) <= tol) >= self.min_match:
+                return other
+        return None
+
+    def find(self, state: AuditState) -> tuple[dict, list[str]]:
+        """The columns encoded with all rows (with their details), and those encoded correctly."""
+        leaky, correct = {}, []
+        targets = self.targets(state)
+        for col in state.feature_columns:
+            values = state.data[col]
+            if not pd.api.types.is_numeric_dtype(values) or pd.api.types.is_bool_dtype(values):
+                continue
+            f = values.to_numpy(dtype=float)
+            tol = 0.5 * column_quanta(f.reshape(-1, 1))[0] + 1e-9
+            for encoded_class, t in targets.items():
+                result = self.fingerprint(f, t, state, tol)
+                if result is None:
+                    continue
+                if (result["match_all_rows"] >= self.min_match
+                        and result["groups_matching_all_rows"] >= self.min_groups
+                        and result["training_match_among_all"] < self.max_other_match):
+                    result["encodes"] = encoded_class
+                    result["source"] = self.source_column(col, f, t, state, tol)
+                    leaky[col] = result
+                    break
+                if (result["match_training_rows"] >= self.min_match
+                        and result["groups_matching_training_rows"] >= self.min_groups
+                        and result["all_match_among_training"] < self.max_other_match):
+                    correct.append(col)
+                    break
+        return leaky, correct
+
+    def detect(self, state: AuditState) -> Finding:
+        leaky, correct = self.find(state)
+        self.columns = leaky
+        details = {"columns": leaky, "built_correctly": correct, "flagged": list(leaky)}
+        if not leaky:
+            message = "No feature is a target encoding computed with the test rows."
+            if correct:
+                names = ", ".join(f"'{c}'" for c in correct)
+                message += f" {names}: a target encoding built from training rows only, so no test label is in it."
+            return self._no_leak(message, **details)
+        names = ", ".join(f"'{c}'" for c in leaky)
+        rebuilt = [c for c, d in leaky.items() if d["source"]]
+        dropped = [c for c, d in leaky.items() if not d["source"]]
+        message = (f"{len(leaky)} column(s) hold the average target per category, computed with the test rows "
+                   f"included: {names}. Every test row's value contains its own label.")
+        if rebuilt:
+            pairs = ", ".join(f"'{c}' from '{leaky[c]['source']}'" for c in rebuilt)
+            message += f" The fix rebuilds {pairs}, using training rows only."
+        if dropped:
+            names = ", ".join(f"'{c}'" for c in dropped)
+            message += (f" The category column behind {names} is not in the file, so the fix drops the column; "
+                        "add the category column for a closer estimate.")
+        return Finding(self.leak_type, True, len(leaky), 0.0, message, details)
+
+    def rebuild(self, state: AuditState, source: str, t: np.ndarray) -> np.ndarray:
+        """The encoding from training rows only: training means for test rows, out-of-fold values for training rows."""
+        codes, uniques = pd.factorize(state.data[source])
+        n = len(uniques)
+        train, test = state.train_idx, state.test_idx
+        counts = np.bincount(codes[train], minlength=n).astype(float)
+        sums = np.bincount(codes[train], weights=t[train], minlength=n)
+
+        def encode(rows, counts, sums):
+            prior = sums.sum() / counts.sum()
+            with np.errstate(invalid="ignore", divide="ignore"):
+                means = sums / counts
+            return np.where(counts[codes[rows]] > 0, means[codes[rows]], prior)
+
+        values = np.full(len(state.data), np.nan)
+        values[test] = encode(test, counts, sums)
+        folds = KFold(n_splits=min(self.n_folds, len(train)), shuffle=True, random_state=state.child_seed(STREAM_DETECT))
+        for _, held in folds.split(train):
+            rows = train[held]
+            values[rows] = encode(rows, counts - np.bincount(codes[rows], minlength=n),
+                                  sums - np.bincount(codes[rows], weights=t[rows], minlength=n))
+        return values
 
     def fix(self, state: AuditState) -> AuditState:
-        columns = self.columns_to_drop(state)
-        return state.without_features(columns) if columns else state
+        columns = self.columns if self.columns is not None else self.find(state)[0]
+        targets = self.targets(state)
+        for col, info in columns.items():
+            if col not in state.data.columns:
+                continue
+            if info["source"] and info["source"] in state.data.columns:
+                rebuilt = self.rebuild(state, info["source"], targets[info["encodes"]])
+                outside = np.setdiff1d(np.arange(len(state.data)), np.concatenate([state.train_idx, state.test_idx]))
+                rebuilt[outside] = state.data[col].to_numpy(dtype=float)[outside]
+                state = state.with_column(col, rebuilt)
+            else:
+                state = state.without_features([col])
+        return state
 
 
 def column_quanta(values: np.ndarray, max_decimals: int = 12, sample: int = 5000) -> np.ndarray:

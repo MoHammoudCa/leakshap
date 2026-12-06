@@ -69,7 +69,7 @@ audit = Audit.from_files(
 )
 for finding in audit.detect():          # no model training here
     print(finding.message)
-audit.confirm_proxies([])               # your decision on any target-proxy flags
+audit.confirm_proxies([])               # the flagged columns you decide to drop (none here)
 result = audit.quantify()               # every combination of fixes + bootstrap CIs (BCa, 2,000 rounds)
 print(result.summary())
 audit.export("out/")                    # report.json, reproduce.py, fixed_split.csv, cleaned_data.csv, ...
@@ -117,8 +117,10 @@ audit.export("review/")                          # adds reviewer_report.md and .
 With their predictions, the reproduction check compares the reported number (with its rounding range: 0.97
 covers 0.965 to 0.975) with the score reproduced from the predictions and its 95% interval. If they do not
 overlap, "could not be reproduced" comes first, and the rest of the analysis is about the predictions you
-were given. Fixes that need retraining (dropping a target proxy) cannot be applied to their predictions, so
-confirmed proxies get a separate check on a stand-in model, outside the Shapley shares. When the fixes remove
+were given. Fixes that need retraining (dropping a target proxy, an ID column or a missingness proxy) cannot
+be applied to their predictions, so the confirmed columns get a separate check on a stand-in model, outside
+the Shapley shares. A target encoding computed with the test rows is reported there too; to measure it, run
+the review without the predictions file. When the fixes remove
 every test row (for example a random split of repeated measures, where every patient is on both sides), the
 corrected score cannot come from their predictions; a review without predictions estimates it with a
 stand-in model.
@@ -142,7 +144,19 @@ leakdeflator data.csv --split split.csv --target y --predictions their_predictio
 | Temporal leakage | Test rows older than some training rows | Re-split at a time cutoff |
 | Target-proxy features | One feature alone predicts the target almost perfectly | Drop the features you confirm |
 | Hidden groups | Columns such as age + sex act as an unmarked entity ID | Re-split by that key |
-| Oversampling before the split | SMOTE-style synthetic rows whose parents are on the other side | Remove those synthetic rows |
+| Oversampling before the split | SMOTE-style synthetic rows whose parents are on the other side | Remove those synthetic rows, then oversample the training rows only |
+| ID leakage | A record-number column, one of the features, predicts the target | Drop the columns you confirm |
+| Missingness proxy | Whether a cell is empty predicts the target (a test ordered only for suspected cases) | Drop the columns you confirm |
+| Target encoding before the split | A column holds the average target per category, computed with the test rows included | Rebuild it from the training rows (or drop it if the category column is not in the file) |
+
+Three checks ask before anything is dropped: target proxies, ID columns and missingness proxies. Each lists
+its columns with the reason, and only the ones you confirm (`confirm_proxies`, the tick boxes in the window,
+`--drop-proxies` on the command line) are removed. A column is explained once: an encoding is not also
+reported as a proxy. The row-ID column you name yourself is never a feature; if it predicts the target, the
+ID finding says so, because a model of yours that used it would be inflated.
+
+The target-encoding check recognises the plain average per category. Smoothed, leave-one-out and ordered
+encodings do not match it and are not found.
 
 ## Benchmark
 

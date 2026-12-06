@@ -33,6 +33,19 @@ def scenarios(task: str, kind: str = "plain") -> list[dict]:
     return base
 
 
+def new_leak_scenarios(kind: str = "plain") -> list[dict]:
+    """The ID, missingness and target-encoding scenarios: each leak weak and strong, its harmless look-alike
+    (control), and four combinations. They are kept out of `scenarios`, which the paper run and the tool
+    comparison use."""
+    resplit = {"temporal": "high"} if kind == "time" else {"group": "high"}
+    singles = [{leak: level} for leak in ("id", "missing", "tenc") for level in ("low", "high", "control")]
+    return [{}, *singles,
+            {"id": "high", "missing": "high", "tenc": "high"},
+            {"tenc": "high", **resplit},          # the encoding is rebuilt after the new split
+            {"missing": "high", "proxy": "high"},
+            {"id": "high", "dup": "high"}]        # copies share a record number, so it is no longer unique
+
+
 def natural_scenarios(kind: str) -> list[dict]:
     """Interaction experiment: scenarios run on the natural-leak variant (the natural leak kept)."""
     second = {"entity": {"group": "high"}, "time": {"temporal": "high"}}.get(kind, {"group": "high"})
@@ -47,7 +60,25 @@ CONFIGS = {
     "quick": {"datasets": ["synthetic"], "seeds": 2, "n_boot": 200, "sweep": True},
     "tiny": {"datasets": ["synthetic"], "seeds": 2, "n_boot": 20, "sweep": False,
              "scenarios": [{}, {"dup": "high"}]},
+    # The new checks. Their rules were set on seeds 0 to 4 ("new_leaks_dev"); "new_leaks" judges them on
+    # seeds 100 to 109, which nothing was set on.
+    "new_leaks": {"datasets": NAMES, "first_seed": 100, "seeds": 10, "n_boot": 500, "n_repeats": 5,
+                  "new_leaks": True},
+    "new_leaks_dev": {"datasets": NAMES, "seeds": 5, "n_boot": 200, "new_leaks": True},
+    "new_leaks_quick": {"datasets": ["synthetic"], "seeds": 2, "n_boot": 50, "new_leaks": True},
 }
+
+
+def seeds(config: dict) -> range:
+    """The seeds of a configuration: `seeds` of them, starting at `first_seed` (0 unless given)."""
+    first = config.get("first_seed", 0)
+    return range(first, first + config["seeds"])
+
+
+def scenarios_of(config: dict, data) -> list[dict]:
+    if config.get("scenarios"):
+        return config["scenarios"]
+    return new_leak_scenarios(data.kind) if config.get("new_leaks") else scenarios(data.task, data.kind)
 
 
 def tasks(config: dict) -> list[tuple[str, dict, int, bool]]:
@@ -58,13 +89,13 @@ def tasks(config: dict) -> list[tuple[str, dict, int, bool]]:
     out = []
     for name in config["datasets"]:
         data = dataset(name)
-        for leaks in config.get("scenarios") or scenarios(data.task, data.kind):
-            for seed in range(config["seeds"]):
+        for leaks in scenarios_of(config, data):
+            for seed in seeds(config):
                 out.append((name, leaks, seed, False))
     if config.get("interactions"):
         for name in [n for n in config["datasets"] if n in NATURAL]:
             for leaks in natural_scenarios(dataset(name).kind):
-                for seed in range(config["seeds"]):
+                for seed in seeds(config):
                     out.append((name, leaks, seed, True))
     return out
 
@@ -73,4 +104,5 @@ def scenario_name(leaks: dict) -> str:
     return "+".join(f"{k}:{v}" for k, v in sorted(leaks.items())) or "clean"
 
 
-__all__ = ["BUILTIN", "CONFIGS", "natural_scenarios", "scenarios", "scenario_name", "tasks"]
+__all__ = ["BUILTIN", "CONFIGS", "natural_scenarios", "new_leak_scenarios", "scenarios", "scenario_name", "seeds",
+           "tasks"]

@@ -3,7 +3,12 @@ from __future__ import annotations
 
 import pandas as pd
 
-from .run import LEAK_NAMES, PROXY_NOISE
+from .run import LEAK_NAMES, NEW_LEAK_LEVELS, NEW_LEAK_NAMES, PROXY_NOISE
+
+CONTROLS = {"id": "record numbers in random order", "missing": "cells emptied at random",
+            "tenc": "an encoding computed from training rows only"}
+LEVEL_NAMES = {"id": "noise in the record order", "missing": "gap between the shares of empty cells",
+               "tenc": "rows per category"}
 
 
 def _rate(values: pd.Series) -> str:
@@ -12,8 +17,66 @@ def _rate(values: pd.Series) -> str:
 
 
 def single_leak(runs: pd.DataFrame) -> pd.Series:
-    """The leak of a one-leak scenario, '' for the clean scenario and '+' for several leaks."""
-    return runs["scenario"].map(lambda s: "" if s == "clean" else ("+" if "+" in s else s.split(":")[0]))
+    """The leak of a one-leak scenario, '' for the clean scenario and '+' for several leaks.
+
+    A control (a harmless look-alike) has nothing to recover and is left out like the clean scenario.
+    """
+    def name(scenario: str) -> str:
+        if scenario == "clean" or scenario.endswith(":control"):
+            return ""
+        return "+" if "+" in scenario else scenario.split(":")[0]
+
+    return runs["scenario"].map(name)
+
+
+def new_leak_tables(runs: pd.DataFrame, sweep: pd.DataFrame | None) -> list[str]:
+    """Detection of the ID, missingness and target-encoding leaks, their controls and their sweep."""
+    shorts = [s for s in NEW_LEAK_NAMES if f"planted_{s}" in runs.columns and (runs[f"planted_{s}"] != "").any()]
+    if not shorts:
+        return []
+
+    def rate(mask, values) -> str:
+        return f"{values[mask].mean():.0%} ({int(mask.sum())} runs)" if mask.any() else "-"
+
+    lines = ["", "## ID, missingness and target-encoding leaks", "",
+             "Detected: the planted column is flagged by its own check. Caught elsewhere: another column check "
+             "flagged it, so it could still be dropped. Other columns: genuine columns the check flagged, per audit.", "",
+             "| Leak | Detected, strong | Detected, weak | Caught elsewhere | Other columns flagged |",
+             "| --- | --- | --- | --- | --- |"]
+    for short in shorts:
+        level, found = runs[f"planted_{short}"], runs[f"detected_{short}"].astype(bool)
+        planted = level.isin(["low", "high"])
+        elsewhere = planted & ~found & (runs[f"caught_by_{short}"].fillna("") != "")
+        lines.append(f"| {NEW_LEAK_NAMES[short]} | {rate(level == 'high', found)} | {rate(level == 'low', found)} | "
+                     f"{elsewhere[planted].mean():.0%} | {runs[f'other_flags_{short}'].mean():.2f} |")
+    by_dataset = runs.groupby("dataset", sort=False)[[f"other_flags_{s}" for s in shorts]].mean()
+    noisy = by_dataset[(by_dataset > 0).any(axis=1)]
+    if len(noisy):
+        lines += ["", "Genuine columns flagged per audit, by dataset: " + "; ".join(
+            f"{dataset} " + ", ".join(f"{NEW_LEAK_NAMES[s]} {r[f'other_flags_{s}']:.1f}" for s in shorts
+                                      if r[f"other_flags_{s}"] > 0) for dataset, r in noisy.iterrows()) + "."]
+
+    lines += ["", "## Controls", "",
+              "Harmless look-alikes that must not be flagged. Score change: the control's score minus its clean "
+              "twin's (median), which shows what the look-alike column itself does to the model.", "",
+              "| Check | Control flagged | Control | Score change |", "| --- | --- | --- | --- |"]
+    for short in shorts:
+        control = runs[f"planted_{short}"] == "control"
+        flagged = runs[f"caught_by_{short}"].fillna("") != ""
+        change = runs.loc[control, "true_inflation"].median() if control.any() else float("nan")
+        lines.append(f"| {NEW_LEAK_NAMES[short]} | {rate(control, flagged)} | {CONTROLS[short]} | {change:+.3f} |")
+
+    if sweep is not None and len(sweep):
+        lines += ["", "## Detection as the new leaks get weaker", ""]
+        for short in shorts:
+            part = sweep[sweep["leak"] == short]
+            levels = NEW_LEAK_LEVELS[short]
+            table = part.groupby(["dataset", "level"])["detected"].mean().unstack()
+            lines += [f"{NEW_LEAK_NAMES[short]}, by {LEVEL_NAMES[short]}:", "",
+                      "| Dataset | " + " | ".join(str(v) for v in levels) + " |", "| --- |" + " --- |" * len(levels)]
+            lines += [f"| {dataset} | " + " | ".join(f"{r[v]:.0%}" for v in levels) + " |" for dataset, r in table.iterrows()]
+            lines.append("")
+    return lines
 
 
 def interaction_table(runs: pd.DataFrame) -> list[str]:
@@ -48,7 +111,7 @@ def interaction_table(runs: pd.DataFrame) -> list[str]:
     return lines
 
 
-def summarise(runs: pd.DataFrame, sweep: pd.DataFrame | None = None) -> str:
+def summarise(runs: pd.DataFrame, sweep: pd.DataFrame | None = None, new_sweep: pd.DataFrame | None = None) -> str:
     if "variant" not in runs.columns:
         runs = runs.assign(variant="clean")
     all_runs = runs
@@ -65,6 +128,8 @@ def summarise(runs: pd.DataFrame, sweep: pd.DataFrame | None = None) -> str:
     review = runs.groupby("dataset")["review_flags"].mean()
     lines += ["", "Genuine features also flagged as possible proxies (left for the user to review, never dropped): "
               + ", ".join(f"{d} {v:.1f}" for d, v in review.items()) + " per audit on average."]
+
+    lines += new_leak_tables(runs, new_sweep)
 
     base = runs[runs["scenario"] == "clean"]
     lines += ["", "## Clean bases (nothing planted)", "",

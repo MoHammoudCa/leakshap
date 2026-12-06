@@ -135,6 +135,35 @@ def test_window_reviews_someone_elses_files(app, tmp_path, monkeypatch):
     assert report["proxy_side_check"]["columns"] == ["leak"]
 
 
+def test_window_lets_the_user_drop_an_id_column(app, tmp_path):
+    from test_new_detectors_interface import write_case
+
+    app.data_path.set(str(write_case(tmp_path)))
+    app._load_columns()
+    wait(app)
+    app.target.set("y")
+    app.n_boot.set("0")
+    app.n_repeats.set("0")
+    app._detect()
+    wait(app)
+    assert app.errors == []
+    boxes = {box.cget("text") for box in app.proxy_frame.winfo_children()}
+    assert boxes == {"record (ID column)", "lab (empty cells)"}
+    assert "ID leakage" not in app.fixes_text.get()
+    assert "Target encoding before the split" in app.fixes_text.get()   # needs no tick
+
+    app.proxy_vars["record"].set(True)
+    app._update_fixes()
+    assert "(2, 4 combinations)" in app.fixes_text.get() and "ID leakage" in app.fixes_text.get()
+
+    app._quantify()
+    wait(app)
+    assert app.errors == []
+    assert set(app.result.shapley) == {"id_leakage", "target_encoding"}
+    shares = {app.shares_tree.item(i)["values"][0] for i in app.shares_tree.get_children()}
+    assert shares == {"ID leakage", "Target encoding before the split"}
+
+
 def test_bad_input_shows_a_message_not_a_crash(app, tmp_path):
     app.data_path.set(str(_write_case(tmp_path)))
     app.target.set("")

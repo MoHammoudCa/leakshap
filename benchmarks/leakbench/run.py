@@ -18,6 +18,11 @@ LEAK_NAMES = {"dup": "exact_duplicates", "near": "near_duplicates", "group": "gr
               "hidden": "hidden_groups", "temporal": "temporal_leakage", "proxy": "target_proxy",
               "smote": "oversampling"}
 
+# The ID, missingness and target-encoding checks. They are kept apart from LEAK_NAMES, which the paper
+# run and the tool comparison are built on.
+NEW_LEAK_NAMES = {"id": "id_leakage", "missing": "missingness_proxy", "tenc": "target_encoding"}
+
+
 def order_spread(game) -> float:
     """Largest change in any player's credit across all orders of adding fixes, relative to the total."""
     n = len(game.players)
@@ -47,7 +52,9 @@ def run_one(dataset: str, leaks: dict, seed: int, n_boot: int, natural: bool = F
     findings = {f.leak_type: f for f in audit.detect()}
     proxy = findings.get("target_proxy")
     flagged = list(proxy.details.get("flagged", [])) if proxy else []
-    audit.confirm_proxies([c for c in flagged if c in built.proxies])
+    # the user of the benchmark knows what was planted: every planted column a check asks about is dropped
+    planted = set(built.proxies) | set(built.columns.values())
+    audit.confirm_proxies([c for c in audit.flagged_columns() if c in planted])
     result = audit.quantify(n_boot=n_boot, n_repeats=n_repeats)
     game = result.game
     # the twin never has the natural leak: on the natural variant the truth covers both leaks
@@ -85,6 +92,14 @@ def run_one(dataset: str, leaks: dict, seed: int, n_boot: int, natural: bool = F
         row[f"detected_{short}"] = bool(findings.get(name) and findings[name].detected)
         row[f"shapley_{short}"] = game.shapley.get(name, 0.0)
     row["detected_proxy"] = "proxy" in flagged
+    for short, name in NEW_LEAK_NAMES.items():
+        column = built.columns.get(short)
+        by_check = {leak: f.details.get("flagged", []) for leak, f in findings.items()}
+        row[f"planted_{short}"] = leaks.get(short, "")
+        row[f"detected_{short}"] = column in by_check[name]
+        row[f"caught_by_{short}"] = next((leak for leak, cols in by_check.items() if column in cols), "")
+        row[f"other_flags_{short}"] = len([c for c in by_check[name] if c != column])
+        row[f"shapley_{short}"] = game.shapley.get(name, 0.0)
     row["detected_natural"] = [c for c in built.proxies if c != "proxy" and c in flagged] if natural else []
     row["detected_natural"] = ",".join(row["detected_natural"])
     row["review_flags"] = len([c for c in flagged if c not in built.proxies])
@@ -94,6 +109,9 @@ def run_one(dataset: str, leaks: dict, seed: int, n_boot: int, natural: bool = F
 
 
 PROXY_NOISE = [0.2, 0.3, 0.4, 0.6, 0.8, 1.0, 1.5]
+# Detection as each new leak gets weaker: the noise in the record order, the gap between the shares of
+# empty cells in the two outcome groups, and the number of rows per encoded category.
+NEW_LEAK_LEVELS = {"id": [0.05, 0.2, 0.5, 1.0, 2.0], "missing": [0.9, 0.7, 0.5, 0.3, 0.1], "tenc": [2, 3, 5, 10, 25]}
 
 
 def proxy_sweep(dataset: str, seeds) -> list[dict]:
@@ -111,4 +129,21 @@ def proxy_sweep(dataset: str, seeds) -> list[dict]:
             rows.append({"dataset": dataset, "noise": noise, "seed": seed,
                          "detected": "proxy" in flagged, "proxy_score": score})
     STRENGTH["proxy"].pop("sweep", None)
+    return rows
+
+
+def new_leak_sweep(dataset: str, seeds) -> list[dict]:
+    """How often each new leak is flagged as it gets weaker (detection only, no re-scoring)."""
+    rows = []
+    for short, levels in NEW_LEAK_LEVELS.items():
+        for level in levels:
+            STRENGTH[short]["sweep"] = (0.5 - level / 2, 0.5 + level / 2) if short == "missing" else level
+            for seed in seeds:
+                built = build(dataset, {short: "sweep"}, seed)
+                audit = Audit.from_files(built.data, split=built.split, target=TARGET, group_col=built.group_col,
+                                         time_col=built.time_col, seed=seed, task=built.task)
+                finding = {f.leak_type: f for f in audit.detect()}[NEW_LEAK_NAMES[short]]
+                rows.append({"dataset": dataset, "leak": short, "level": level, "seed": seed,
+                             "detected": built.columns[short] in finding.details.get("flagged", [])})
+        STRENGTH[short].pop("sweep", None)
     return rows

@@ -116,3 +116,9 @@ class AuditState:
         if bad:
             raise InputError(f"Cannot drop protected columns: {bad}")
         return replace(self, data=self.data.drop(columns=list(columns)), findings={})
+
+    def with_column(self, name: str, values) -> AuditState:
+        """A copy with one feature column replaced by new values."""
+        if name not in self.feature_columns:
+            raise InputError(f"'{name}' is not a feature column.")
+        return replace(self, data=self.data.assign(**{name: values}), findings={})
