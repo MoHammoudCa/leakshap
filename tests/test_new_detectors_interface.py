@@ -3,7 +3,6 @@ import json
 import subprocess
 import sys
 
-import numpy as np
 import pandas as pd
 import pytest
 
@@ -24,7 +23,7 @@ def write_case(tmp_path, n=1200, proxy=False, category=True):
     if category:
         data["city"] = "c" + city.astype(str)
     if proxy:
-        data["outcome_copy"] = data["y"]
+        data["outcome_score"] = data["y"] + 0.05 * rng.normal(size=n)
     data["split"] = split
     path = tmp_path / "data.csv"
     data.to_csv(path, index=False)
@@ -55,9 +54,9 @@ def test_flagged_columns_come_with_their_reason(tmp_path):
     reasons = dict(ctl.flagged_columns(audit))
     assert reasons["record"] == "ID column"
     assert reasons["lab"] == "empty cells"
-    assert reasons["outcome_copy"] == "predicts the target alone"
+    assert reasons["outcome_score"] == "predicts the target alone"
     assert "city_rate" not in reasons        # an encoding is fixed without asking
-    assert set(ctl.flagged_proxies(audit)) == {"record", "lab", "outcome_copy"}
+    assert set(ctl.flagged_proxies(audit)) == {"record", "lab", "outcome_score"}
 
 
 def test_planned_fixes_follow_the_ticked_columns(tmp_path):
@@ -65,7 +64,7 @@ def test_planned_fixes_follow_the_ticked_columns(tmp_path):
     audit.detect()
     assert ctl.planned_fixes(audit, []) == ["target_encoding"]
     assert ctl.planned_fixes(audit, ["record"]) == ["id_leakage", "target_encoding"]
-    assert ctl.planned_fixes(audit, ["lab", "outcome_copy", "record"]) == [
+    assert ctl.planned_fixes(audit, ["lab", "outcome_score", "record"]) == [
         "target_proxy", "id_leakage", "missingness_proxy", "target_encoding"]
 
     assert ctl.active_fixes(audit) == ["target_encoding"]
@@ -84,9 +83,9 @@ def test_predictions_file_leaves_column_fixes_out_of_the_plan(tmp_path):
     path = write_case(tmp_path)
     data = pd.read_csv(path)
     test = data.index[data["split"] == "test"]
-    rng = np.random.default_rng(1)
-    preds = pd.DataFrame({"row_id": test, "y_score": np.clip(data.loc[test, "y"] * 0.6 + rng.uniform(0, 0.4, len(test)), 0, 1)})
-    preds.to_csv(tmp_path / "preds.csv", index=False)
+    score = data.loc[test, "city_rate"]
+    pd.DataFrame({"row_id": test, "prediction": (score > 0.5).astype(int), "score": score}).to_csv(
+        tmp_path / "preds.csv", index=False)
     audit = ctl.build_audit(request(path, predictions_path=str(tmp_path / "preds.csv")))
     audit.detect()
     assert dict(ctl.flagged_columns(audit))["record"] == "ID column"
@@ -175,7 +174,9 @@ def test_reviewer_report_says_what_cannot_be_measured(tmp_path):
     path = write_case(tmp_path)
     data = pd.read_csv(path)
     test = data.index[data["split"] == "test"]
-    pd.DataFrame({"row_id": test, "y_score": data.loc[test, "city_rate"]}).to_csv(tmp_path / "preds.csv", index=False)
+    score = data.loc[test, "city_rate"]
+    pd.DataFrame({"row_id": test, "prediction": (score > 0.5).astype(int), "score": score}).to_csv(
+        tmp_path / "preds.csv", index=False)
     audit = Audit.review(path, split="split", target="y", predictions=tmp_path / "preds.csv",
                          reported="0.90", reported_metric="auc")
     audit.detect()
@@ -186,3 +187,4 @@ def test_reviewer_report_says_what_cannot_be_measured(tmp_path):
     limits = next(s for s in content["sections"] if s["title"] == "Limitations")["bullets"]
     assert any("target encoding" in line and "without the predictions file" in line for line in limits)
     assert audit.proxy_check.columns == ["record"]
+    assert any(s["title"] == "Flagged features (stand-in model)" for s in content["sections"])

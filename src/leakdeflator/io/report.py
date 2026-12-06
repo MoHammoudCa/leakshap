@@ -21,8 +21,9 @@ CORRECTED = {
 LIMITS = {
     "reviewer_filter": [
         "The corrected score is the authors' own predictions on a cleaned test set; no model was retrained.",
-        "Fixes that need retraining (dropping a feature) cannot be applied to the authors' predictions; target "
-        "proxies are shown only in a separate stand-in check, outside the Shapley shares.",
+        "Fixes that need retraining (dropping or rebuilding a feature) cannot be applied to the authors' "
+        "predictions; target proxies, ID columns and columns whose empty cells tell the target are shown only in a "
+        "separate stand-in check, outside the Shapley shares.",
     ],
     "reviewer_surrogate": [
         "Without the authors' predictions, every leaky and corrected score describes a stand-in model trained on "
@@ -144,12 +145,17 @@ def review_content(audit, copied: bool = False) -> dict:
 
     if audit.proxy_check is not None:
         p = audit.proxy_check
-        sections.append({"title": "Target proxies (stand-in model)", "paragraphs": [
-            f"Confirmed proxy columns: {', '.join(p.columns)}. A {p.label}: {p.metric} with them "
+        sections.append({"title": f"{p.what} (stand-in model)", "paragraphs": [
+            f"Confirmed columns: {', '.join(p.columns)}. A {p.label}: {p.metric} with them "
             f"{number(p.with_proxies)}, without them {number(p.without_proxies)}; difference "
             f"{number(p.delta, signed=True)} (95% interval {interval(p.delta_ci, signed=True)})."]})
 
     limits = list(LIMITS.get(estimand, []))
+    encoding = result.findings.get("target_encoding")
+    if estimand == "reviewer_filter" and encoding is not None and encoding.detected:
+        limits.append("A target encoding computed with the test rows was found, but its effect cannot be measured "
+                      "from the authors' predictions. Run the review without the predictions file to measure it "
+                      "with a stand-in model.")
     if result.baseline is not None:
         limits.append("Removing test rows changes which cases are scored, so the corrected score also reflects the "
                       "cleaned test set; the random-removal comparison shows how much removal alone would change it.")

@@ -132,6 +132,7 @@ class ProxySideCheck:
     delta: float
     delta_ci: tuple
     label: str = "stand-in model trained on the authors' split, outside the Shapley attribution"
+    what: str = "Target proxies"   # "Flagged features" when an ID or an emptiness column is among them
 
     def to_dict(self) -> dict:
         return json_safe({"columns": self.columns, "metric": self.metric, "model": self.model,
@@ -722,8 +723,10 @@ class Audit:
         units, _ = self.bootstrap_units(self.settings.get("ci_unit", "auto"))
         delta, delta_ci = paired_difference(metric, with_proxies, without, self.state, units, n_boot,
                                             stratify=self.task != "regression")
+        only_proxies = confirmed == list(self.detectors["target_proxy"].confirmed or [])
         self.proxy_check = ProxySideCheck(confirmed, metric.name, model, metric(with_proxies),
-                                          metric(without), delta, delta_ci)
+                                          metric(without), delta, delta_ci,
+                                          what="Target proxies" if only_proxies else "Flagged features")
         return self.proxy_check
 
     def preprocessing_sensitivity(self, k: int = 20, n_boot: int = 500):

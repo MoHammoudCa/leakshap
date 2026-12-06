@@ -31,8 +31,9 @@ def build_parser() -> argparse.ArgumentParser:
                              "then day/month or month/day decided from the data)")
     parser.add_argument("--metric", default="auto", help="auto, roc_auc, accuracy, f1, balanced_accuracy, r2, mae or rmse")
     parser.add_argument("--drop-proxies", default="none",
-                        help="flagged target proxies to drop: none, all, or a comma-separated list of columns; "
-                             "in a review with --predictions they get a separate stand-in model check")
+                        help="flagged features to drop (target proxies, ID columns, columns whose empty cells "
+                             "tell the target): none, all, or a comma-separated list of columns; in a review with "
+                             "--predictions they get a separate stand-in model check")
     parser.add_argument("--n-boot", type=int, default=2000, help="bootstrap resamples (default 2000)")
     parser.add_argument("--repeats", type=int, default=5, help="seed repeats in retrain mode (default 5)")
     parser.add_argument("--ci-unit", choices=["auto", "rows", "groups"], default="auto",
@@ -65,17 +66,16 @@ def run(args: argparse.Namespace) -> int:
         print(f" {mark} {finding.message}")
 
     side_check = audit.estimand == "reviewer_filter"
-    flagged = []
-    proxy = audit.findings.get("target_proxy")
-    if proxy is not None:
-        flagged = proxy.details.get("flagged", [])
+    reasons = {"target_proxy": "target proxy", "id_leakage": "ID column", "missingness_proxy": "empty cells"}
+    flagged = audit.flagged_columns()
     if args.drop_proxies == "all":
-        to_drop = flagged
+        to_drop = list(flagged)
     elif args.drop_proxies == "none":
         to_drop = []
         if flagged:
             action = "check them with a stand-in model" if side_check else "drop them"
-            print(f"\n Target proxies were flagged but kept. Use --drop-proxies all or "
+            listed = ", ".join(f"{column} ({reasons[leak]})" for column, leak in flagged.items())
+            print(f"\n Flagged features were kept: {listed}. Use --drop-proxies all or "
                   f"--drop-proxies {','.join(flagged)} to {action}.")
     else:
         to_drop = [c.strip() for c in args.drop_proxies.split(",") if c.strip()]
@@ -87,7 +87,7 @@ def run(args: argparse.Namespace) -> int:
     if side_check and to_drop:
         check = audit.proxy_side_check(n_boot=args.n_boot)
         low, high = check.delta_ci
-        print(f"\nTarget proxies ({', '.join(check.columns)}), {check.label}: {check.metric} "
+        print(f"\n{check.what} ({', '.join(check.columns)}), {check.label}: {check.metric} "
               f"{check.with_proxies:.3f} with them, {check.without_proxies:.3f} without; "
               f"difference {check.delta:+.3f} (95% interval {low:+.3f} to {high:+.3f}).")
 

@@ -20,8 +20,9 @@ from leakdeflator.gui import controller as ctl
 DATA_TYPES = [("Data files", "*.csv *.tsv *.txt *.data *.dat *.xlsx *.xls *.parquet"), ("All files", "*.*")]
 PAD = 6
 POLL_MS = 100
-PROXY_TITLE = "Target-proxy features: tick only those that would not be available at prediction time"
-PROXY_SIDE_TITLE = ("Target-proxy features: tick those to check with a stand-in model (their predictions cannot "
+PROXY_TITLE = ("Flagged features: tick those to drop (a value not known at prediction time, a record number, "
+               "or a column whose empty cells give the answer away)")
+PROXY_SIDE_TITLE = ("Flagged features: tick those to check with a stand-in model (their predictions cannot "
                     "show the effect of dropping a feature)")
 VERDICT_COLORS = {"not_reproduced": "#b3261e", "consistent": "#1e6b34", "not_checked": "gray"}
 
@@ -490,12 +491,12 @@ class App(tk.Tk):
         self.proxy_vars = {}
         side_check = self.audit.estimand == "reviewer_filter"
         self.proxy_frame.configure(text=PROXY_SIDE_TITLE if side_check else PROXY_TITLE)
-        flagged = ctl.flagged_proxies(self.audit)
+        flagged = ctl.flagged_columns(self.audit)
         if flagged:
-            for i, name in enumerate(flagged):
+            for i, (name, reason) in enumerate(flagged):
                 var = tk.BooleanVar(value=False)
-                ttk.Checkbutton(self.proxy_frame, text=name, variable=var, command=self._update_fixes).grid(
-                    row=i // 4, column=i % 4, sticky="w", padx=PAD)
+                ttk.Checkbutton(self.proxy_frame, text=f"{name} ({reason})", variable=var,
+                                command=self._update_fixes).grid(row=i // 3, column=i % 3, sticky="w", padx=PAD)
                 self.proxy_vars[name] = var
         else:
             ttk.Label(self.proxy_frame, text="No feature was flagged.", foreground="gray").grid(
@@ -506,7 +507,7 @@ class App(tk.Tk):
         self._update_fixes()
         self.notebook.tab(1, state="normal")
         self.notebook.select(self.findings_tab)
-        self.status.set("Detection finished. Confirm any target proxies, then quantify the inflation.")
+        self.status.set("Detection finished. Tick the flagged features to drop, then quantify the inflation.")
 
     def confirmed_proxies(self) -> list[str]:
         return [name for name, var in self.proxy_vars.items() if var.get()]
@@ -515,16 +516,14 @@ class App(tk.Tk):
         if self.audit is None:
             return
         side_check = self.audit.estimand == "reviewer_filter"
-        names = [ctl.label(n) for n in ctl.active_fixes(self.audit) if n != "target_proxy"]
-        if self.confirmed_proxies() and not side_check:
-            names.append(ctl.label("target_proxy"))
+        names = [ctl.label(n) for n in ctl.planned_fixes(self.audit, self.confirmed_proxies())]
         if names:
             text = (f"Leaks to fix and compare ({len(names)}, {2 ** len(names)} combinations): "
                     + ", ".join(names) + ".")
         else:
             text = "No leak to fix. Quantifying will report the score with no inflation."
         if self.confirmed_proxies() and side_check:
-            text += (" The ticked target proxies are checked separately with a stand-in model, outside the "
+            text += (" The ticked features are checked separately with a stand-in model, outside the "
                      "Shapley shares.")
         self.fixes_text.set(text)
 
@@ -542,8 +541,8 @@ class App(tk.Tk):
         def work(cancel, progress):
             result = audit.quantify(metric=req.metric, n_boot=req.n_boot, n_repeats=req.n_repeats,
                                     model=req.model, ci_method=req.ci_method, progress=progress, cancel=cancel)
-            if audit.estimand == "reviewer_filter" and audit.detectors["target_proxy"].confirmed:
-                progress(1.0, "Checking the target proxies with a stand-in model…")
+            if audit.estimand == "reviewer_filter" and audit.confirmed_columns():
+                progress(1.0, "Checking the ticked features with a stand-in model…")
                 audit.proxy_side_check(n_boot=req.n_boot, model=req.model)
             return result
 

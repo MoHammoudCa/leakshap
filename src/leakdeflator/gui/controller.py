@@ -6,9 +6,10 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from leakdeflator.core.audit import ESTIMANDS, Audit, AuditResult, ReviewInfo
-from leakdeflator.core.detectors import suggest_group_columns
+from leakdeflator.core.detectors import ColumnDropDetector, suggest_group_columns
 from leakdeflator.core.errors import InputError
 from leakdeflator.core.evaluate import METRICS
+from leakdeflator.core.game import ORDER
 from leakdeflator.io.loaders import read_table
 
 NONE = "(none)"
@@ -20,8 +21,18 @@ LEAK_LABELS = {
     "hidden_groups": "Hidden groups",
     "temporal_leakage": "Temporal leakage",
     "target_proxy": "Target proxies",
+    "id_leakage": "ID leakage",
+    "missingness_proxy": "Missingness proxy",
+    "target_encoding": "Target encoding before the split",
     "oversampling": "Oversampling before the split",
     "batch_confounding": "Batch confounding",
+}
+
+# Why a column is on the confirmation list, shown beside its name.
+FLAG_REASONS = {
+    "target_proxy": "predicts the target alone",
+    "id_leakage": "ID column",
+    "missingness_proxy": "empty cells",
 }
 
 METRIC_CHOICES = ["auto", *METRICS]
@@ -177,7 +188,7 @@ def verdict(result: AuditResult) -> tuple[str, str]:
 def proxy_check_text(check) -> str:
     """The stand-in model's proxy check in one paragraph."""
     low, high = check.delta_ci
-    return (f"Target proxies ({', '.join(check.columns)}), {check.label}: {check.metric} {fmt(check.with_proxies)} "
+    return (f"{check.what} ({', '.join(check.columns)}), {check.label}: {check.metric} {fmt(check.with_proxies)} "
             f"with them, {fmt(check.without_proxies)} without; difference {fmt(check.delta, True)} "
             f"(95% interval {fmt(low, True)} to {fmt(high, True)}).")
 
@@ -195,24 +206,39 @@ def finding_rows(findings) -> list[tuple[str, str, str, str]]:
     return rows
 
 
+def flagged_columns(audit: Audit) -> list[tuple[str, str]]:
+    """Every column waiting for the user's confirmation, with the reason it was flagged."""
+    return [(column, FLAG_REASONS.get(leak, label(leak))) for column, leak in audit.flagged_columns().items()]
+
+
 def flagged_proxies(audit: Audit) -> list[str]:
-    """Features the target-proxy scan flagged, waiting for the user to confirm."""
-    finding = audit.findings.get("target_proxy")
-    if finding is None or not finding.detected:
-        return []
-    return list(finding.details.get("flagged", []))
+    """The names of the flagged columns (target proxies, ID columns and columns whose emptiness tells the target)."""
+    return [column for column, _ in flagged_columns(audit)]
 
 
-def active_fixes(audit: Audit) -> list[str]:
-    """The leaks that will become players in the Shapley game."""
+def planned_fixes(audit: Audit, ticked) -> list[str]:
+    """The leaks that become players if the user confirms the `ticked` columns, in the order the fixes are applied.
+
+    With a predictions file nothing is retrained, so a fix that drops or rebuilds a column
+    cannot take part; those columns go to the stand-in check.
+    """
+    owner = audit.flagged_columns()
+    confirmed = {owner.get(column, "target_proxy") for column in ticked}
     names = []
     for name, detector in audit.detectors.items():
-        if name == "target_proxy":
-            if detector.confirmed:
+        if audit.mode == "predictions" and not detector.supports_filter:
+            continue
+        if isinstance(detector, ColumnDropDetector):
+            if name in confirmed:
                 names.append(name)
         elif audit.findings[name].detected:
             names.append(name)
-    return names
+    return sorted(names, key=ORDER.index)
+
+
+def active_fixes(audit: Audit) -> list[str]:
+    """The leaks that will become players in the Shapley game, with the columns confirmed so far."""
+    return planned_fixes(audit, audit.confirmed_columns())
 
 
 def fmt(value, signed: bool = False) -> str:
