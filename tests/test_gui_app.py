@@ -164,6 +164,46 @@ def test_window_lets_the_user_drop_an_id_column(app, tmp_path):
     assert shares == {"ID leakage", "Target encoding before the split"}
 
 
+def test_window_reads_a_script_next_to_the_data(app, tmp_path):
+    import sys
+    from pathlib import Path
+
+    import numpy as np
+
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "benchmarks"))
+    from compare.script_cases import cases, example_data
+
+    data = example_data()
+    data["split"] = np.where(np.random.default_rng(7).uniform(size=len(data)) < 0.75, "train", "test")
+    data.to_csv(tmp_path / "data.csv", index=False)
+    (case,) = [c for c in cases("S1") if c.name == "scaler_fit_transform"]
+    (tmp_path / "train.py").write_text(case.text)
+
+    app.data_path.set(str(tmp_path / "data.csv"))
+    app._load_columns()
+    wait(app)
+    app.target.set("y")
+    app.script_path.set(str(tmp_path / "train.py"))
+    app.n_boot.set("0")
+    app.n_repeats.set("0")
+    app._detect()
+    wait(app)
+    assert app.errors == []
+    rows = [app.findings_tree.item(i)["values"] for i in app.findings_tree.get_children()]
+    script_rows = [row for row in rows if str(row[0]).startswith("Script: ")]
+    assert script_rows[0][:3] == ["Script: Preprocessing fitted before the split", "Yes", "line 12"]
+    assert [row[1] for row in script_rows] == ["Yes", "Yes", "Possible"]
+
+    app._quantify()
+    wait(app)
+    assert app.errors == [] and "Script train.py: 2 found, 1 possible." in app.result.summary()
+
+    app.script_path.set(str(tmp_path / "nowhere.py"))      # a wrong path is a message, not a crash
+    app._detect()
+    wait(app)
+    assert any("was not found" in str(error) for error in app.errors)
+
+
 def test_bad_input_shows_a_message_not_a_crash(app, tmp_path):
     app.data_path.set(str(_write_case(tmp_path)))
     app.target.set("")

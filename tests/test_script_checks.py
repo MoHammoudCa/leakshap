@@ -206,7 +206,7 @@ print(forest.score(test, labels_test))
 
 # ---- code findings joined with the data audit
 
-def audit_of(data, seed=0):
+def audit_of(data, seed=7):
     import numpy as np
     data = data.copy()
     data["split"] = np.where(np.random.default_rng(seed).uniform(size=len(data)) < 0.75, "train", "test")
