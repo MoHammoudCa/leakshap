@@ -456,7 +456,7 @@ def test_a_cell_that_was_pasted_with_an_indent_is_still_read(tmp_path):
 
 def test_a_notebook_with_no_readable_cell_is_an_error(tmp_path):
     notebook = tmp_path / "work.ipynb"
-    write_notebook(notebook, ["this is not python", "neither ( is this"])
+    write_notebook(notebook, ["this is ! not python", "neither ( is this"])
     with pytest.raises(InputError, match="No code cell"):
         read(notebook)
 
@@ -504,3 +504,63 @@ def test_a_step_that_learns_only_category_names_is_possible_not_found(encoder):
 def test_a_scaler_is_still_found():
     (found,) = [f for f in check_text(ENCODED.format(encoder="StandardScaler"), strict=True) if f.rule == "S1"]
     assert found.level == "found"
+
+
+# ---- scoring the reader did not see: networks, and accuracy worked out by hand
+
+NETWORK = """
+from keras.callbacks import EarlyStopping
+from keras.datasets import mnist
+from keras.layers import Dense
+from keras.models import Sequential
+(x_train, y_train), (x_test, y_test) = mnist.load_data()
+model = Sequential()
+model.add(Dense(10, activation="softmax"))
+model.compile(optimizer="adam", loss="sparse_categorical_crossentropy", metrics=["accuracy"])
+model.fit(x_train, y_train, epochs=20, validation_data=(x_test, y_test){callbacks})
+print(model.evaluate(x_test, y_test))
+"""
+
+
+def test_test_rows_given_to_a_network_as_validation_data():
+    (watched,) = [f for f in check_text(NETWORK.format(callbacks=""), strict=True) if f.rule == "S11"]
+    assert watched.level == "possible" and "validation_data" in watched.message
+    stopping = NETWORK.format(callbacks=", callbacks=[EarlyStopping(patience=2)]")
+    (decides,) = [f for f in check_text(stopping, strict=True) if f.rule == "S11"]
+    assert decides.level == "found" and decides.line == watched.line
+
+
+def test_a_validation_part_of_the_training_rows_is_fine_for_a_network():
+    text = NETWORK.format(callbacks="").replace("validation_data=(x_test, y_test)", "validation_split=0.2")
+    assert not [f for f in check_text(text, strict=True) if f.rule == "S11"]
+
+
+def test_accuracy_worked_out_by_hand_is_a_score():
+    text = """
+import numpy as np
+import pandas as pd
+from sklearn.neighbors import KNeighborsClassifier
+from sklearn.model_selection import train_test_split
+data = pd.read_csv("data.csv")
+X_train, X_test, y_train, y_test = train_test_split(data.drop(columns=["y"]), data["y"])
+best = 0
+for k in range(1, 30):
+    predicted = KNeighborsClassifier(n_neighbors=k).fit(X_train, y_train).predict(X_test)
+    accuracy = np.mean(predicted == y_test)
+    best = max(best, accuracy)
+print(best)
+"""
+    assert rules_found(text) == {"S11"}
+
+
+def test_a_single_score_worked_out_by_hand_is_no_leak():
+    text = """
+import pandas as pd
+from sklearn.neighbors import KNeighborsClassifier
+from sklearn.model_selection import train_test_split
+data = pd.read_csv("data.csv")
+X_train, X_test, y_train, y_test = train_test_split(data.drop(columns=["y"]), data["y"])
+predicted = KNeighborsClassifier().fit(X_train, y_train).predict(X_test)
+print((predicted == y_test).mean())
+"""
+    assert check_text(text, strict=True) == []
