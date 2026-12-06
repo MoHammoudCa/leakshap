@@ -29,7 +29,7 @@ WINDOWS = {"shift", "rolling", "expanding", "diff", "ewm", "pct_change", "cumsum
 READERS = {"read_csv", "read_excel", "read_parquet", "read_table", "read_json", "read_feather", "read_pickle",
            "read_sql", "read_hdf", "read_stata", "read_sas", "load", "loadtxt", "genfromtxt"}
 JOINERS = {"concat", "concatenate", "vstack", "hstack", "column_stack", "append", "merge", "row_stack"}
-PREDICTS = {"predict", "predict_proba", "decision_function", "predict_log_proba"}
+PREDICTS = {"predict", "predict_proba", "decision_function", "predict_log_proba", "predict_classes"}
 CROSS_VALIDATION = {"cross_val_score", "cross_validate", "cross_val_predict", "learning_curve", "validation_curve",
                     "permutation_test_score"}
 TARGET_ENCODERS = {"TargetEncoder", "MEstimateEncoder", "LeaveOneOutEncoder", "CatBoostEncoder", "WOEEncoder",
@@ -484,7 +484,10 @@ class Flow:
         if isinstance(node, ast.BoolOp):
             return self.combine([self.value(v) for v in node.values])
         if isinstance(node, ast.Compare):
-            return self.combine([self.value(node.left), *[self.value(c) for c in node.comparators]])
+            sides = [self.value(node.left), *[self.value(c) for c in node.comparators]]
+            if any(v.kind == "prediction" for v in sides) and any(v.data() for v in sides):
+                self.evaluation(node, sides, None)        # predictions held against the true values
+            return self.combine(sides)
         if isinstance(node, ast.IfExp):
             return self.combine([self.value(node.body), self.value(node.orelse), self.value(node.test)])
         if isinstance(node, (ast.ListComp, ast.SetComp, ast.GeneratorExp, ast.DictComp)):
@@ -752,6 +755,11 @@ class Flow:
         if builds or (name[0].isupper() and library not in ("pandas", "numpy")):
             return self.new_estimator(qualified, node)
         args, keywords = self.arguments(node)
+        if name == "load_data" and "datasets" in qualified:        # (x_train, y_train), (x_test, y_test)
+            self.origins += 1
+            parts = [Value("tuple", items=(Value("data", role, origin=self.origins, subset=True, cut=node.lineno),) * 2)
+                     for role in (TRAIN, TEST)]
+            return Value("tuple", items=tuple(parts))
         if name in READERS or "datasets" in qualified and name.startswith(("load_", "fetch_", "make_")):
             self.origins += 1
             path = str(args[0].constant).lower() if args and isinstance(args[0].constant, str) else ""
@@ -871,7 +879,9 @@ class Flow:
             if method == "fit_transform":
                 estimator.transforms = True
                 return replace(table, learned=table.learned | {self.learned_by(estimator)}, column=None)
-            self.event("fit", node, table, estimator, eval_set=self.flat([keywords.get("eval_set", Value())]))
+            self.event("fit", node, table, estimator, eval_set=self.flat([keywords.get("eval_set", Value())]),
+                       validation_data=self.flat([keywords.get("validation_data", Value())]),
+                       callbacks="callbacks" in keywords)
             if estimator.category == "search":
                 self.event("cv", node, table, estimator, groups="groups" in keywords, search=True)
             if method == "fit_predict":
@@ -882,7 +892,7 @@ class Flow:
             return replace(table, learned=table.learned | {self.learned_by(estimator)}, column=None)
         if method in PREDICTS:
             return Value("prediction", table.role, estimator=estimator, of=table, fold=table.fold)
-        if method == "score":
+        if method in ("score", "evaluate"):
             self.evaluation(node, [], estimator, rows=table)
             return Value()
         if method == "get_support":

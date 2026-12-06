@@ -251,6 +251,13 @@ def chosen_on_test(flow: Flow, held_out: list[Event], report) -> None:
         if event.kind == "fit" and any(v.data() and v.role == TEST for v in event.detail.get("eval_set", [])):
             report("S11", event.line, "The test rows are given to the model as eval_set, so they decide when "
                                       "training stops.")
+        watched = event.kind == "fit" and any(v.data() and v.role == TEST and not v.fold
+                                              for v in event.detail.get("validation_data", []))
+        if watched:
+            report("S11", event.line, "The test rows are given to the model as validation_data, so they are "
+                                      "scored after every round of training. With early stopping or a "
+                                      "checkpoint on that score, they decide which model is kept.",
+                   "found" if event.detail.get("callbacks") else "possible")
     outside_loops = [e for e in on_test if not e.loops and e.estimator is not None]
     if len({id(e.estimator.final()) for e in outside_loops}) > 1 and not any(e.loops for e in on_test):
         report("S11", outside_loops[1].line, "More than one model is scored on the same test rows. If the best one "
