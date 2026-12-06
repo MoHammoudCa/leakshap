@@ -382,3 +382,43 @@ model = LogisticRegression().fit(X_fit, y_fit)
 print(model.score(X_val, y_val))
 """
     assert rules_found(text) == {"S1"}
+
+
+def test_a_table_rebuilt_column_by_column_is_still_the_table():
+    text = """
+import pandas as pd
+from sklearn import preprocessing
+from sklearn.linear_model import LogisticRegression
+from sklearn.model_selection import train_test_split
+data = pd.read_csv("data.csv")
+def encode(table):
+    out = pd.DataFrame(index=table.index)
+    for name, column in table.items():
+        if column.dtype == object:
+            column = pd.get_dummies(column, prefix=name)
+        out = out.join(column)
+    return out
+X = encode(data.drop(columns=["y"]))
+X = preprocessing.scale(X)
+X_train, X_test, y_train, y_test = train_test_split(X, data["y"])
+print(LogisticRegression().fit(X_train, y_train).score(X_test, y_test))
+"""
+    assert rules_found(text) == {"S1"}
+
+
+def test_a_list_of_rows_is_still_the_table_and_a_slice_of_a_row_is_no_split():
+    text = """
+import numpy as np
+from sklearn import preprocessing
+from sklearn.linear_model import LogisticRegression
+from sklearn.model_selection import train_test_split
+rows = np.loadtxt("data.csv", delimiter=",")
+target = [int(row[0]) for row in rows]
+rows = [row[1:] for row in rows]
+X = preprocessing.scale(rows)
+X_train, X_test, y_train, y_test = train_test_split(X, target)
+print(LogisticRegression().fit(X_train, y_train).score(X_test, y_test))
+"""
+    findings = check_text(text, strict=True)
+    assert {f.rule for f in findings if f.level == "found"} == {"S1"}
+    assert not [f for f in findings if f.rule == "S13"]       # row[1:] did not count as a cut by position

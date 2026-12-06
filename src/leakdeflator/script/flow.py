@@ -44,6 +44,9 @@ GROUP_WORDS = {"patient", "subject", "user", "customer", "person", "entity", "gr
 TIME_WORDS = {"date", "time", "timestamp", "datetime", "year", "month", "day", "week", "hour", "dt"}
 ID_WORDS = {"id", "uuid", "guid", "index", "record", "row", "serial", "key", "idx"}
 CHOOSERS = {"max", "min", "sorted", "argmax", "argmin", "idxmax", "idxmin", "nlargest", "nsmallest", "argsort"}
+SPLITTING_MODULES = ("model_selection", "cross_validation", "grid_search")     # the last two: before 0.18
+SCALE_FUNCTIONS = {"scale", "minmax_scale", "robust_scale", "maxabs_scale", "quantile_transform", "power_transform"}
+APPLIES = {"apply", "transform", "pipe", "map", "applymap", "agg", "aggregate"}
 ROLE_WORDS = {"train": TRAIN, "tr": TRAIN, "test": TEST, "te": TEST, "holdout": TEST, "val": VAL, "valid": VAL,
               "validation": VAL, "dev": VAL}
 
@@ -105,6 +108,7 @@ class Value:
     dropped: frozenset = frozenset()
     derived: frozenset = frozenset()    # (column, line) of columns computed from the target
     row_number: int = 0       # the line where reset_index() turned the row number into a column
+    cut: int = 0              # the line of the split this part came out of
 
     def data(self) -> bool:
         return self.kind == "data"
@@ -149,7 +153,7 @@ def category_of(qualified: str) -> str:
         return "pipeline"
     if name in ("ColumnTransformer", "make_column_transformer", "FeatureUnion", "make_union"):
         return "transformer"
-    if "model_selection" in qualified:
+    if any(part in qualified for part in SPLITTING_MODULES):
         if name.endswith("SearchCV"):
             return "search"
         if name.endswith(("Fold", "Split", "Out")):
@@ -186,6 +190,7 @@ class Flow:
         self.group_columns: list[tuple[str, int]] = []    # group-like columns taken out of the features
         self.time_marks: list[tuple[int, str]] = []       # signs that the rows are ordered by time
         self.loop_names: list[set[str]] = []
+        self.pieces: set[str] = set()         # names a loop over a table bound to one of its rows or columns
         self.names: dict[str, str] = {}       # local name -> qualified name of what was imported
         self.functions: dict[str, ast.FunctionDef] = {}
         self.env: dict[str, Value] = {}
@@ -309,8 +314,7 @@ class Flow:
             self.loops.pop()
         elif isinstance(node, ast.If):
             self.value(node.test)
-            self.block(node.body)
-            self.block(node.orelse)
+            self.branches(node.body, node.orelse)
         elif isinstance(node, (ast.With, ast.AsyncWith)):
             for item in node.items:
                 value = self.value(item.context_expr)
@@ -320,6 +324,26 @@ class Flow:
         elif isinstance(node, ast.Try):
             for part in (node.body, *[h.body for h in node.handlers], node.orelse, node.finalbody):
                 self.block(part)
+
+    def branches(self, body, orelse) -> None:
+        """Either branch of an if may have run: a table keeps what it learned in one of them."""
+        start = dict(self.env)
+        self.block(body)
+        after_body = self.env
+        self.env = dict(start)
+        self.block(orelse)
+        merged = dict(self.env)
+        for name, value in after_body.items():
+            other = merged.get(name)
+            if other is None or other == value:
+                merged[name] = value
+            elif value.kind == other.kind and value.kind in ("data", "stat", "prediction", "index"):
+                merged[name] = replace(other, learned=other.learned | value.learned,
+                                       derived=other.derived | value.derived,
+                                       dropped=other.dropped & value.dropped)
+            elif other == start.get(name):          # only the first branch set it
+                merged[name] = value
+        self.env = merged
 
     def loop(self, target, iterable, body, node) -> None:
         value = self.value(iterable)
@@ -342,7 +366,18 @@ class Flow:
         self.group_columns += [(c, node.lineno) for c in columns if looks_like(c, GROUP_WORDS)]
         self.time_marks += [(node.lineno, f"column '{c}'") for c in columns if looks_like(c, TIME_WORDS)]
 
+    @staticmethod
+    def as_folds(value: Value) -> Value:
+        """KFold(n) and StratifiedKFold(y) of old scikit-learn are looped over without .split()."""
+        splitter = value.estimator
+        if value.kind == "estimator" and splitter is not None and splitter.category == "splitter":
+            return Value("folds", estimator=splitter, of=splitter.fitted or Value())
+        return value
+
     def bind_loop(self, target, value: Value, node) -> None:
+        value = self.as_folds(value)
+        if value.kind == "tuple" and value.items:
+            value = replace(value, items=(self.as_folds(value.items[0]), *value.items[1:]))
         if value.kind == "folds":
             self.assign(target, self.fold_parts(value, node), node)
         elif value.kind == "tuple" and value.items:
@@ -353,6 +388,9 @@ class Flow:
                 self.assign(target.elts[1], self.fold_parts(first, node), node)
             else:
                 self.assign(target, first, node)
+        elif value.data():        # for column in table, for name, column in table.items(), for row in rows
+            self.assign(target, replace(value, column=None, whole=False), node)
+            self.pieces |= {n.id for n in ast.walk(target) if isinstance(n, ast.Name)}
         else:
             self.assign(target, Value(), node)
 
@@ -361,7 +399,7 @@ class Flow:
         splitter = folds.estimator
         self.event("split", node, folds.of or Value(), splitter, how="folds", parts=(TRAIN, TEST),
                    **self.split_options(splitter))
-        index = replace(folds.of or Value(), kind="index", fold=True)
+        index = replace(folds.of or Value(), kind="index", fold=True, cut=node.lineno)
         return Value("tuple", items=(replace(index, role=TRAIN), replace(index, role=TEST)))
 
     @staticmethod
@@ -374,6 +412,7 @@ class Flow:
 
     def assign(self, target, value: Value, node) -> None:
         if isinstance(target, ast.Name):
+            self.pieces.discard(target.id)
             self.env[target.id] = self.named(target.id, value, node)
         elif isinstance(target, (ast.Tuple, ast.List)):
             parts = value.items if value.kind == "tuple" and len(value.items) == len(target.elts) else None
@@ -395,6 +434,15 @@ class Flow:
                         derived = derived | {(column, node.lineno)}
                     table = replace(table, dropped=table.dropped - {column})
                 self.env[root.id] = replace(table, learned=table.learned | value.learned, derived=derived)
+        elif isinstance(target, ast.Attribute):
+            # data.price = ...: a column written through its attribute
+            root = target.value
+            while isinstance(root, (ast.Attribute, ast.Subscript)):
+                root = root.value
+            if isinstance(root, ast.Name) and self.env.get(root.id, Value()).data():
+                table = self.env[root.id]
+                self.env[root.id] = replace(table, learned=table.learned | value.learned,
+                                            dropped=table.dropped - {target.attr})
 
     def named(self, name: str, value: Value, node) -> Value:
         """Give a split output, or a part cut out of the full table, the role its name states."""
@@ -405,7 +453,7 @@ class Flow:
             return replace(value, role=said, split_out=False)
         if value.subset and value.role in (ALL, UNKNOWN):
             self.event("split", node, value, how="subset", parts=(said,))
-            return replace(value, role=said, split_out=False)
+            return replace(value, role=said, split_out=False, cut=node.lineno)
         return replace(value, split_out=False)
 
     # ---- expressions
@@ -438,8 +486,7 @@ class Flow:
         if isinstance(node, ast.Compare):
             return self.combine([self.value(node.left), *[self.value(c) for c in node.comparators]])
         if isinstance(node, ast.IfExp):
-            self.value(node.test)
-            return self.combine([self.value(node.body), self.value(node.orelse)])
+            return self.combine([self.value(node.body), self.value(node.orelse), self.value(node.test)])
         if isinstance(node, (ast.ListComp, ast.SetComp, ast.GeneratorExp, ast.DictComp)):
             return self.comprehension(node)
         if isinstance(node, ast.NamedExpr):
@@ -461,6 +508,8 @@ class Flow:
         del self.loops[len(self.loops) - len(node.generators):]
         del self.loop_names[len(self.loop_names) - len(node.generators):]
         self.env = saved
+        if value.data():            # [row[1:] for row in table] is still the table
+            return value
         return Value("tuple", items=(value,))
 
     def combine(self, values: list[Value]) -> Value:
@@ -527,13 +576,15 @@ class Flow:
                           and columns_node.upper is None)
             result = replace(result, whole=result.whole and everything)      # .loc[rows, columns]
         if rows.kind == "index" and rows.role in (TRAIN, TEST, VAL):
-            return replace(result, role=rows.role, fold=rows.fold, subset=True)
+            return replace(result, role=rows.role, fold=rows.fold, subset=True, cut=rows.cut or result.cut)
+        if isinstance(rows_node, ast.Slice) and isinstance(node.value, ast.Name) and node.value.id in self.pieces:
+            return result           # a slice of one row or column is not a cut of the table
         if isinstance(rows_node, ast.Slice) and base.role in (ALL, UNKNOWN):
             # X[:n] and X[n:]: a cut by position; the first part trains, the rest tests
             if (rows_node.lower is None) != (rows_node.upper is None) and rows_node.step is None:
                 part = TRAIN if rows_node.lower is None else TEST
                 self.event("split", node, base, how="position", parts=(part,), shuffle=False)
-                return replace(result, role=part, subset=True)
+                return replace(result, role=part, subset=True, cut=node.lineno)
             return replace(result, subset=True)
         if isinstance(rows_node, (ast.Compare, ast.BoolOp, ast.UnaryOp)) or rows.kind == "data":
             result = replace(result, subset=True)       # a mask picks some of the rows
@@ -575,7 +626,15 @@ class Flow:
             if base.kind == "estimator" and base.estimator is not None:
                 return self.estimator_method(base.estimator, function.attr, node, args, keywords)
             if base.kind in ("data", "stat", "groupby", "window", "index", "prediction"):
-                return self.data_method(base, function.attr, node, args, keywords)
+                result = self.data_method(base, function.attr, node, args, keywords)
+                if keywords.get("inplace", Value()).constant is True and result.learned:
+                    root = function.value
+                    while isinstance(root, (ast.Attribute, ast.Subscript)):
+                        root = root.value
+                    if isinstance(root, ast.Name) and self.env.get(root.id, Value()).data():
+                        table = self.env[root.id]
+                        self.env[root.id] = replace(table, learned=table.learned | result.learned)
+                return result
             if function.attr in ("values", "items", "keys", "copy", "get") and base.kind == "tuple":
                 return base
             return self.pass_through(args)
@@ -597,6 +656,26 @@ class Flow:
         if self.depth >= 3:
             return Value()
         args, keywords = self.arguments(node)
+        return self.inline_with(function, args, keywords)
+
+    def applied(self, function, table: Value, keywords: dict) -> Value | None:
+        """table.apply(function): what the function learns goes into the table (None: not a function we see)."""
+        by_row = keywords.get("axis", Value()).constant in (1, "columns")
+        given = Value() if by_row else replace(table, column=None)     # a single row holds nothing to learn from
+        if isinstance(function, ast.Lambda):
+            saved = self.env
+            self.env = dict(saved)
+            for argument in function.args.args[:1]:
+                self.env[argument.arg] = given
+            try:
+                return self.value(function.body)
+            finally:
+                self.env = saved
+        if isinstance(function, ast.Name) and function.id in self.functions and self.depth < 3:
+            return self.inline_with(self.functions[function.id], [given], {})
+        return None
+
+    def inline_with(self, function: ast.FunctionDef, args: list, keywords: dict) -> Value:
         saved = self.env
         self.env = dict(saved)
         names = [a.arg for a in function.args.args]
@@ -620,7 +699,8 @@ class Flow:
         """An unknown function: what goes in as a table comes out as that table."""
         tables = [a for a in self.flat(args) if a.kind in ("data", "prediction")]
         if not tables:
-            return Value()
+            carried = frozenset().union(*[a.learned for a in self.flat(args)]) if learn_from_all else frozenset()
+            return Value("stat", learned=carried) if carried else Value()
         learned = frozenset().union(*[a.learned for a in self.flat(args)]) if learn_from_all else tables[0].learned
         return replace(tables[0], learned=learned, column=None, indexer=False)
 
@@ -646,6 +726,9 @@ class Flow:
                 estimator.category = "transformer"      # a pipeline of preprocessing steps only
         elif inside:
             estimator.inner = inside[0]
+        if estimator.category == "splitter":         # the old kind was given the labels when it was made
+            given = [v for v in [*args, *keywords.values()] if v.data()]
+            estimator.fitted = given[0] if given else None
         for key in ("shuffle", "cv", "replace"):
             if key in keywords and keywords[key].kind == "constant":
                 estimator.options[key] = keywords[key].constant
@@ -656,7 +739,7 @@ class Flow:
         library = qualified.split(".")[0]
         if name == "train_test_split":
             return self.train_test_split(node)
-        if name in CROSS_VALIDATION and "model_selection" in qualified:
+        if name in CROSS_VALIDATION and any(part in qualified for part in SPLITTING_MODULES):
             args, keywords = self.arguments(node)
             estimator = args[0].estimator if args and args[0].kind == "estimator" else None
             table = args[1] if len(args) > 1 else keywords.get("X", Value())
@@ -692,6 +775,11 @@ class Flow:
                 edges = Learned("stat", args[0].role, node.lineno, name, args[0].fold)
                 return replace(args[0], learned=args[0].learned | {edges})
             return args[0]
+        if name in SCALE_FUNCTIONS and "sklearn.preprocessing" in qualified and args and args[0].data():
+            if keywords.get("axis", Value()).constant == 1:
+                return args[0]
+            fitted = Learned("preprocess", args[0].role, node.lineno, name, args[0].fold)
+            return replace(args[0], learned=args[0].learned | {fitted}, column=None)
         if name == "to_datetime" and library == "pandas":
             self.time_marks.append((node.lineno, "to_datetime"))
         if library == "numpy" and name in STATISTICS and args and args[0].kind in ("data", "stat"):
@@ -711,7 +799,8 @@ class Flow:
         items = []
         for table in tables:
             table = table if table.data() else Value("data", first.role, origin=first.origin)
-            items += [replace(table, role=part, split_out=True, subset=True, column=None) for part in parts]
+            items += [replace(table, role=part, split_out=True, subset=True, column=None, cut=node.lineno)
+                      for part in parts]
         return Value("tuple", items=tuple(items))
 
     def join(self, args: list[Value], keywords: dict, node) -> Value:
@@ -826,6 +915,10 @@ class Flow:
             return replace(base, learned=base.learned | frozenset().union(*[v.learned for v in values]))
         if method in STATISTICS:
             return self.statistic(base, method, node, keywords, args)
+        if method in APPLIES and node.args:
+            result = self.applied(node.args[0], base, keywords)
+            if result is not None:
+                return replace(base, learned=base.learned | result.learned, column=None)
         if method == "rank":
             return replace(base, learned=base.learned | {Learned("stat", base.role, node.lineno, "rank", base.fold)})
         if method == "groupby":
@@ -855,7 +948,7 @@ class Flow:
             if rows is not None and base.role in (ALL, UNKNOWN):      # data.drop(train.index): the other part
                 other = TEST if rows.role == TRAIN else TRAIN
                 self.event("split", node, base, how="rest", parts=(other,))
-                return replace(base, role=other, subset=True)
+                return replace(base, role=other, subset=True, cut=node.lineno)
             named = set(strings(node)) | {v.constant for v in self.flat(values) if isinstance(v.constant, str)}
             self.note_groups(sorted(named), node)
             return replace(base, column=None, dropped=base.dropped | named)
