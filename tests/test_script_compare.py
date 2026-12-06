@@ -75,7 +75,7 @@ def test_the_scripts_are_the_development_set_and_the_papers(tmp_path):
     scripts = compare.our_scripts(tmp_path)
     ours = [s for s in scripts if s["set"] == "ours"]
     paper = [s for s in scripts if s["set"] == "paper"]
-    assert len(ours) == len(script_cases.CASES) == 84
+    assert len(ours) == len(script_cases.CASES) == 96
     assert len(paper) == 26 and sum(s["leaky"] for s in paper) == 13
     assert not any("duplicates" in s["name"] for s in paper)       # that leak is in the data, not in the code
 
