@@ -16,6 +16,50 @@ def _rate(values: pd.Series) -> str:
     return f"{values.astype(float).mean():.0%} ({len(values)})" if len(values) else "-"
 
 
+def planted_leaks(runs: pd.DataFrame) -> pd.Series:
+    """True for runs with at least one planted leak (a control is a harmless look-alike, not a leak)."""
+    shorts = [s for s in [*LEAK_NAMES, *NEW_LEAK_NAMES] if f"planted_{s}" in runs.columns]
+    return pd.concat([~runs[f"planted_{s}"].fillna("").isin(["", "control"]) for s in shorts], axis=1).any(axis=1)
+
+
+def every_leak_found(runs: pd.DataFrame) -> pd.Series:
+    """True for runs where every planted leak was flagged.
+
+    A planted column counts as found when its own check flags it or another column check does: either way
+    the benchmark confirms it, the column is dropped and the score is measured again.
+    """
+    found = pd.Series(True, index=runs.index)
+    for short in [*LEAK_NAMES, *NEW_LEAK_NAMES]:
+        if f"planted_{short}" not in runs.columns:
+            continue
+        planted = ~runs[f"planted_{short}"].fillna("").isin(["", "control"])
+        flagged = runs[f"detected_{short}"].fillna(False).astype(bool)
+        if f"caught_by_{short}" in runs.columns:
+            flagged = flagged | (runs[f"caught_by_{short}"].fillna("") != "")
+        found &= ~planted | flagged
+    return found
+
+
+def found_and_missed(runs: pd.DataFrame) -> list[str]:
+    """The recovery of the true inflation, for runs where every leak was found and for runs where one was missed."""
+    leaky = runs[planted_leaks(runs)]
+    if leaky.empty:
+        return []
+    found = every_leak_found(leaky)
+    lines = ["", "## Recovery, found and missed apart", "",
+             "A missed leak cannot be measured: its share of the inflation is reported as zero. The first row shows "
+             "how well the tool measures the leaks it finds, the second what a miss costs, the third both together.", "",
+             "| Runs | Number | Median abs. error | Coverage | Coverage, one split |", "| --- | --- | --- | --- | --- |"]
+    for label, part in (("Every planted leak detected", leaky[found]), ("A planted leak missed", leaky[~found]),
+                        ("All runs with a planted leak", leaky)):
+        if len(part):
+            lines.append(f"| {label} | {len(part)} | {part['recovery_error'].abs().median():.3f} | "
+                         f"{part['covered'].mean():.1%} | {part['covered_single_split'].mean():.1%} |")
+        else:
+            lines.append(f"| {label} | 0 | - | - | - |")
+    return lines
+
+
 def single_leak(runs: pd.DataFrame) -> pd.Series:
     """The leak of a one-leak scenario, '' for the clean scenario and '+' for several leaks.
 
@@ -149,6 +193,8 @@ def summarise(runs: pd.DataFrame, sweep: pd.DataFrame | None = None, new_sweep: 
         methods = ", ".join(sorted(set(g["ci_method"].dropna().astype(str)) - {""})) or "-"
         lines.append(f"| {name} | {len(g)} | {g['recovery_error'].abs().median():.3f} | {_rate(g['covered'])} | "
                      f"{_rate(g['covered_single_split'])} | {methods} |")
+
+    lines += found_and_missed(runs)
 
     lines += ["", "## Ranking: strong leak gets the larger share", ""]
     for strong, weak in (("dup", "proxy"), ("proxy", "dup")):

@@ -20,7 +20,8 @@ def run(scenario: str, covered: bool, error: float, **columns) -> dict:
     row = {"dataset": "toy", "task": "binary", "variant": "clean", "scenario": scenario, "seed": 0,
            "leaky": 0.9, "corrected": 0.8, "inflation": 0.1, "true_inflation": 0.1 - error,
            "recovery_error": error, "covered": covered, "covered_single_split": covered, "ci_method": "bca",
-           "efficiency_gap": 0.0, "order_spread": 0.0, "seconds": 1.0, "model_fits": 2}
+           "efficiency_gap": 0.0, "order_spread": 0.0, "seconds": 1.0, "model_fits": 2, "review_flags": 0,
+           "detected_natural": ""}
     for short in [*LEAK_NAMES, *NEW_LEAK_NAMES]:
         row.update({f"planted_{short}": "", f"detected_{short}": False, f"shapley_{short}": 0.0})
     for short in NEW_LEAK_NAMES:
@@ -55,25 +56,26 @@ def test_a_column_another_check_caught_counts_as_found(runs):
 def test_the_summary_keeps_found_and_missed_apart(runs):
     text = summarise(runs)
     assert "## Recovery, found and missed apart" in text
-    assert "| Every planted leak detected | 2 | 0.003 | 100% (2) | 100% (2) |" in text
-    assert "| A planted leak missed | 2 | 0.150 | 0% (2) | 0% (2) |" in text
-    assert "| All runs with a planted leak | 4 | 0.052 | 50% (4) | 50% (4) |" in text      # no clean run, no control
+    assert "| Every planted leak detected | 2 | 0.003 | 100.0% | 100.0% |" in text
+    assert "| A planted leak missed | 2 | 0.150 | 0.0% | 0.0% |" in text
+    assert "| All runs with a planted leak | 4 | 0.052 | 50.0% | 50.0% |" in text      # no clean run, no control
 
 
 def test_older_results_without_the_new_checks_still_summarise(runs):
     old = runs.iloc[:4].drop(columns=[c for c in runs.columns if c.split("_")[-1] in NEW_LEAK_NAMES])
     text = summarise(old)
-    assert "| Every planted leak detected | 1 | 0.002 | 100% (1) | 100% (1) |" in text
+    assert "| Every planted leak detected | 1 | 0.002 | 100.0% | 100.0% |" in text
     assert "| A planted leak missed | 2 |" in text
 
 
 def test_the_paper_run_gives_the_numbers_of_the_status_report():
-    """738 runs with every leak detected, 93.5% of their intervals hold the truth; 84% over all runs."""
+    """738 runs with every leak detected, 93.5% of their intervals hold the truth; 84% over all 880."""
     paper = pd.read_csv(PAPER)
     text = summarise(paper)
-    assert "| Every planted leak detected | 738 | 0.002 | 94% (738) | 87% (738) |" in text
+    assert "| Every planted leak detected | 738 | 0.002 | 93.5% | 86.6% |" in text          # as in the paper table
     rows = {line.split("|")[1].strip(): int(line.split("|")[2]) for line in text.splitlines()
             if line.startswith(("| Every planted leak detected", "| A planted leak missed",
                                 "| All runs with a planted leak"))}
     assert rows["Every planted leak detected"] + rows["A planted leak missed"] == rows["All runs with a planted leak"]
-    assert "| All runs with a planted leak | " + str(rows["All runs with a planted leak"]) + " | 0.003 | 84% " in text
+    assert rows["All runs with a planted leak"] == 880
+    assert "| All runs with a planted leak | 880 | 0.005 | 84.0% | 78.3% |" in text
