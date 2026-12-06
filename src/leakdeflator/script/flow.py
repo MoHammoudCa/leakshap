@@ -338,7 +338,9 @@ class Flow:
             self.note_groups(columns, node)
 
     def note_groups(self, columns, node) -> None:
+        """A group-like or time-like column taken out of the features says how the rows hang together."""
         self.group_columns += [(c, node.lineno) for c in columns if looks_like(c, GROUP_WORDS)]
+        self.time_marks += [(node.lineno, f"column '{c}'") for c in columns if looks_like(c, TIME_WORDS)]
 
     def bind_loop(self, target, value: Value, node) -> None:
         if value.kind == "folds":

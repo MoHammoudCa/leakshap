@@ -250,8 +250,9 @@ def groups_and_time(flow: Flow, report) -> None:
             return
     if flow.time_marks and random:
         line, sign = flow.time_marks[0]
-        report("S13", random[0].line, f"The rows are split without regard to time, but the data looks ordered by "
-                                      f"time ({sign} on line {line}).", "possible")
+        report("S13", random[0].line, f"The rows are split without regard to time, but the data has a time order "
+                                      f"({sign} on line {line}). If the model is meant to predict later rows, "
+                                      f"it must be tested on later rows.", "possible")
 
 
 def columns_that_give_the_answer(flow: Flow, report) -> None:

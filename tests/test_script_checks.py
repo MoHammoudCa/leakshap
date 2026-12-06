@@ -54,6 +54,27 @@ def test_all_sixteen_rules_exist():
     assert BUILT == {f"S{i}" for i in range(1, 17)}
 
 
+def test_the_scripts_of_the_paper_comparison():
+    """The 28 scripts of the tool comparison were written before this check existed, for other tools."""
+    from compare import codegen
+
+    rule = {"oversampling_code": "S4", "preprocessing_code": "S1", "selection_code": "S2", "multi_test_code": "S11",
+            "split_groups_code": "S12", "split_time_code": "S13"}
+    in_code_only = ("preprocessing_code", "selection_code", "multi_test_code")
+    seen = 0
+    for script in codegen.all_scripts():
+        findings = check_text(script.text, strict=True)
+        certain = {f.rule for f in findings if f.level == "found"}
+        if script.variant == "clean" or script.scenario == "duplicates_code":     # copies are in the data, not the code
+            assert certain == set(), script.name
+        elif script.scenario in ("split_groups_code", "split_time_code"):
+            assert rule[script.scenario] in {f.rule for f in findings if f.level == "possible"}, script.name
+        else:
+            assert certain == {rule[script.scenario]}, script.name
+            seen += script.scenario in in_code_only
+    assert seen == 9      # the nine code-only cases: 0 of 9 before this check, 9 of 9 for Yang et al.
+
+
 SCALED_EARLY = '''import pandas as pd
 from sklearn.linear_model import LogisticRegression
 from sklearn.model_selection import train_test_split
@@ -229,7 +250,7 @@ def test_code_and_data_agree_on_a_target_encoding():
 
     (linked,) = link(one("S7", "groupby_transform"), audit)
     assert linked.evidence == "code and data" and linked.data_leaks == ("target_encoding",)
-    assert "target_encoding" in only_in_the_data([], audit)                    # with no script line, the data stands alone
+    assert "target_encoding" in only_in_the_data([], audit)          # with no script line, the data stands alone
     assert "target_encoding" not in only_in_the_data([linked.finding], audit)
 
     before_encoding = audit_of(example_data())                                  # the file as it was before that step
