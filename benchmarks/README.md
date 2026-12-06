@@ -58,6 +58,58 @@ Each run uses 500 base rows (480 on entity datasets: up to 40 entities) with a 7
 | Target proxy | the target plus noise | all | noise 1.5 × sd(y) | 0.4 × sd(y) |
 | SMOTE before the split | synthetic minority rows made before the split | classification | half the class gap | the whole gap |
 
+### ID, missingness and target-encoding leaks
+
+These three have their own scenario list (`new_leak_scenarios` in `configs.py`) and their own configurations.
+The paper configuration and the tool comparison do not use them, so their data is unchanged.
+
+| Leak | How | Low | High | Control (must not be flagged) |
+| --- | --- | --- | --- | --- |
+| ID leakage | a `record` column: numbers handed out in the order of the outcome | noise 0.5 in the order | noise 0.05 | numbers in random order |
+| Missingness proxy | a `lab` column of noise, empty mostly outside one outcome group | empty for 20% of the group, 80% of the rest | 10% and 92% | 40% and 40% |
+| Target encoding | a random category `cat` and `cat_rate`, its average target over all rows | 10 rows per category | 3 rows per category | the average over training rows only |
+
+The outcome group is the class that sorts last, or the upper half of a numeric target. The noise in the record
+order is added to the outcome's rank (0 to 1) before numbering. Copies planted as duplicates keep their record
+number and their category; the encoding is computed last, on the file as it stands. Each of the three draws
+from its own random stream, so adding one to a scenario leaves every other planted leak exactly as it was.
+
+```bash
+python benchmarks/run_leakbench.py --config new_leaks_quick           # synthetic data, 2 seeds
+python benchmarks/run_leakbench.py --config new_leaks_dev --jobs 2    # seeds 0 to 4: where the rules were set
+python benchmarks/run_leakbench.py --config new_leaks --jobs 2        # seeds 100 to 109: where they are judged
+```
+
+Each run plants every leak weak and strong, each control, and four combinations (all three together; an
+encoding with a group or time leak, where the encoding must be rebuilt after the new split; emptiness with a
+target proxy; an ID with duplicates, where the copies share a record number). The summary adds three tables:
+detection (by the leak's own check, or by another column check), the controls, and detection as each leak gets
+weaker (`leakbench_new_leak_sweep.csv`). The benchmark confirms the planted column whenever any check asks
+about it, as it does for the planted proxy.
+
+**Calibration run** (`new_leaks_dev`: seeds 0 to 4, the four built-in datasets, 280 audits; the rules were
+set on these seeds, so this is not the judged result):
+
+| Leak | Found, strong | Found, weak | Control flagged | Median recovery error |
+| --- | --- | --- | --- | --- |
+| ID leakage | 100% alone and with the other two; with duplicates the proxy check catches it instead | 100% | 0 of 20 | 0.000 |
+| Missingness proxy | 100% | 85% (missed on diabetes, where the weak level sits at the R² threshold) | 0 of 20 | 0.000 |
+| Target encoding | 100% | 100% | 0 of 20 | 0.004 |
+
+No genuine column was flagged by the three checks, on these runs or on the 210 paper-scenario audits of the
+same datasets. The judged run (`new_leaks`, seeds 100 to 109) and the six UCI datasets are still to do.
+
+The clean twin has none of the planted columns. For an encoding that means the corrected model still has the
+category and the rebuilt encoding, two columns of noise the twin does not have, so a small recovery error is
+expected there. The control for the encoding uses the plain training average for training rows too. That is
+not a leak and is not flagged, but it lowers the score (each training row's value holds its own label, so the
+model trusts the column too much). The controls table shows by how much.
+
+Known limit seen here: on digits the hidden-group check sometimes takes the random category together with a
+pixel column for a hidden ID (4 of 60 encoding runs on the calibration seeds, and 3 of 10 clean digits files
+that only get a random category column, on `main` too). With several hundred tiny groups, one or two chance
+matches are enough to pass its threshold. This is separate from the new checks and is not changed here.
+
 ## Measurements
 
 - **True inflation (the oracle).** Leaky score minus the score of the scenario's clean twin: the same rows and the
@@ -88,6 +140,9 @@ Results: `results/paper/leakbench_summary.md`, every run in `leakbench_runs.csv`
 
 ## Tests
 
+- `tests/test_leakbench.py` also covers the three new leaks: each one only adds its own columns and leaves
+  the old leaks as they were, the planted strengths are what the table says, each leak is found and measured,
+  each control is left alone, and the paper configuration does not pick the new scenarios up.
 - `tests/test_leakbench.py` runs planted-duplicate and clean scenarios on synthetic data: the duplicate must be
   found and measured, the Shapley values must add up to the inflation, and the clean run must have no false
   alarms. Same scenario and seed always give the same numbers; resumed and parallel runs give the same table as

@@ -75,6 +75,8 @@
   and tests Python 3.10, 3.12 and 3.13.
 
 ### Fixed
+- The safe training script stopped with "Sparse data was passed" when a text column had many categories;
+  it now builds a dense table.
 - Found by LeakBench's public datasets (each with a test):
   - On hourly data the hidden-ID check took calendar columns for an ID (weekday + month on Bike Sharing),
     reporting +0.17 inflation on clean data. Columns that the date, the hour, the weekday or the month of the
@@ -103,6 +105,38 @@
   coverage import numpy early. The source is now the folder `src/leakshap/core` in pyproject.toml, CI and README.
 
 ### Added
+- Three more leak checks, each with its own finding, its own fix and its own share of the inflation:
+  - **ID leakage** (`id_leakage`). A feature column that looks like a record number (nearly every value
+    different, whole numbers or text) is scored alone. It is flagged when it predicts the target (AUC 0.60
+    or R² 0.10, and better than 20 runs with the target shuffled): an identifier should carry no information
+    about the outcome. The fix drops the columns the user confirms. The row-ID column named by the user is
+    not a feature; if it predicts the target, the finding says so.
+  - **Missingness proxy** (`missingness_proxy`). For every feature with at least 20 empty and 20 filled
+    training cells, the empty/filled flag is scored alone. It is flagged at AUC 0.75 or R² 0.25; with more
+    than two classes, each class is scored against the rest and the best one counts. The finding shows the
+    share of empty cells per class. The fix drops the columns the user confirms.
+  - **Target encoding before the split** (`target_encoding`). A numeric column whose values equal the
+    average target of the rows sharing that value, over all rows but not over training rows, was computed
+    with the test rows included. The rule: the all-rows averages reproduce at least 95% of the rows and at
+    least five groups, and the training-rows averages reproduce fewer than half of those groups. A feature
+    the target simply follows (last year's count, a risk score) matches with and without the test rows and
+    is not flagged. The fix rebuilds the column from training rows (training means for test rows,
+    out-of-fold values for training rows) when the category column is in the file, and drops the column
+    otherwise. It needs no confirmation. An encoding built from training rows only is recognised and not
+    flagged. Smoothed, leave-one-out and ordered encodings are not recognised.
+- A column gets one explanation: an encoding, then an identifier, then emptiness, then a target proxy.
+  `confirm_proxies` takes columns flagged by any of the three checks that ask first and sends each to its
+  check; `Audit.flagged_columns()` and `Audit.confirmed_columns()` list them. The window shows the reason
+  beside each tick box, `--drop-proxies` covers all three, the safe training script drops the confirmed
+  columns and rebuilds a leaked encoding, and the model info sheet answers L1.2 (target encoding) and L2 (ID
+  columns, empty cells). With a predictions file the three cannot join the Shapley game: ID and emptiness
+  columns go to the stand-in check, and the reviewer report says an encoding leak cannot be measured there.
+- The hidden-group check leaves target encodings out when it compares rows. Rows of one category share
+  the encoded value, which it used to read as one entity measured several times. Files without an encoding
+  are checked exactly as before.
+- LeakBench plants the three leaks (weak and strong) and a harmless look-alike of each as a control, in
+  their own scenario list and configurations (`--config new_leaks | new_leaks_dev | new_leaks_quick`).
+  The paper configuration and the tool comparison are unchanged.
 - A comparison with four other leakage tools (`benchmarks/run_compare.py`): Deepchecks, Yang et al.'s static
   analysis, LeakageDetector 2.0 and bioLeak. It covers LeakBench's planted data, 28 generated leaky and clean
   scripts, a capability matrix from each tool's documentation, and bioLeak's inflation estimates. There is an
