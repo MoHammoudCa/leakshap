@@ -38,6 +38,12 @@ TRANSFORMER_MODULES = ("preprocessing", "impute", "decomposition", "feature_extr
                        "kernel_approximation", "random_projection", "compose", "category_encoders",
                        "feature_engine")
 MODEL_LIBRARIES = ("sklearn", "xgboost", "lightgbm", "catboost", "imblearn", "statsmodels")
+GROUP_WORDS = {"patient", "subject", "user", "customer", "person", "entity", "group", "session", "participant",
+               "donor", "household", "account", "client", "speaker", "author", "device", "site", "hospital",
+               "family", "animal", "batch", "member", "student", "employee"}
+TIME_WORDS = {"date", "time", "timestamp", "datetime", "year", "month", "day", "week", "hour", "dt"}
+ID_WORDS = {"id", "uuid", "guid", "index", "record", "row", "serial", "key", "idx"}
+CHOOSERS = {"max", "min", "sorted", "argmax", "argmin", "idxmax", "idxmin", "nlargest", "nsmallest", "argsort"}
 ROLE_WORDS = {"train": TRAIN, "tr": TRAIN, "test": TEST, "te": TEST, "holdout": TEST, "val": VAL, "valid": VAL,
               "validation": VAL, "dev": VAL}
 
@@ -46,7 +52,7 @@ ROLE_WORDS = {"train": TRAIN, "tr": TRAIN, "test": TEST, "te": TEST, "holdout": 
 class Learned:
     """Something a table's values depend on that was computed from many rows."""
 
-    kind: str       # preprocess, select, resample, stat, target_encode, copy
+    kind: str       # preprocess, select, resample, stat, target_encode, copy; lag: looks back in time (not learned)
     source: str     # the role of the rows it was computed from
     line: int
     name: str
@@ -95,7 +101,10 @@ class Value:
     indexer: bool = False     # .iloc or .loc was taken
     split_out: bool = False   # one output of a split, so its name may say which part it is
     keys: tuple = ()          # groupby keys
-    lagged: bool = False
+    whole: bool = False       # a loaded table with every column still there, apart from `dropped`
+    dropped: frozenset = frozenset()
+    derived: frozenset = frozenset()    # (column, line) of columns computed from the target
+    row_number: int = 0       # the line where reset_index() turned the row number into a column
 
     def data(self) -> bool:
         return self.kind == "data"
@@ -114,6 +123,16 @@ class Event:
 class Returned(Exception):
     def __init__(self, value: Value) -> None:
         self.value = value
+
+
+def words(name: str) -> set[str]:
+    """patient_id -> {patient, id}; userId -> {user, id}."""
+    spaced = "".join(" " + c.lower() if c.isupper() else c if c.isalnum() else " " for c in str(name))
+    return set(spaced.split())
+
+
+def looks_like(name: str, vocabulary: set[str]) -> bool:
+    return bool(words(name) & vocabulary)
 
 
 def role_from_name(name: str) -> str | None:
@@ -160,9 +179,13 @@ def strings(node) -> list[str]:
 class Flow:
     """Reads a module once and collects the events the rules need."""
 
-    def __init__(self, tree: ast.Module, strict: bool = False) -> None:
+    def __init__(self, tree: ast.Module, strict: bool = False, columns=None, target: str | None = None) -> None:
         self.tree = tree
         self.strict = strict                  # tests set it, so a fault in this reader is not passed over
+        self.columns = list(columns or [])    # the columns of the data file, when the audit knows them
+        self.group_columns: list[tuple[str, int]] = []    # group-like columns taken out of the features
+        self.time_marks: list[tuple[int, str]] = []       # signs that the rows are ordered by time
+        self.loop_names: list[set[str]] = []
         self.names: dict[str, str] = {}       # local name -> qualified name of what was imported
         self.functions: dict[str, ast.FunctionDef] = {}
         self.env: dict[str, Value] = {}
@@ -170,7 +193,8 @@ class Flow:
         self.loops: list[int] = []
         self.depth = 0
         self.origins = 0
-        self.target_columns = self.find_target_columns()
+        self.target_columns = self.find_target_columns() | ({target} if target else set())
+        self.chooses = self.finds_chooser()
 
     # ---- set-up
 
@@ -191,15 +215,45 @@ class Flow:
         for node in ast.walk(self.tree):
             if not isinstance(node, ast.Assign):
                 continue
-            if not any(isinstance(t, ast.Name) and t.id in names for t in node.targets):
-                continue
-            value = node.value
-            popped = isinstance(value, ast.Call) and isinstance(value.func, ast.Attribute) and value.func.attr == "pop"
-            if isinstance(value, ast.Subscript) and isinstance(constant(value.slice), str):
-                columns.add(value.slice.value)
-            elif popped and value.args and isinstance(constant(value.args[0]), str):
-                columns.add(value.args[0].value)
+            for target in node.targets:
+                pairs = [(target, node.value)]
+                both_tuples = isinstance(target, ast.Tuple) and isinstance(node.value, ast.Tuple)
+                if both_tuples and len(target.elts) == len(node.value.elts):
+                    pairs = list(zip(target.elts, node.value.elts))
+                for name, value in pairs:
+                    if isinstance(name, ast.Name) and name.id in names:
+                        columns.update(self.column_taken(value))
         return columns
+
+    @staticmethod
+    def column_taken(node) -> set[str]:
+        """data["y"], data["y"].to_numpy(), data.pop("y"), data.loc[:, "y"]: the one column an expression takes."""
+        while True:
+            popped = isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr == "pop"
+            if popped and node.args and isinstance(constant(node.args[0]), str):
+                return {node.args[0].value}
+            if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute):
+                node = node.func.value          # .to_numpy(), .astype(int), .copy()
+            elif isinstance(node, ast.Attribute):
+                node = node.value               # .values
+            else:
+                break
+        if isinstance(node, ast.Subscript):
+            index = node.slice.elts[-1] if isinstance(node.slice, ast.Tuple) and node.slice.elts else node.slice
+            if isinstance(constant(index), str):
+                return {index.value}
+        return set()
+
+    def finds_chooser(self) -> bool:
+        """Does the script pick a best score somewhere (max, sorted, argmax, best_params_)?"""
+        for node in ast.walk(self.tree):
+            if isinstance(node, ast.Call):
+                called = node.func.attr if isinstance(node.func, ast.Attribute) else getattr(node.func, "id", "")
+                if called in CHOOSERS:
+                    return True
+            if isinstance(node, ast.Attribute) and node.attr in ("best_params_", "best_estimator_", "best_score_"):
+                return True
+        return False
 
     def run(self) -> list[Event]:
         self.block(self.tree.body)
@@ -240,6 +294,10 @@ class Flow:
             self.assign(node.target, self.combine([self.value(node.target), self.value(node.value)]), node)
         elif isinstance(node, ast.Expr):
             self.value(node.value)
+        elif isinstance(node, ast.Delete):
+            for target in node.targets:       # del data["column"]
+                if isinstance(target, ast.Subscript) and isinstance(target.value, ast.Name):
+                    self.take_out(target.value.id, strings(target.slice), node)
         elif isinstance(node, ast.Return):
             raise Returned(self.value(node.value) if node.value is not None else Value())
         elif isinstance(node, (ast.For, ast.AsyncFor)):
@@ -266,9 +324,21 @@ class Flow:
     def loop(self, target, iterable, body, node) -> None:
         value = self.value(iterable)
         self.loops.append(id(node))
+        self.loop_names.append({n.id for n in ast.walk(target) if isinstance(n, ast.Name)})
         self.bind_loop(target, value, node)
         self.block(body)
         self.loops.pop()
+        self.loop_names.pop()
+
+    def take_out(self, name: str, columns, node) -> None:
+        """Columns removed from a table in place (pop, del)."""
+        table = self.env.get(name, Value())
+        if table.data():
+            self.env[name] = replace(table, dropped=table.dropped | set(columns))
+            self.note_groups(columns, node)
+
+    def note_groups(self, columns, node) -> None:
+        self.group_columns += [(c, node.lineno) for c in columns if looks_like(c, GROUP_WORDS)]
 
     def bind_loop(self, target, value: Value, node) -> None:
         if value.kind == "folds":
@@ -316,7 +386,13 @@ class Flow:
                 root = root.value
             if isinstance(root, ast.Name) and self.env.get(root.id, Value()).data():
                 table = self.env[root.id]
-                self.env[root.id] = replace(table, learned=table.learned | value.learned)
+                derived = table.derived
+                column = constant(target.slice)
+                if isinstance(column, str):
+                    if value.data() and value.target and column not in self.target_columns:
+                        derived = derived | {(column, node.lineno)}
+                    table = replace(table, dropped=table.dropped - {column})
+                self.env[root.id] = replace(table, learned=table.learned | value.learned, derived=derived)
 
     def named(self, name: str, value: Value, node) -> Value:
         """Give a split output, or a part cut out of the full table, the role its name states."""
@@ -374,12 +450,14 @@ class Flow:
         saved = dict(self.env)
         for generator in node.generators:
             self.loops.append(id(node))
+            self.loop_names.append({n.id for n in ast.walk(generator.target) if isinstance(n, ast.Name)})
             self.bind_loop(generator.target, self.value(generator.iter), node)
             for condition in generator.ifs:
                 self.value(condition)
         element = node.value if isinstance(node, ast.DictComp) else node.elt
         value = self.value(element)
         del self.loops[len(self.loops) - len(node.generators):]
+        del self.loop_names[len(self.loop_names) - len(node.generators):]
         self.env = saved
         return Value("tuple", items=(value,))
 
@@ -390,7 +468,7 @@ class Flow:
             for value in values:
                 if value.kind == kind:
                     return replace(value, learned=learned, target=any(v.target for v in values if v.data()),
-                                   column=None)
+                                   column=None, derived=frozenset().union(*[v.derived for v in values]))
         return Value(learned=learned) if learned else Value()
 
     def attribute(self, node: ast.Attribute) -> Value:
@@ -440,7 +518,12 @@ class Flow:
         result = replace(base, indexer=False, column=None)
         text = constant(index_node)
         if isinstance(text, str):
-            result = replace(result, column=text, target=text in self.target_columns)
+            result = replace(result, column=text, target=text in self.target_columns, whole=False)
+        elif isinstance(index_node, ast.Tuple) and len(index_node.elts) > 1:
+            columns_node = index_node.elts[1]
+            everything = (isinstance(columns_node, ast.Slice) and columns_node.lower is None
+                          and columns_node.upper is None)
+            result = replace(result, whole=result.whole and everything)      # .loc[rows, columns]
         if rows.kind == "index" and rows.role in (TRAIN, TEST, VAL):
             return replace(result, role=rows.role, fold=rows.fold, subset=True)
         if isinstance(rows_node, ast.Slice) and base.role in (ALL, UNKNOWN):
@@ -452,6 +535,8 @@ class Flow:
             return replace(result, subset=True)
         if isinstance(rows_node, (ast.Compare, ast.BoolOp, ast.UnaryOp)) or rows.kind == "data":
             result = replace(result, subset=True)       # a mask picks some of the rows
+        elif not isinstance(index_node, (ast.Slice, ast.Tuple)) and not isinstance(text, str):
+            result = replace(result, whole=False)       # a list of columns, or names this reader cannot see
         # columns picked with something learned from the rows (a support mask, the best-correlated names)
         picked = frozenset(replace(l, kind="select") if l.kind == "stat" else l for l in index.learned)
         return replace(result, learned=result.learned | picked)
@@ -483,6 +568,8 @@ class Flow:
         if isinstance(function, ast.Attribute):
             base = self.value(function.value)
             args, keywords = self.arguments(node)
+            if function.attr == "pop" and isinstance(function.value, ast.Name) and base.data():
+                self.take_out(function.value.id, strings(node), node)
             if base.kind == "estimator" and base.estimator is not None:
                 return self.estimator_method(base.estimator, function.attr, node, args, keywords)
             if base.kind in ("data", "stat", "groupby", "window", "index", "prediction"):
@@ -584,7 +671,9 @@ class Flow:
             self.origins += 1
             path = str(args[0].constant).lower() if args and isinstance(args[0].constant, str) else ""
             role = next((r for word, r in (("train", TRAIN), ("test", TEST), ("valid", VAL)) if word in path), ALL)
-            return Value("data", role, origin=self.origins)
+            if "parse_dates" in keywords:
+                self.time_marks.append((node.lineno, "parse_dates"))
+            return Value("data", role, origin=self.origins, whole=name in READERS)
         if name in JOINERS:
             return self.join(args, keywords, node)
         if qualified.startswith("sklearn.metrics") and name not in ("make_scorer", "get_scorer"):
@@ -601,6 +690,8 @@ class Flow:
                 edges = Learned("stat", args[0].role, node.lineno, name, args[0].fold)
                 return replace(args[0], learned=args[0].learned | {edges})
             return args[0]
+        if name == "to_datetime" and library == "pandas":
+            self.time_marks.append((node.lineno, "to_datetime"))
         if library == "numpy" and name in STATISTICS and args and args[0].kind in ("data", "stat"):
             return self.statistic(args[0], name, node, keywords, args[1:])
         return self.pass_through(args, learn_from_all=library in ("numpy", "pandas", "scipy"))
@@ -634,6 +725,15 @@ class Flow:
         role = tables[0].role if len(roles) == 1 else ALL
         result = replace(tables[0], role=role, learned=learned, column=None, fold=all(t.fold for t in tables),
                          subset=all(t.subset for t in tables) and len(roles) == 1)
+        derived = frozenset().union(*[t.derived for t in tables])
+        if sideways:        # columns come back with the table they are in, the target too
+            back = {t.column for t in tables[1:] if t.column}
+            if any(t.target for t in tables[1:]):
+                back |= self.target_columns
+            result = replace(result, dropped=result.dropped - back, derived=derived)
+        else:
+            result = replace(result, dropped=frozenset.intersection(*[t.dropped for t in tables]),
+                             whole=all(t.whole for t in tables), derived=derived)
         if not sideways and len(tables) > 1 and len(roles) == 1:
             # the same rows twice: the full table with a part of itself, or with a changed copy of itself
             whole = [t for t in tables if not t.subset]
@@ -654,8 +754,10 @@ class Flow:
         if rows is None:
             return
         fitted = estimator.fitted if estimator is not None else None
+        looping = set().union(*self.loop_names) if self.loop_names else set()
+        varies = any(isinstance(n, ast.Name) and n.id in looping for n in ast.walk(node))
         self.event("eval", node, rows, estimator, fitted=fitted, fit_line=estimator.fit_line if estimator else 0,
-                   truth=next((v for v in values if v.data()), None))
+                   truth=next((v for v in values if v.data()), None), varies=varies)
 
     def estimator_method(self, estimator: Estimator, method: str, node, args, keywords) -> Value:
         table = args[0] if args else keywords.get("X", Value())
@@ -728,7 +830,18 @@ class Flow:
             keys = tuple(strings(node.args[0])) if node.args else ()
             return replace(base, kind="groupby", keys=keys, column=None, target=False)
         if method in WINDOWS:
-            return replace(base, kind="window", lagged=True)
+            back = Learned("lag", base.role, node.lineno, method, base.fold)
+            kind = "window" if method in ("rolling", "expanding", "ewm") else "data"
+            return replace(base, kind=kind, learned=base.learned | {back})
+        if method == "sort_values":
+            if any(looks_like(c, TIME_WORDS) for c in strings(node)):
+                self.time_marks.append((node.lineno, "sorted by " + strings(node)[0]))
+            return base
+        if method == "reset_index":
+            keeps = keywords.get("drop", Value()).constant is not True and base.whole
+            return replace(base, row_number=node.lineno) if keeps else base
+        if method in ("select_dtypes", "filter", "get", "xs", "pivot", "pivot_table", "melt", "stack", "unstack"):
+            return replace(base, whole=False)
         if method == "sample":
             if keywords.get("replace", Value()).constant is True:
                 copies = Learned("copy", base.role, node.lineno, "sample(replace=True)", base.fold)
@@ -741,7 +854,9 @@ class Flow:
                 other = TEST if rows.role == TRAIN else TRAIN
                 self.event("split", node, base, how="rest", parts=(other,))
                 return replace(base, role=other, subset=True)
-            return replace(base, column=None)
+            named = set(strings(node)) | {v.constant for v in self.flat(values) if isinstance(v.constant, str)}
+            self.note_groups(sorted(named), node)
+            return replace(base, column=None, dropped=base.dropped | named)
         if method == "pop" and node.args and isinstance(constant(node.args[0]), str):
             name = node.args[0].value
             return replace(base, column=name, target=name in self.target_columns)

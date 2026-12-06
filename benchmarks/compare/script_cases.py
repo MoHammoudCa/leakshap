@@ -210,7 +210,7 @@ X_train = selector.transform(X_train)
 X_test = selector.transform(X_test)
 search = GridSearchCV(LogisticRegression(max_iter=1000), {"C": [0.1, 1.0, 10.0]}, cv=5, scoring="roc_auc")
 search.fit(X_train, y_train)
-score = search.best_score_
+score = roc_auc_score(y_test, search.predict_proba(X_test)[:, 1])
 '''),
     case("S3", "scaled_then_manual_folds", "leaky", XY_FILLED + '''from sklearn.model_selection import KFold
 from sklearn.preprocessing import StandardScaler
