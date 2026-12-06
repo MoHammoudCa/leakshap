@@ -331,3 +331,13 @@ python benchmarks/run_script_compare.py --yang ~/leakbench-tools/script/yang \
 - 13 notebooks have a cell that does not parse; the conversion then gives up on the whole notebook, and it
   counts as nothing named for every tool run here.
 - `results/script_checks/second_run_notes.md` says what this means for the paper's claims.
+
+## After the second run: three quick wins (development)
+
+The second run pointed to three changes without a notebook being read: read a notebook around a cell that is
+not Python, treat encoders that learn only category names as a possible leak, and count scoring the reader
+did not see (`model.evaluate()`, accuracy worked out by hand, `validation_data` of a network). On the same
+99 notebooks (`results/script_checks/after_quick_wins/`, commit `3854c42`), now as a development result:
+multi-test leaks named 8 of 32 (5 before; 16 with "possible", 11 before), overlap 5 of 8 with 6 false alarms
+(4 and 3 before), preprocessing unchanged at 12 of 20 with 6 false alarms (7 before). Yang et al.'s analysis
+is still ahead on every kind. `results/script_checks/after_quick_wins_notes.md` has the table.
