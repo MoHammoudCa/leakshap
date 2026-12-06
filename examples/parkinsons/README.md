@@ -13,3 +13,7 @@ analyses split this data. It puts every patient in both train and test.
 from 0.996 to below zero, and the large positive interaction shows the two leaks mask each other.
 
 Run `python run_audit.py`.
+
+**In the desktop window:** choose *Audit my own work*, data file `parkinsons_updrs.data`, *Separate split file*
+`random_split.csv`, target `motor_UPDRS` and group column `subject#`. Click *Detect leaks*, tick `total_UPDRS`,
+then *Quantify inflation*. The [user guide](../../docs/README.md)'s screenshots show this case.

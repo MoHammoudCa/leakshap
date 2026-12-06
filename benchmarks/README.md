@@ -248,3 +248,15 @@ and false alarms, scores the acceptance targets of the implementation plan, and 
 precision against the number of decimals stored. Results: `results/paper/oversampling_robustness.md`, every run
 in `results/paper/oversampling_robustness.csv`, and `results/paper/oversampling_recall_curve.png` (`--quick` writes
 to `results/quick/` instead).
+
+# Paper tables and figures
+
+```bash
+python benchmarks/paper_assets.py      # under a minute; reads results/paper/, writes results/paper/paper_assets/
+```
+
+Builds every table (Markdown and LaTeX) and figure (PDF and PNG) of the paper from the committed results: the
+leakage taxonomy against each tool (`compare/taxonomy.py`), the tool comparison, LeakBench detection and recovery,
+the detection, oversampling and recovery figures, and the architecture diagram (from `docs/images/architecture.svg`,
+where `rsvg-convert` is installed). Nothing in that folder is edited by hand; rebuild it after a new paper run.
+`results/paper/paper_assets/README.md` lists each file and its source.
