@@ -305,3 +305,60 @@ def test_encoding_fix_follows_a_group_resplit():
     means = data.loc[train, "y"].groupby(category[train]).mean()
     expected = category.iloc[final.test_idx].map(means).fillna(data.loc[train, "y"].mean()).to_numpy()
     np.testing.assert_allclose(final.data["city_rate"].to_numpy()[final.test_idx], expected, atol=1e-9)
+
+
+# what calibration on LeakBench's development seeds showed
+
+@pytest.mark.parametrize("kind", ["count", "last_year", "one_decimal", "risk_score"])
+@pytest.mark.parametrize("seed", [1, 2, 3])
+def test_a_feature_the_target_follows_is_not_an_encoding(kind, seed):
+    # Group means match such a feature within its stored step, with or without the test rows.
+    # Only a column that the test labels changed is an encoding built with them.
+    rng = np.random.default_rng(seed)
+    n = 1500
+    data = pd.DataFrame(rng.normal(size=(n, 3)), columns=list("abc"))
+    if kind == "count":
+        data["f"] = rng.integers(0, 30, n)
+        data["y"] = data["f"] + rng.normal(0, 1.5, n)
+    elif kind == "last_year":
+        data["f"] = rng.poisson(12, n)
+        data["y"] = np.round(data["f"] + rng.normal(0, 2, n))
+    elif kind == "one_decimal":
+        data["f"] = np.round(rng.uniform(0, 5, n), 1)
+        data["y"] = data["f"] + rng.normal(0, 0.3, n)
+    else:
+        data["f"] = rng.choice([0.1, 0.2, 0.3, 0.5, 0.7, 0.9], n)
+        data["y"] = (rng.uniform(size=n) < data["f"]).astype(int)
+    split = np.where(rng.uniform(size=n) < 0.75, "train", "test")
+    finding = TargetEncodingDetector().detect(state_of(data, split))
+    assert not finding.detected and finding.details["built_correctly"] == []
+
+
+def test_an_encoding_with_few_distinct_values_is_found():
+    # Categories of three or four rows and a rare outcome: the averages are 0, 1/4, 1/3, 1/2 and little else.
+    rng = np.random.default_rng(1)
+    category = pd.Series(rng.permutation(np.concatenate([np.repeat(np.arange(80), 3), np.repeat(np.arange(80, 150), 4)])))
+    n = len(category)
+    data = pd.DataFrame(rng.normal(size=(n, 4)), columns=list("abcd"))
+    data["y"] = (rng.uniform(size=n) < 0.16).astype(int)
+    split = np.where(rng.uniform(size=n) < 0.75, "train", "test")
+    data["rate"] = data["y"].groupby(category).transform("mean")
+    assert data["rate"].nunique() <= 8
+    finding = TargetEncodingDetector().detect(state_of(data, split))
+    assert finding.details["flagged"] == ["rate"]
+
+
+def test_an_encoding_is_not_read_as_repeated_measurements():
+    # Rows of one category share the encoded value, which made them look like one entity measured twice.
+    from leakdeflator import HiddenGroupDetector
+
+    for rows in ("all", "train"):
+        data, split, rng = base(n=600, seed=3)
+        data["city_rate"], city = encode(data, split, rng, n_categories=200, rows=rows)
+        data["city"] = "c" + city.astype(str)
+        alone = HiddenGroupDetector().detect(state_of(data, split))
+        assert alone.detected                      # the check on its own is fooled
+        audit = Audit(state_of(data, split))
+        findings = {f.leak_type: f for f in audit.detect()}
+        assert not findings["hidden_groups"].detected
+        assert findings["target_encoding"].detected == (rows == "all")
