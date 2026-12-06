@@ -3,6 +3,10 @@
 ## [Unreleased]
 
 ### Changed
+- The README's benchmark section gives LeakBench's 10-dataset results and the tool comparison, and links to
+  the user guide and the examples. The LeakageDetector setup notes explain the Windows install and how to tell
+  a failed run from a clean result.
+- Removed `paper/novelty_report.md`, an early working note.
 - CI tests Python 3.10, 3.12 and 3.14 on Ubuntu and Windows (3.14 replaces 3.13, which is still tested
   locally before every push; same number of CI runs).
 - `pyproject.toml` declares the licence as an SPDX expression (`license = "MIT"`, setuptools 77 or later)
@@ -103,6 +107,20 @@
   coverage import numpy early. The source is now the folder `src/leakshap/core` in pyproject.toml, CI and README.
 
 ### Added
+- **A user guide for people who do not program** (`docs/README.md`): installing, opening the window, preparing
+  the files, auditing one's own work, reviewing someone else's, reading each number, the export, what each leak
+  means and the tool's limits, with screenshots of the window. `docs/make_screenshots.py` retakes the
+  screenshots on the Parkinson's example; `docs/images/architecture.svg` shows how an audit runs.
+- **A second case study** (`examples/ml_for_beginners/`): a review of Microsoft's ML-For-Beginners cuisines
+  lessons, which apply SMOTE before the split and report an accuracy of 0.80. It runs in reviewer mode with the
+  author's predictions and checks the result against the known synthetic rows. The verdict and the "no
+  inflation" estimate are right; the oversampling check cannot assess a table of 0/1 columns, so only the
+  synthetic rows that are exact copies are found. `examples/README.md` indexes both cases.
+- **Paper tables and figures from one command** (`python benchmarks/paper_assets.py`): the leakage taxonomy
+  against seven tools (`benchmarks/compare/taxonomy.py`; leakr and BORG from their documentation until they
+  are run), the tool comparison, LeakBench detection and recovery, and the detection, oversampling, recovery
+  and architecture figures, built from the committed results into `benchmarks/results/paper/paper_assets/`.
+- Tests that the user documents have no placeholder text and no broken links.
 - A comparison with four other leakage tools (`benchmarks/run_compare.py`): Deepchecks, Yang et al.'s static
   analysis, LeakageDetector 2.0 and bioLeak. It covers LeakBench's planted data, 28 generated leaky and clean
   scripts, a capability matrix from each tool's documentation, and bioLeak's inflation estimates. There is an
