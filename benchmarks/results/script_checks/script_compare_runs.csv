@@ -1,0 +1,1037 @@
+set,name,rule,leaky,level,tool,failed,found,possible,named,named_any,flagged,flagged_any,overlap,says_preprocessing,says_preprocessing_any,says_overlap,says_overlap_any,preprocessing
+ours,S1_leaky_scaler_fit_transform,S1,True,found,leakdeflator,False,S1,S12 S13,True,True,True,True,,,,,,
+ours,S1_leaky_imputer_fit_then_transform,S1,True,found,leakdeflator,False,S1,S12 S13,True,True,True,True,,,,,,
+ours,S1_leaky_pca_fitted_on_all_after_split,S1,True,found,leakdeflator,False,S1,S12 S13,True,True,True,True,,,,,,
+ours,S1_leaky_scaled_columns_assigned_back,S1,True,found,leakdeflator,False,S1,S12 S13,True,True,True,True,,,,,,
+ours,S1_leaky_fitted_on_train_and_test_together,S1,True,found,leakdeflator,False,S1,S12 S13,True,True,True,True,,,,,,
+ours,S1_leaky_inside_a_helper,S1,True,found,leakdeflator,False,S1,S12 S13,True,True,True,True,,,,,,
+ours,S1_leaky_onehot_then_scaler,S1,True,found,leakdeflator,False,S1,S12 S13,True,True,True,True,,,,,,
+ours,S1_clean_fit_on_train_only,S1,False,found,leakdeflator,False,,S12 S13,False,False,False,True,,,,,,
+ours,S1_clean_fit_transform_train_transform_test,S1,False,found,leakdeflator,False,,S12 S13,False,False,False,True,,,,,,
+ours,S1_hard_pipeline_fitted_on_train,S1,False,found,leakdeflator,False,,S12 S13,False,False,False,True,,,,,,
+ours,S1_hard_helper_fits_on_train,S1,False,found,leakdeflator,False,,S12 S13,False,False,False,True,,,,,,
+ours,S1_hard_column_transformer_in_cross_validation,S1,False,found,leakdeflator,False,,S12 S13,False,False,False,True,,,,,,
+ours,S1_hard_row_wise_steps_before_split,S1,False,found,leakdeflator,False,,S12 S13,False,False,False,True,,,,,,
+ours,S2_leaky_select_k_best,S2,True,found,leakdeflator,False,S2,S12 S13,True,True,True,True,,,,,,
+ours,S2_leaky_columns_from_get_support,S2,True,found,leakdeflator,False,S2,S12 S13,True,True,True,True,,,,,,
+ours,S2_leaky_by_correlation_with_the_target,S2,True,found,leakdeflator,False,S2,S12 S13,True,True,True,True,,,,,,
+ours,S2_leaky_recursive_elimination,S2,True,found,leakdeflator,False,S2,S12 S13,True,True,True,True,,,,,,
+ours,S2_clean_selector_fitted_on_train,S2,False,found,leakdeflator,False,,S12 S13,False,False,False,True,,,,,,
+ours,S2_hard_correlation_on_train_only,S2,False,found,leakdeflator,False,,S12 S13,False,False,False,True,,,,,,
+ours,S2_hard_selector_in_a_pipeline,S2,False,found,leakdeflator,False,,S12 S13,False,False,False,True,,,,,,
+ours,S3_leaky_scaled_then_cross_validated,S3,True,found,leakdeflator,False,S3,S12 S13,True,True,True,True,,,,,,
+ours,S3_leaky_selected_on_train_then_grid_search,S3,True,found,leakdeflator,False,S3,S12 S13,True,True,True,True,,,,,,
+ours,S3_leaky_scaled_then_manual_folds,S3,True,found,leakdeflator,False,S3,S12 S13,True,True,True,True,,,,,,
+ours,S3_clean_pipeline_cross_validated,S3,False,found,leakdeflator,False,,S12 S13,False,False,False,True,,,,,,
+ours,S3_hard_grid_search_over_a_pipeline,S3,False,found,leakdeflator,False,,S12 S13,False,False,False,True,,,,,,
+ours,S3_hard_manual_folds_fit_inside,S3,False,found,leakdeflator,False,,S12 S13,False,False,False,True,,,,,,
+ours,S4_leaky_smote_before_split,S4,True,found,leakdeflator,False,S4,S12 S13,True,True,True,True,,,,,,
+ours,S4_leaky_random_oversampler_object,S4,True,found,leakdeflator,False,S4,S12 S13,True,True,True,True,,,,,,
+ours,S4_leaky_smote_on_train_then_cross_validation,S4,True,found,leakdeflator,False,S4,S12 S13,True,True,True,True,,,,,,
+ours,S4_clean_smote_on_train_only,S4,False,found,leakdeflator,False,,S12 S13,False,False,False,True,,,,,,
+ours,S4_hard_smote_in_an_imblearn_pipeline,S4,False,found,leakdeflator,False,,S12 S13,False,False,False,True,,,,,,
+ours,S5_leaky_test_rows_oversampled,S5,True,found,leakdeflator,False,S5,S12 S13,True,True,True,True,,,,,,
+ours,S5_leaky_test_rows_undersampled,S5,True,found,leakdeflator,False,S5,S12 S13,True,True,True,True,,,,,,
+ours,S6_leaky_filled_with_the_column_mean,S6,True,found,leakdeflator,False,S6,S12 S13,True,True,True,True,,,,,,
+ours,S6_leaky_standardised_by_hand,S6,True,found,leakdeflator,False,S6,S12 S13,True,True,True,True,,,,,,
+ours,S6_leaky_group_average_as_a_feature,S6,True,found,leakdeflator,False,S6,S12 S13,True,True,True,True,,,,,,
+ours,S6_leaky_quantile_bins,S6,True,found,leakdeflator,False,S6,S12 S13,True,True,True,True,,,,,,
+ours,S6_leaky_clipped_at_quantiles,S6,True,found,leakdeflator,False,S6,S12 S13,True,True,True,True,,,,,,
+ours,S6_clean_mean_from_train_only,S6,False,found,leakdeflator,False,,S12 S13,False,False,False,True,,,,,,
+ours,S6_hard_group_average_from_train,S6,False,found,leakdeflator,False,,S12 S13,False,False,False,True,,,,,,
+ours,S6_hard_constants_and_row_statistics,S6,False,found,leakdeflator,False,,S12 S13,False,False,False,True,,,,,,
+ours,S7_leaky_groupby_transform,S7,True,found,leakdeflator,False,S7,S12 S13,True,True,True,True,,,,,,
+ours,S7_leaky_mapped_group_means,S7,True,found,leakdeflator,False,S7,S12 S13,True,True,True,True,,,,,,
+ours,S7_leaky_target_encoder_before_split,S7,True,found,leakdeflator,False,S7,S12 S13,True,True,True,True,,,,,,
+ours,S7_clean_rates_from_train_only,S7,False,found,leakdeflator,False,,S12 S13,False,False,False,True,,,,,,
+ours,S7_hard_target_encoder_in_a_pipeline,S7,False,found,leakdeflator,False,,S12 S13,False,False,False,True,,,,,,
+ours,S8_leaky_fit_transform_on_test,S8,True,found,leakdeflator,False,S8,S12 S13,True,True,True,True,,,,,,
+ours,S8_leaky_second_scaler_for_test,S8,True,found,leakdeflator,False,S8,S12 S13,True,True,True,True,,,,,,
+ours,S8_leaky_imputer_fitted_on_test,S8,True,found,leakdeflator,False,S8,S12 S13,True,True,True,True,,,,,,
+ours,S8_leaky_test_mean_fills_test,S8,True,found,leakdeflator,False,S8,S12 S13,True,True,True,True,,,,,,
+ours,S9_leaky_fitted_on_all_rows_then_split,S9,True,found,leakdeflator,False,S9,S12 S13,True,True,True,True,,,,,,
+ours,S9_leaky_only_the_training_score,S9,True,found,leakdeflator,False,S9,S12 S13,True,True,True,True,,,,,,
+ours,S9_leaky_refitted_on_everything_before_scoring,S9,True,found,leakdeflator,False,S9,S12 S13,True,True,True,True,,,,,,
+ours,S9_leaky_no_split_at_all,S9,True,found,leakdeflator,False,S9,,True,True,True,True,,,,,,
+ours,S9_clean_train_score_printed_next_to_test,S9,False,found,leakdeflator,False,,S12 S13,False,False,False,True,,,,,,
+ours,S9_hard_final_model_refitted_after_scoring,S9,False,found,leakdeflator,False,,S12 S13,False,False,False,True,,,,,,
+ours,S10_leaky_best_grid_score_reported,S10,True,found,leakdeflator,False,S10,S12 S13,True,True,True,True,,,,,,
+ours,S10_leaky_best_of_several_models_by_cross_validation,S10,True,found,leakdeflator,False,S10,S12 S13,True,True,True,True,,,,,,
+ours,S10_clean_grid_search_then_test_score,S10,False,found,leakdeflator,False,,S12 S13,False,False,False,True,,,,,,
+ours,S10_hard_one_fixed_model_cross_validated,S10,False,found,leakdeflator,False,,S12 S13,False,False,False,True,,,,,,
+ours,S11_leaky_setting_chosen_on_test,S11,True,found,leakdeflator,False,S11,S12 S13,True,True,True,True,,,,,,
+ours,S11_leaky_threshold_chosen_on_test,S11,True,found,leakdeflator,False,S11,S12 S13,True,True,True,True,,,,,,
+ours,S11_leaky_best_model_picked_on_test,S11,True,found,leakdeflator,False,S11,S12 S13,True,True,True,True,,,,,,
+ours,S11_leaky_early_stopping_on_test,S11,True,found,leakdeflator,False,S11,S12 S13,True,True,True,True,,,,,,
+ours,S11_clean_chosen_on_validation_reported_on_test,S11,False,found,leakdeflator,False,,S12 S13,False,False,False,True,,,,,,
+ours,S11_hard_threshold_chosen_on_validation,S11,False,found,leakdeflator,False,,S12 S13,False,False,False,True,,,,,,
+ours,S12_leaky_group_column_dropped_then_random_split,S12,True,possible,leakdeflator,False,,S12 S13,False,True,False,True,,,,,,
+ours,S12_clean_group_shuffle_split,S12,False,found,leakdeflator,False,,S13,False,False,False,True,,,,,,
+ours,S12_hard_group_k_fold,S12,False,found,leakdeflator,False,,S13,False,False,False,True,,,,,,
+ours,S13_leaky_lag_features_then_random_split,S13,True,found,leakdeflator,False,S13,S12,True,True,True,True,,,,,,
+ours,S13_leaky_time_column_and_random_split,S13,True,possible,leakdeflator,False,,S12 S13,False,True,False,True,,,,,,
+ours,S13_clean_split_at_a_date,S13,False,found,leakdeflator,False,,,False,False,False,False,,,,,,
+ours,S13_hard_split_without_shuffling,S13,False,found,leakdeflator,False,,,False,False,False,False,,,,,,
+ours,S13_hard_time_series_split,S13,False,found,leakdeflator,False,,,False,False,False,False,,,,,,
+ours,S14_leaky_target_not_dropped,S14,True,found,leakdeflator,False,S14,S12 S13,True,True,True,True,,,,,,
+ours,S14_leaky_column_computed_from_the_target,S14,True,found,leakdeflator,False,S14,S12 S13,True,True,True,True,,,,,,
+ours,S15_leaky_record_id_kept,S15,True,possible,leakdeflator,False,,S12 S13,False,False,False,True,,,,,,
+ours,S15_leaky_index_turned_into_a_feature,S15,True,possible,leakdeflator,False,,S12 S13 S15,False,True,False,True,,,,,,
+ours,S16_leaky_minority_rows_appended,S16,True,found,leakdeflator,False,S16,S12 S13,True,True,True,True,,,,,,
+ours,S16_leaky_sampled_with_replacement,S16,True,found,leakdeflator,False,S16,S12 S13,True,True,True,True,,,,,,
+ours,S16_leaky_sklearn_resample,S16,True,found,leakdeflator,False,S16,S12 S13,True,True,True,True,,,,,,
+ours,S16_leaky_noisy_copies_added,S16,True,found,leakdeflator,False,S16,S12 S13,True,True,True,True,,,,,,
+ours,S16_clean_upsampled_after_the_split,S16,False,found,leakdeflator,False,,S12 S13,False,False,False,True,,,,,,
+ours,S16_hard_rows_shuffled_before_the_split,S16,False,found,leakdeflator,False,,S12 S13,False,False,False,True,,,,,,
+paper,oversampling_code__breast_cancer__leaky,S4,True,found,leakdeflator,False,S4,,True,True,True,True,,,,,,
+paper,oversampling_code__breast_cancer__clean,S4,False,found,leakdeflator,False,,,False,False,False,False,,,,,,
+paper,oversampling_code__synthetic__leaky,S4,True,found,leakdeflator,False,S4,,True,True,True,True,,,,,,
+paper,oversampling_code__synthetic__clean,S4,False,found,leakdeflator,False,,,False,False,False,False,,,,,,
+paper,preprocessing_code__breast_cancer__leaky,S1,True,found,leakdeflator,False,S1,,True,True,True,True,,,,,,
+paper,preprocessing_code__breast_cancer__clean,S1,False,found,leakdeflator,False,,,False,False,False,False,,,,,,
+paper,preprocessing_code__synthetic__leaky,S1,True,found,leakdeflator,False,S1,,True,True,True,True,,,,,,
+paper,preprocessing_code__synthetic__clean,S1,False,found,leakdeflator,False,,,False,False,False,False,,,,,,
+paper,preprocessing_code__diabetes__leaky,S1,True,found,leakdeflator,False,S1,,True,True,True,True,,,,,,
+paper,preprocessing_code__diabetes__clean,S1,False,found,leakdeflator,False,,,False,False,False,False,,,,,,
+paper,selection_code__breast_cancer__leaky,S2,True,found,leakdeflator,False,S2,,True,True,True,True,,,,,,
+paper,selection_code__breast_cancer__clean,S2,False,found,leakdeflator,False,,,False,False,False,False,,,,,,
+paper,selection_code__synthetic__leaky,S2,True,found,leakdeflator,False,S2,,True,True,True,True,,,,,,
+paper,selection_code__synthetic__clean,S2,False,found,leakdeflator,False,,,False,False,False,False,,,,,,
+paper,selection_code__diabetes__leaky,S2,True,found,leakdeflator,False,S2,,True,True,True,True,,,,,,
+paper,selection_code__diabetes__clean,S2,False,found,leakdeflator,False,,,False,False,False,False,,,,,,
+paper,multi_test_code__breast_cancer__leaky,S11,True,found,leakdeflator,False,S11,,True,True,True,True,,,,,,
+paper,multi_test_code__breast_cancer__clean,S11,False,found,leakdeflator,False,,,False,False,False,False,,,,,,
+paper,multi_test_code__synthetic__leaky,S11,True,found,leakdeflator,False,S11,,True,True,True,True,,,,,,
+paper,multi_test_code__synthetic__clean,S11,False,found,leakdeflator,False,,,False,False,False,False,,,,,,
+paper,multi_test_code__diabetes__leaky,S11,True,found,leakdeflator,False,S11,,True,True,True,True,,,,,,
+paper,multi_test_code__diabetes__clean,S11,False,found,leakdeflator,False,,,False,False,False,False,,,,,,
+paper,split_groups_code__parkinsons__leaky,S12,True,possible,leakdeflator,False,,S12,False,True,False,True,,,,,,
+paper,split_groups_code__parkinsons__clean,S12,False,possible,leakdeflator,False,,,False,False,False,False,,,,,,
+paper,split_time_code__bike__leaky,S13,True,possible,leakdeflator,False,,S13,False,True,False,True,,,,,,
+paper,split_time_code__bike__clean,S13,False,possible,leakdeflator,False,,,False,False,False,False,,,,,,
+yang,dktalaicha_credit-card-fraud-detection-using-smote-adasyn,,,,leakdeflator,False,S4,S13,,,,,True,False,False,True,True,
+yang,nb_100841,,,,leakdeflator,False,S1,S12,,,,,,True,True,False,False,True
+yang,nb_1020535,,,,leakdeflator,False,,,,,,,,False,False,False,False,False
+yang,nb_1080148,,,,leakdeflator,False,,S11,,,,,,False,False,False,False,True
+yang,nb_1090319,,,,leakdeflator,False,S14,S11,,,,,,False,False,False,False,True
+yang,nb_1255091,,,,leakdeflator,False,S6 S9,,,,,,,True,True,True,True,True
+yang,nb_132929,,,,leakdeflator,False,S1 S11,,,,,,,True,True,False,False,True
+yang,nb_175471,,,,leakdeflator,False,S1 S6,,,,,,,True,True,False,False,True
+yang,nb_194503,,,,leakdeflator,False,S1,,,,,,,True,True,False,False,True
+yang,nb_205857,,,,leakdeflator,False,S11 S9,,,,,,,False,False,True,True,True
+yang,nb_248151,,,,leakdeflator,False,S1,S11,,,,,,True,True,False,False,True
+yang,nb_273933,,,,leakdeflator,False,S11,,,,,,,False,False,False,False,True
+yang,nb_276778,,,,leakdeflator,False,S1,,,,,,,True,True,False,False,True
+yang,nb_277256,,,,leakdeflator,False,S1,,,,,,,True,True,False,False,False
+yang,nb_282393,,,,leakdeflator,False,S1,,,,,,,True,True,False,False,True
+yang,nb_292583,,,,leakdeflator,False,S1 S11,,,,,,,True,True,False,False,True
+yang,nb_303674,,,,leakdeflator,False,S1 S11 S9,,,,,,,True,True,True,True,True
+yang,nb_334422,,,,leakdeflator,False,,,,,,,,False,False,False,False,True
+yang,nb_344814,,,,leakdeflator,False,,S11,,,,,,False,False,False,False,True
+yang,nb_344873,,,,leakdeflator,False,S10 S6,,,,,,,True,True,False,False,True
+yang,nb_362989,,,,leakdeflator,False,S11,,,,,,,False,False,False,False,True
+yang,nb_387986,,,,leakdeflator,False,S1 S2,,,,,,,True,True,False,False,True
+yang,nb_424904,,,,leakdeflator,False,,,,,,,,False,False,False,False,True
+yang,nb_471253,,,,leakdeflator,False,S9,,,,,,,False,False,True,True,True
+yang,nb_473437,,,,leakdeflator,False,S11,,,,,,,False,False,False,False,False
+yang,nb_481597,,,,leakdeflator,False,,S13,,,,,,False,False,False,False,True
+yang,nb_504,,,,leakdeflator,False,S6,,,,,,,True,True,False,False,True
+yang,nb_598984,,,,leakdeflator,False,S8,,,,,,False,True,True,False,False,
+yang,shahules_tackling-class-imbalance,,,,leakdeflator,False,S4,S11,,,,,True,False,False,True,True,
+yang,test0,,,,leakdeflator,False,S6,,,,,,,True,True,False,False,True
+yang,test1,,,,leakdeflator,False,,,,,,,,False,False,False,False,True
+yang,test2,,,,leakdeflator,False,S6,,,,,,,True,True,False,False,True
+yang,test3,,,,leakdeflator,False,,,,,,,,False,False,False,False,False
+yang,test4,,,,leakdeflator,False,,,,,,,,False,False,False,False,False
+yang,testOversampler,,,,leakdeflator,False,S4,,,,,,True,False,False,True,True,
+yang,testOversampler2,,,,leakdeflator,False,,,,,,,False,False,False,False,False,
+yang,titanic0,,,,leakdeflator,False,,,,,,,,False,False,False,False,True
+yang,yogmoh_news-category,,,,leakdeflator,False,,S11,,,,,True,False,False,False,False,
+ours,S1_leaky_scaler_fit_transform,S1,True,found,mlguard-lint,False,MLG001,MLG007,True,True,True,True,,,,,,
+ours,S1_leaky_imputer_fit_then_transform,S1,True,found,mlguard-lint,False,MLG001,MLG007,True,True,True,True,,,,,,
+ours,S1_leaky_pca_fitted_on_all_after_split,S1,True,found,mlguard-lint,False,,MLG007,False,False,False,True,,,,,,
+ours,S1_leaky_scaled_columns_assigned_back,S1,True,found,mlguard-lint,False,MLG001,MLG007,True,True,True,True,,,,,,
+ours,S1_leaky_fitted_on_train_and_test_together,S1,True,found,mlguard-lint,False,MLG016,MLG007,False,False,True,True,,,,,,
+ours,S1_leaky_inside_a_helper,S1,True,found,mlguard-lint,False,MLG001,MLG007,True,True,True,True,,,,,,
+ours,S1_leaky_onehot_then_scaler,S1,True,found,mlguard-lint,False,MLG001,MLG007,True,True,True,True,,,,,,
+ours,S1_clean_fit_on_train_only,S1,False,found,mlguard-lint,False,,MLG007,False,False,False,True,,,,,,
+ours,S1_clean_fit_transform_train_transform_test,S1,False,found,mlguard-lint,False,,MLG007,False,False,False,True,,,,,,
+ours,S1_hard_pipeline_fitted_on_train,S1,False,found,mlguard-lint,False,,MLG007,False,False,False,True,,,,,,
+ours,S1_hard_helper_fits_on_train,S1,False,found,mlguard-lint,False,MLG001,MLG007,True,True,True,True,,,,,,
+ours,S1_hard_column_transformer_in_cross_validation,S1,False,found,mlguard-lint,False,,,False,False,False,False,,,,,,
+ours,S1_hard_row_wise_steps_before_split,S1,False,found,mlguard-lint,False,,MLG007,False,False,False,True,,,,,,
+ours,S2_leaky_select_k_best,S2,True,found,mlguard-lint,False,MLG001,MLG007,True,True,True,True,,,,,,
+ours,S2_leaky_columns_from_get_support,S2,True,found,mlguard-lint,False,MLG001,MLG007,True,True,True,True,,,,,,
+ours,S2_leaky_by_correlation_with_the_target,S2,True,found,mlguard-lint,False,,MLG007,False,False,False,True,,,,,,
+ours,S2_leaky_recursive_elimination,S2,True,found,mlguard-lint,False,MLG001,MLG007,True,True,True,True,,,,,,
+ours,S2_clean_selector_fitted_on_train,S2,False,found,mlguard-lint,False,,MLG007,False,False,False,True,,,,,,
+ours,S2_hard_correlation_on_train_only,S2,False,found,mlguard-lint,False,,MLG007,False,False,False,True,,,,,,
+ours,S2_hard_selector_in_a_pipeline,S2,False,found,mlguard-lint,False,,,False,False,False,False,,,,,,
+ours,S3_leaky_scaled_then_cross_validated,S3,True,found,mlguard-lint,False,MLG002,,True,True,True,True,,,,,,
+ours,S3_leaky_selected_on_train_then_grid_search,S3,True,found,mlguard-lint,False,MLG002,MLG007,True,True,True,True,,,,,,
+ours,S3_leaky_scaled_then_manual_folds,S3,True,found,mlguard-lint,False,,MLG007,False,False,False,True,,,,,,
+ours,S3_clean_pipeline_cross_validated,S3,False,found,mlguard-lint,False,,,False,False,False,False,,,,,,
+ours,S3_hard_grid_search_over_a_pipeline,S3,False,found,mlguard-lint,False,,MLG007,False,False,False,True,,,,,,
+ours,S3_hard_manual_folds_fit_inside,S3,False,found,mlguard-lint,False,,MLG007,False,False,False,True,,,,,,
+ours,S4_leaky_smote_before_split,S4,True,found,mlguard-lint,False,MLG004,MLG007,True,True,True,True,,,,,,
+ours,S4_leaky_random_oversampler_object,S4,True,found,mlguard-lint,False,MLG004,MLG007,True,True,True,True,,,,,,
+ours,S4_leaky_smote_on_train_then_cross_validation,S4,True,found,mlguard-lint,False,MLG004,MLG007,True,True,True,True,,,,,,
+ours,S4_clean_smote_on_train_only,S4,False,found,mlguard-lint,False,,MLG007,False,False,False,True,,,,,,
+ours,S4_hard_smote_in_an_imblearn_pipeline,S4,False,found,mlguard-lint,False,,,False,False,False,False,,,,,,
+ours,S5_leaky_test_rows_oversampled,S5,True,found,mlguard-lint,False,MLG013,MLG007,True,True,True,True,,,,,,
+ours,S5_leaky_test_rows_undersampled,S5,True,found,mlguard-lint,False,MLG013,MLG007,True,True,True,True,,,,,,
+ours,S6_leaky_filled_with_the_column_mean,S6,True,found,mlguard-lint,False,,MLG007,False,False,False,True,,,,,,
+ours,S6_leaky_standardised_by_hand,S6,True,found,mlguard-lint,False,,MLG007,False,False,False,True,,,,,,
+ours,S6_leaky_group_average_as_a_feature,S6,True,found,mlguard-lint,False,MLG018,MLG007,True,True,True,True,,,,,,
+ours,S6_leaky_quantile_bins,S6,True,found,mlguard-lint,False,,MLG007,False,False,False,True,,,,,,
+ours,S6_leaky_clipped_at_quantiles,S6,True,found,mlguard-lint,False,,MLG007,False,False,False,True,,,,,,
+ours,S6_clean_mean_from_train_only,S6,False,found,mlguard-lint,False,,MLG007,False,False,False,True,,,,,,
+ours,S6_hard_group_average_from_train,S6,False,found,mlguard-lint,False,,MLG007,False,False,False,True,,,,,,
+ours,S6_hard_constants_and_row_statistics,S6,False,found,mlguard-lint,False,,MLG007,False,False,False,True,,,,,,
+ours,S7_leaky_groupby_transform,S7,True,found,mlguard-lint,False,MLG018,MLG007,True,True,True,True,,,,,,
+ours,S7_leaky_mapped_group_means,S7,True,found,mlguard-lint,False,,MLG007 MLG011,False,True,False,True,,,,,,
+ours,S7_leaky_target_encoder_before_split,S7,True,found,mlguard-lint,False,,MLG007,False,False,False,True,,,,,,
+ours,S7_clean_rates_from_train_only,S7,False,found,mlguard-lint,False,,MLG007 MLG011,False,True,False,True,,,,,,
+ours,S7_hard_target_encoder_in_a_pipeline,S7,False,found,mlguard-lint,False,,MLG007,False,False,False,True,,,,,,
+ours,S8_leaky_fit_transform_on_test,S8,True,found,mlguard-lint,False,MLG016,MLG007,True,True,True,True,,,,,,
+ours,S8_leaky_second_scaler_for_test,S8,True,found,mlguard-lint,False,MLG016,MLG007,True,True,True,True,,,,,,
+ours,S8_leaky_imputer_fitted_on_test,S8,True,found,mlguard-lint,False,MLG016,MLG007,True,True,True,True,,,,,,
+ours,S8_leaky_test_mean_fills_test,S8,True,found,mlguard-lint,False,,MLG007,False,False,False,True,,,,,,
+ours,S9_leaky_fitted_on_all_rows_then_split,S9,True,found,mlguard-lint,False,,MLG007,False,False,False,True,,,,,,
+ours,S9_leaky_only_the_training_score,S9,True,found,mlguard-lint,False,,MLG007,False,False,False,True,,,,,,
+ours,S9_leaky_refitted_on_everything_before_scoring,S9,True,found,mlguard-lint,False,,MLG007,False,False,False,True,,,,,,
+ours,S9_leaky_no_split_at_all,S9,True,found,mlguard-lint,False,,,False,False,False,False,,,,,,
+ours,S9_clean_train_score_printed_next_to_test,S9,False,found,mlguard-lint,False,,MLG007,False,False,False,True,,,,,,
+ours,S9_hard_final_model_refitted_after_scoring,S9,False,found,mlguard-lint,False,,MLG007,False,False,False,True,,,,,,
+ours,S10_leaky_best_grid_score_reported,S10,True,found,mlguard-lint,False,,MLG008,False,True,False,True,,,,,,
+ours,S10_leaky_best_of_several_models_by_cross_validation,S10,True,found,mlguard-lint,False,,,False,False,False,False,,,,,,
+ours,S10_clean_grid_search_then_test_score,S10,False,found,mlguard-lint,False,,MLG007,False,False,False,True,,,,,,
+ours,S10_hard_one_fixed_model_cross_validated,S10,False,found,mlguard-lint,False,,,False,False,False,False,,,,,,
+ours,S11_leaky_setting_chosen_on_test,S11,True,found,mlguard-lint,False,,MLG007 MLG010,False,True,False,True,,,,,,
+ours,S11_leaky_threshold_chosen_on_test,S11,True,found,mlguard-lint,False,,MLG007,False,False,False,True,,,,,,
+ours,S11_leaky_best_model_picked_on_test,S11,True,found,mlguard-lint,False,,MLG007,False,False,False,True,,,,,,
+ours,S11_leaky_early_stopping_on_test,S11,True,found,mlguard-lint,False,,MLG007,False,False,False,True,,,,,,
+ours,S11_clean_chosen_on_validation_reported_on_test,S11,False,found,mlguard-lint,False,,MLG007,False,False,False,True,,,,,,
+ours,S11_hard_threshold_chosen_on_validation,S11,False,found,mlguard-lint,False,,MLG007,False,False,False,True,,,,,,
+ours,S12_leaky_group_column_dropped_then_random_split,S12,True,possible,mlguard-lint,False,,MLG007,False,True,False,True,,,,,,
+ours,S12_clean_group_shuffle_split,S12,False,found,mlguard-lint,False,,,False,False,False,False,,,,,,
+ours,S12_hard_group_k_fold,S12,False,found,mlguard-lint,False,,,False,False,False,False,,,,,,
+ours,S13_leaky_lag_features_then_random_split,S13,True,found,mlguard-lint,False,MLG018,MLG007 MLG014,False,True,True,True,,,,,,
+ours,S13_leaky_time_column_and_random_split,S13,True,possible,mlguard-lint,False,,MLG007 MLG014,False,True,False,True,,,,,,
+ours,S13_clean_split_at_a_date,S13,False,found,mlguard-lint,False,,,False,False,False,False,,,,,,
+ours,S13_hard_split_without_shuffling,S13,False,found,mlguard-lint,False,,MLG007 MLG014,False,True,False,True,,,,,,
+ours,S13_hard_time_series_split,S13,False,found,mlguard-lint,False,,,False,False,False,False,,,,,,
+ours,S14_leaky_target_not_dropped,S14,True,found,mlguard-lint,False,,MLG007,False,False,False,True,,,,,,
+ours,S14_leaky_column_computed_from_the_target,S14,True,found,mlguard-lint,False,,MLG007,False,False,False,True,,,,,,
+ours,S15_leaky_record_id_kept,S15,True,possible,mlguard-lint,False,,,False,False,False,False,,,,,,
+ours,S15_leaky_index_turned_into_a_feature,S15,True,possible,mlguard-lint,False,,MLG007,False,False,False,True,,,,,,
+ours,S16_leaky_minority_rows_appended,S16,True,found,mlguard-lint,False,,MLG007,False,False,False,True,,,,,,
+ours,S16_leaky_sampled_with_replacement,S16,True,found,mlguard-lint,False,,MLG007 MLG021,False,True,False,True,,,,,,
+ours,S16_leaky_sklearn_resample,S16,True,found,mlguard-lint,False,,MLG007 MLG021,False,True,False,True,,,,,,
+ours,S16_leaky_noisy_copies_added,S16,True,found,mlguard-lint,False,,MLG007,False,False,False,True,,,,,,
+ours,S16_clean_upsampled_after_the_split,S16,False,found,mlguard-lint,False,,MLG007,False,False,False,True,,,,,,
+ours,S16_hard_rows_shuffled_before_the_split,S16,False,found,mlguard-lint,False,,MLG007,False,False,False,True,,,,,,
+paper,oversampling_code__breast_cancer__leaky,S4,True,found,mlguard-lint,False,MLG004,,True,True,True,True,,,,,,
+paper,oversampling_code__breast_cancer__clean,S4,False,found,mlguard-lint,False,,,False,False,False,False,,,,,,
+paper,oversampling_code__synthetic__leaky,S4,True,found,mlguard-lint,False,MLG004,,True,True,True,True,,,,,,
+paper,oversampling_code__synthetic__clean,S4,False,found,mlguard-lint,False,,,False,False,False,False,,,,,,
+paper,preprocessing_code__breast_cancer__leaky,S1,True,found,mlguard-lint,False,MLG001,,True,True,True,True,,,,,,
+paper,preprocessing_code__breast_cancer__clean,S1,False,found,mlguard-lint,False,,,False,False,False,False,,,,,,
+paper,preprocessing_code__synthetic__leaky,S1,True,found,mlguard-lint,False,MLG001,,True,True,True,True,,,,,,
+paper,preprocessing_code__synthetic__clean,S1,False,found,mlguard-lint,False,,,False,False,False,False,,,,,,
+paper,preprocessing_code__diabetes__leaky,S1,True,found,mlguard-lint,False,MLG001,,True,True,True,True,,,,,,
+paper,preprocessing_code__diabetes__clean,S1,False,found,mlguard-lint,False,,,False,False,False,False,,,,,,
+paper,selection_code__breast_cancer__leaky,S2,True,found,mlguard-lint,False,MLG001,,True,True,True,True,,,,,,
+paper,selection_code__breast_cancer__clean,S2,False,found,mlguard-lint,False,,,False,False,False,False,,,,,,
+paper,selection_code__synthetic__leaky,S2,True,found,mlguard-lint,False,MLG001,,True,True,True,True,,,,,,
+paper,selection_code__synthetic__clean,S2,False,found,mlguard-lint,False,,,False,False,False,False,,,,,,
+paper,selection_code__diabetes__leaky,S2,True,found,mlguard-lint,False,MLG001,,True,True,True,True,,,,,,
+paper,selection_code__diabetes__clean,S2,False,found,mlguard-lint,False,,,False,False,False,False,,,,,,
+paper,multi_test_code__breast_cancer__leaky,S11,True,found,mlguard-lint,False,,,False,False,False,False,,,,,,
+paper,multi_test_code__breast_cancer__clean,S11,False,found,mlguard-lint,False,,,False,False,False,False,,,,,,
+paper,multi_test_code__synthetic__leaky,S11,True,found,mlguard-lint,False,,,False,False,False,False,,,,,,
+paper,multi_test_code__synthetic__clean,S11,False,found,mlguard-lint,False,,,False,False,False,False,,,,,,
+paper,multi_test_code__diabetes__leaky,S11,True,found,mlguard-lint,False,,,False,False,False,False,,,,,,
+paper,multi_test_code__diabetes__clean,S11,False,found,mlguard-lint,False,,,False,False,False,False,,,,,,
+paper,split_groups_code__parkinsons__leaky,S12,True,possible,mlguard-lint,False,,,False,False,False,False,,,,,,
+paper,split_groups_code__parkinsons__clean,S12,False,possible,mlguard-lint,False,,,False,False,False,False,,,,,,
+paper,split_time_code__bike__leaky,S13,True,possible,mlguard-lint,False,,,False,False,False,False,,,,,,
+paper,split_time_code__bike__clean,S13,False,possible,mlguard-lint,False,,,False,False,False,False,,,,,,
+yang,dktalaicha_credit-card-fraud-detection-using-smote-adasyn,,,,mlguard-lint,False,MLG001 MLG002 MLG003 MLG004,MLG007 MLG010,,,,,True,True,True,True,True,
+yang,nb_100841,,,,mlguard-lint,False,MLG001,MLG007 MLG008,,,,,,True,True,False,False,True
+yang,nb_1020535,,,,mlguard-lint,False,MLG001,,,,,,,True,True,False,False,False
+yang,nb_1080148,,,,mlguard-lint,False,MLG003,MLG007 MLG010,,,,,,False,False,True,True,True
+yang,nb_1090319,,,,mlguard-lint,False,,MLG008 MLG010,,,,,,False,False,False,False,True
+yang,nb_1255091,,,,mlguard-lint,False,MLG002 MLG003,MLG007 MLG010 MLG020,,,,,,True,True,True,True,True
+yang,nb_132929,,,,mlguard-lint,False,,MLG010,,,,,,False,False,False,False,True
+yang,nb_175471,,,,mlguard-lint,False,MLG001 MLG018,MLG007,,,,,,True,True,False,False,True
+yang,nb_194503,,,,mlguard-lint,False,MLG001,,,,,,,True,True,False,False,True
+yang,nb_205857,,,,mlguard-lint,False,MLG001 MLG003,MLG010,,,,,,True,True,True,True,True
+yang,nb_248151,,,,mlguard-lint,False,MLG001 MLG003,MLG007 MLG010,,,,,,True,True,True,True,True
+yang,nb_273933,,,,mlguard-lint,False,,,,,,,,False,False,False,False,True
+yang,nb_276778,,,,mlguard-lint,False,,,,,,,,False,False,False,False,True
+yang,nb_277256,,,,mlguard-lint,False,MLG003,MLG010,,,,,,False,False,True,True,False
+yang,nb_282393,,,,mlguard-lint,False,MLG001,MLG007,,,,,,True,True,False,False,True
+yang,nb_292583,,,,mlguard-lint,False,MLG001 MLG002,MLG010,,,,,,True,True,True,True,True
+yang,nb_303674,,,,mlguard-lint,False,MLG001,MLG010,,,,,,True,True,False,False,True
+yang,nb_334422,,,,mlguard-lint,False,MLG001,MLG010,,,,,,True,True,False,False,True
+yang,nb_344814,,,,mlguard-lint,False,MLG018,MLG007 MLG010,,,,,,True,True,False,False,True
+yang,nb_344873,,,,mlguard-lint,False,MLG001,MLG007 MLG010,,,,,,True,True,False,False,True
+yang,nb_362989,,,,mlguard-lint,False,MLG001 MLG018,MLG010,,,,,,True,True,False,False,True
+yang,nb_387986,,,,mlguard-lint,False,MLG001 MLG003,,,,,,,True,True,True,True,True
+yang,nb_424904,,,,mlguard-lint,False,MLG001 MLG003,MLG007 MLG010,,,,,,True,True,True,True,True
+yang,nb_471253,,,,mlguard-lint,False,MLG001 MLG003,,,,,,,True,True,True,True,True
+yang,nb_473437,,,,mlguard-lint,False,,MLG007 MLG010,,,,,,False,False,False,False,False
+yang,nb_481597,,,,mlguard-lint,False,,MLG010 MLG014,,,,,,False,False,False,False,True
+yang,nb_504,,,,mlguard-lint,False,,,,,,,,False,False,False,False,True
+yang,nb_598984,,,,mlguard-lint,False,MLG016,,,,,,False,True,True,False,False,
+yang,shahules_tackling-class-imbalance,,,,mlguard-lint,False,,MLG021,,,,,True,False,False,False,True,
+yang,test0,,,,mlguard-lint,False,MLG018,,,,,,,True,True,False,False,True
+yang,test1,,,,mlguard-lint,False,MLG003,,,,,,,False,False,True,True,True
+yang,test2,,,,mlguard-lint,False,,,,,,,,False,False,False,False,True
+yang,test3,,,,mlguard-lint,False,,,,,,,,False,False,False,False,False
+yang,test4,,,,mlguard-lint,False,,,,,,,,False,False,False,False,False
+yang,testOversampler,,,,mlguard-lint,False,MLG004,,,,,,True,False,False,True,True,
+yang,testOversampler2,,,,mlguard-lint,False,,,,,,,False,False,False,False,False,
+yang,titanic0,,,,mlguard-lint,False,,MLG020,,,,,,False,False,False,False,True
+yang,yogmoh_news-category,,,,mlguard-lint,False,MLG001 MLG004,MLG010,,,,,True,True,True,True,True,
+ours,S1_leaky_scaler_fit_transform,S1,True,found,waldean,False,leakage-fit-before-split,,True,True,True,True,,,,,,
+ours,S1_leaky_imputer_fit_then_transform,S1,True,found,waldean,False,leakage-fit-before-split,,True,True,True,True,,,,,,
+ours,S1_leaky_pca_fitted_on_all_after_split,S1,True,found,waldean,False,,,False,False,False,False,,,,,,
+ours,S1_leaky_scaled_columns_assigned_back,S1,True,found,waldean,False,leakage-fit-before-split,,True,True,True,True,,,,,,
+ours,S1_leaky_fitted_on_train_and_test_together,S1,True,found,waldean,False,leakage-fit-before-split,,True,True,True,True,,,,,,
+ours,S1_leaky_inside_a_helper,S1,True,found,waldean,False,,,False,False,False,False,,,,,,
+ours,S1_leaky_onehot_then_scaler,S1,True,found,waldean,False,,,False,False,False,False,,,,,,
+ours,S1_clean_fit_on_train_only,S1,False,found,waldean,False,,,False,False,False,False,,,,,,
+ours,S1_clean_fit_transform_train_transform_test,S1,False,found,waldean,False,,,False,False,False,False,,,,,,
+ours,S1_hard_pipeline_fitted_on_train,S1,False,found,waldean,False,,,False,False,False,False,,,,,,
+ours,S1_hard_helper_fits_on_train,S1,False,found,waldean,False,,,False,False,False,False,,,,,,
+ours,S1_hard_column_transformer_in_cross_validation,S1,False,found,waldean,False,,,False,False,False,False,,,,,,
+ours,S1_hard_row_wise_steps_before_split,S1,False,found,waldean,False,,,False,False,False,False,,,,,,
+ours,S2_leaky_select_k_best,S2,True,found,waldean,False,leakage-fit-before-split,,True,True,True,True,,,,,,
+ours,S2_leaky_columns_from_get_support,S2,True,found,waldean,False,leakage-fit-before-split,,True,True,True,True,,,,,,
+ours,S2_leaky_by_correlation_with_the_target,S2,True,found,waldean,False,,,False,False,False,False,,,,,,
+ours,S2_leaky_recursive_elimination,S2,True,found,waldean,False,leakage-fit-before-split,,True,True,True,True,,,,,,
+ours,S2_clean_selector_fitted_on_train,S2,False,found,waldean,False,,,False,False,False,False,,,,,,
+ours,S2_hard_correlation_on_train_only,S2,False,found,waldean,False,,,False,False,False,False,,,,,,
+ours,S2_hard_selector_in_a_pipeline,S2,False,found,waldean,False,,,False,False,False,False,,,,,,
+ours,S3_leaky_scaled_then_cross_validated,S3,True,found,waldean,False,,leakage-fit-before-split,False,False,False,True,,,,,,
+ours,S3_leaky_selected_on_train_then_grid_search,S3,True,found,waldean,False,,,False,False,False,False,,,,,,
+ours,S3_leaky_scaled_then_manual_folds,S3,True,found,waldean,False,,,False,False,False,False,,,,,,
+ours,S3_clean_pipeline_cross_validated,S3,False,found,waldean,False,,,False,False,False,False,,,,,,
+ours,S3_hard_grid_search_over_a_pipeline,S3,False,found,waldean,False,,,False,False,False,False,,,,,,
+ours,S3_hard_manual_folds_fit_inside,S3,False,found,waldean,False,,,False,False,False,False,,,,,,
+ours,S4_leaky_smote_before_split,S4,True,found,waldean,False,,,False,False,False,False,,,,,,
+ours,S4_leaky_random_oversampler_object,S4,True,found,waldean,False,,,False,False,False,False,,,,,,
+ours,S4_leaky_smote_on_train_then_cross_validation,S4,True,found,waldean,False,,,False,False,False,False,,,,,,
+ours,S4_clean_smote_on_train_only,S4,False,found,waldean,False,,,False,False,False,False,,,,,,
+ours,S4_hard_smote_in_an_imblearn_pipeline,S4,False,found,waldean,False,,,False,False,False,False,,,,,,
+ours,S5_leaky_test_rows_oversampled,S5,True,found,waldean,False,,,False,False,False,False,,,,,,
+ours,S5_leaky_test_rows_undersampled,S5,True,found,waldean,False,,,False,False,False,False,,,,,,
+ours,S6_leaky_filled_with_the_column_mean,S6,True,found,waldean,False,leakage-fit-before-split,,True,True,True,True,,,,,,
+ours,S6_leaky_standardised_by_hand,S6,True,found,waldean,False,leakage-fit-before-split,,True,True,True,True,,,,,,
+ours,S6_leaky_group_average_as_a_feature,S6,True,found,waldean,False,leakage-fit-before-split,,True,True,True,True,,,,,,
+ours,S6_leaky_quantile_bins,S6,True,found,waldean,False,,,False,False,False,False,,,,,,
+ours,S6_leaky_clipped_at_quantiles,S6,True,found,waldean,False,,,False,False,False,False,,,,,,
+ours,S6_clean_mean_from_train_only,S6,False,found,waldean,False,,,False,False,False,False,,,,,,
+ours,S6_hard_group_average_from_train,S6,False,found,waldean,False,,,False,False,False,False,,,,,,
+ours,S6_hard_constants_and_row_statistics,S6,False,found,waldean,False,leakage-fit-before-split,,True,True,True,True,,,,,,
+ours,S7_leaky_groupby_transform,S7,True,found,waldean,False,leakage-fit-before-split,,True,True,True,True,,,,,,
+ours,S7_leaky_mapped_group_means,S7,True,found,waldean,False,,,False,False,False,False,,,,,,
+ours,S7_leaky_target_encoder_before_split,S7,True,found,waldean,False,,,False,False,False,False,,,,,,
+ours,S7_clean_rates_from_train_only,S7,False,found,waldean,False,,,False,False,False,False,,,,,,
+ours,S7_hard_target_encoder_in_a_pipeline,S7,False,found,waldean,False,,,False,False,False,False,,,,,,
+ours,S8_leaky_fit_transform_on_test,S8,True,found,waldean,False,leakage-fit-before-split,,False,False,True,True,,,,,,
+ours,S8_leaky_second_scaler_for_test,S8,True,found,waldean,False,leakage-fit-before-split,,False,False,True,True,,,,,,
+ours,S8_leaky_imputer_fitted_on_test,S8,True,found,waldean,False,leakage-fit-before-split,,False,False,True,True,,,,,,
+ours,S8_leaky_test_mean_fills_test,S8,True,found,waldean,False,leakage-fit-before-split,,False,False,True,True,,,,,,
+ours,S9_leaky_fitted_on_all_rows_then_split,S9,True,found,waldean,False,,,False,False,False,False,,,,,,
+ours,S9_leaky_only_the_training_score,S9,True,found,waldean,False,,,False,False,False,False,,,,,,
+ours,S9_leaky_refitted_on_everything_before_scoring,S9,True,found,waldean,False,,,False,False,False,False,,,,,,
+ours,S9_leaky_no_split_at_all,S9,True,found,waldean,False,,,False,False,False,False,,,,,,
+ours,S9_clean_train_score_printed_next_to_test,S9,False,found,waldean,False,,,False,False,False,False,,,,,,
+ours,S9_hard_final_model_refitted_after_scoring,S9,False,found,waldean,False,,,False,False,False,False,,,,,,
+ours,S10_leaky_best_grid_score_reported,S10,True,found,waldean,False,,,False,False,False,False,,,,,,
+ours,S10_leaky_best_of_several_models_by_cross_validation,S10,True,found,waldean,False,,,False,False,False,False,,,,,,
+ours,S10_clean_grid_search_then_test_score,S10,False,found,waldean,False,,,False,False,False,False,,,,,,
+ours,S10_hard_one_fixed_model_cross_validated,S10,False,found,waldean,False,,,False,False,False,False,,,,,,
+ours,S11_leaky_setting_chosen_on_test,S11,True,found,waldean,False,,,False,False,False,False,,,,,,
+ours,S11_leaky_threshold_chosen_on_test,S11,True,found,waldean,False,leakage-test-selection,,True,True,True,True,,,,,,
+ours,S11_leaky_best_model_picked_on_test,S11,True,found,waldean,False,,,False,False,False,False,,,,,,
+ours,S11_leaky_early_stopping_on_test,S11,True,found,waldean,False,,,False,False,False,False,,,,,,
+ours,S11_clean_chosen_on_validation_reported_on_test,S11,False,found,waldean,False,,,False,False,False,False,,,,,,
+ours,S11_hard_threshold_chosen_on_validation,S11,False,found,waldean,False,,,False,False,False,False,,,,,,
+ours,S12_leaky_group_column_dropped_then_random_split,S12,True,possible,waldean,False,,,False,False,False,False,,,,,,
+ours,S12_clean_group_shuffle_split,S12,False,found,waldean,False,,,False,False,False,False,,,,,,
+ours,S12_hard_group_k_fold,S12,False,found,waldean,False,,,False,False,False,False,,,,,,
+ours,S13_leaky_lag_features_then_random_split,S13,True,found,waldean,False,,,False,False,False,False,,,,,,
+ours,S13_leaky_time_column_and_random_split,S13,True,possible,waldean,False,,,False,False,False,False,,,,,,
+ours,S13_clean_split_at_a_date,S13,False,found,waldean,False,,,False,False,False,False,,,,,,
+ours,S13_hard_split_without_shuffling,S13,False,found,waldean,False,,,False,False,False,False,,,,,,
+ours,S13_hard_time_series_split,S13,False,found,waldean,False,,,False,False,False,False,,,,,,
+ours,S14_leaky_target_not_dropped,S14,True,found,waldean,False,,,False,False,False,False,,,,,,
+ours,S14_leaky_column_computed_from_the_target,S14,True,found,waldean,False,,,False,False,False,False,,,,,,
+ours,S15_leaky_record_id_kept,S15,True,possible,waldean,False,,,False,False,False,False,,,,,,
+ours,S15_leaky_index_turned_into_a_feature,S15,True,possible,waldean,False,,,False,False,False,False,,,,,,
+ours,S16_leaky_minority_rows_appended,S16,True,found,waldean,False,,,False,False,False,False,,,,,,
+ours,S16_leaky_sampled_with_replacement,S16,True,found,waldean,False,,,False,False,False,False,,,,,,
+ours,S16_leaky_sklearn_resample,S16,True,found,waldean,False,,,False,False,False,False,,,,,,
+ours,S16_leaky_noisy_copies_added,S16,True,found,waldean,False,,,False,False,False,False,,,,,,
+ours,S16_clean_upsampled_after_the_split,S16,False,found,waldean,False,,,False,False,False,False,,,,,,
+ours,S16_hard_rows_shuffled_before_the_split,S16,False,found,waldean,False,,,False,False,False,False,,,,,,
+paper,oversampling_code__breast_cancer__leaky,S4,True,found,waldean,False,,,False,False,False,False,,,,,,
+paper,oversampling_code__breast_cancer__clean,S4,False,found,waldean,False,,,False,False,False,False,,,,,,
+paper,oversampling_code__synthetic__leaky,S4,True,found,waldean,False,,,False,False,False,False,,,,,,
+paper,oversampling_code__synthetic__clean,S4,False,found,waldean,False,,,False,False,False,False,,,,,,
+paper,preprocessing_code__breast_cancer__leaky,S1,True,found,waldean,False,leakage-fit-before-split,,True,True,True,True,,,,,,
+paper,preprocessing_code__breast_cancer__clean,S1,False,found,waldean,False,,,False,False,False,False,,,,,,
+paper,preprocessing_code__synthetic__leaky,S1,True,found,waldean,False,leakage-fit-before-split,,True,True,True,True,,,,,,
+paper,preprocessing_code__synthetic__clean,S1,False,found,waldean,False,,,False,False,False,False,,,,,,
+paper,preprocessing_code__diabetes__leaky,S1,True,found,waldean,False,leakage-fit-before-split,,True,True,True,True,,,,,,
+paper,preprocessing_code__diabetes__clean,S1,False,found,waldean,False,,,False,False,False,False,,,,,,
+paper,selection_code__breast_cancer__leaky,S2,True,found,waldean,False,leakage-fit-before-split,,True,True,True,True,,,,,,
+paper,selection_code__breast_cancer__clean,S2,False,found,waldean,False,,,False,False,False,False,,,,,,
+paper,selection_code__synthetic__leaky,S2,True,found,waldean,False,leakage-fit-before-split,,True,True,True,True,,,,,,
+paper,selection_code__synthetic__clean,S2,False,found,waldean,False,,,False,False,False,False,,,,,,
+paper,selection_code__diabetes__leaky,S2,True,found,waldean,False,leakage-fit-before-split,,True,True,True,True,,,,,,
+paper,selection_code__diabetes__clean,S2,False,found,waldean,False,,,False,False,False,False,,,,,,
+paper,multi_test_code__breast_cancer__leaky,S11,True,found,waldean,False,,,False,False,False,False,,,,,,
+paper,multi_test_code__breast_cancer__clean,S11,False,found,waldean,False,,,False,False,False,False,,,,,,
+paper,multi_test_code__synthetic__leaky,S11,True,found,waldean,False,,,False,False,False,False,,,,,,
+paper,multi_test_code__synthetic__clean,S11,False,found,waldean,False,,,False,False,False,False,,,,,,
+paper,multi_test_code__diabetes__leaky,S11,True,found,waldean,False,,,False,False,False,False,,,,,,
+paper,multi_test_code__diabetes__clean,S11,False,found,waldean,False,,,False,False,False,False,,,,,,
+paper,split_groups_code__parkinsons__leaky,S12,True,possible,waldean,False,,,False,False,False,False,,,,,,
+paper,split_groups_code__parkinsons__clean,S12,False,possible,waldean,False,,,False,False,False,False,,,,,,
+paper,split_time_code__bike__leaky,S13,True,possible,waldean,False,,,False,False,False,False,,,,,,
+paper,split_time_code__bike__clean,S13,False,possible,waldean,False,,,False,False,False,False,,,,,,
+yang,dktalaicha_credit-card-fraud-detection-using-smote-adasyn,,,,waldean,False,,,,,,,True,False,False,False,False,
+yang,nb_100841,,,,waldean,False,leakage-fit-before-split,,,,,,,True,True,True,True,True
+yang,nb_1020535,,,,waldean,False,,,,,,,,False,False,False,False,False
+yang,nb_1080148,,,,waldean,False,,,,,,,,False,False,False,False,True
+yang,nb_1090319,,,,waldean,False,,,,,,,,False,False,False,False,True
+yang,nb_1255091,,,,waldean,False,,,,,,,,False,False,False,False,True
+yang,nb_132929,,,,waldean,False,leakage-fit-before-split,,,,,,,True,True,True,True,True
+yang,nb_175471,,,,waldean,False,leakage-fit-before-split,,,,,,,True,True,True,True,True
+yang,nb_194503,,,,waldean,False,leakage-fit-before-split,,,,,,,True,True,True,True,True
+yang,nb_205857,,,,waldean,False,leakage-fit-before-split,,,,,,,True,True,True,True,True
+yang,nb_248151,,,,waldean,False,leakage-fit-before-split,,,,,,,True,True,True,True,True
+yang,nb_273933,,,,waldean,False,,,,,,,,False,False,False,False,True
+yang,nb_276778,,,,waldean,False,leakage-fit-before-split,,,,,,,True,True,True,True,True
+yang,nb_277256,,,,waldean,False,leakage-fit-before-split,,,,,,,True,True,True,True,False
+yang,nb_282393,,,,waldean,False,leakage-fit-before-split,,,,,,,True,True,True,True,True
+yang,nb_292583,,,,waldean,False,leakage-fit-before-split,,,,,,,True,True,True,True,True
+yang,nb_303674,,,,waldean,False,leakage-fit-before-split,,,,,,,True,True,True,True,True
+yang,nb_334422,,,,waldean,False,leakage-fit-before-split,,,,,,,True,True,True,True,True
+yang,nb_344814,,,,waldean,False,,,,,,,,False,False,False,False,True
+yang,nb_344873,,,,waldean,False,leakage-fit-before-split,,,,,,,True,True,True,True,True
+yang,nb_362989,,,,waldean,False,,,,,,,,False,False,False,False,True
+yang,nb_387986,,,,waldean,False,leakage-fit-before-split,,,,,,,True,True,True,True,True
+yang,nb_424904,,,,waldean,False,,,,,,,,False,False,False,False,True
+yang,nb_471253,,,,waldean,False,,,,,,,,False,False,False,False,True
+yang,nb_473437,,,,waldean,False,,,,,,,,False,False,False,False,False
+yang,nb_481597,,,,waldean,False,leakage-fit-before-split,,,,,,,True,True,True,True,True
+yang,nb_504,,,,waldean,False,,,,,,,,False,False,False,False,True
+yang,nb_598984,,,,waldean,False,,,,,,,False,False,False,False,False,
+yang,shahules_tackling-class-imbalance,,,,waldean,False,,,,,,,True,False,False,False,False,
+yang,test0,,,,waldean,False,leakage-fit-before-split,,,,,,,True,True,True,True,True
+yang,test1,,,,waldean,False,leakage-fit-before-split,,,,,,,True,True,True,True,True
+yang,test2,,,,waldean,False,,,,,,,,False,False,False,False,True
+yang,test3,,,,waldean,False,,,,,,,,False,False,False,False,False
+yang,test4,,,,waldean,False,,,,,,,,False,False,False,False,False
+yang,testOversampler,,,,waldean,False,,,,,,,True,False,False,False,False,
+yang,testOversampler2,,,,waldean,False,,,,,,,False,False,False,False,False,
+yang,titanic0,,,,waldean,False,leakage-fit-before-split,,,,,,,True,True,True,True,True
+yang,yogmoh_news-category,,,,waldean,False,leakage-fit-before-split,,,,,,True,True,True,True,True,
+ours,S1_leaky_scaler_fit_transform,S1,True,found,leaklens,False,preprocessing_leakage,,True,True,True,True,,,,,,
+ours,S1_leaky_imputer_fit_then_transform,S1,True,found,leaklens,False,preprocessing_leakage,,True,True,True,True,,,,,,
+ours,S1_leaky_pca_fitted_on_all_after_split,S1,True,found,leaklens,False,,,False,False,False,False,,,,,,
+ours,S1_leaky_scaled_columns_assigned_back,S1,True,found,leaklens,False,preprocessing_leakage,,True,True,True,True,,,,,,
+ours,S1_leaky_fitted_on_train_and_test_together,S1,True,found,leaklens,False,,,False,False,False,False,,,,,,
+ours,S1_leaky_inside_a_helper,S1,True,found,leaklens,False,preprocessing_leakage,,True,True,True,True,,,,,,
+ours,S1_leaky_onehot_then_scaler,S1,True,found,leaklens,False,preprocessing_leakage,,True,True,True,True,,,,,,
+ours,S1_clean_fit_on_train_only,S1,False,found,leaklens,False,,,False,False,False,False,,,,,,
+ours,S1_clean_fit_transform_train_transform_test,S1,False,found,leaklens,False,,,False,False,False,False,,,,,,
+ours,S1_hard_pipeline_fitted_on_train,S1,False,found,leaklens,False,,,False,False,False,False,,,,,,
+ours,S1_hard_helper_fits_on_train,S1,False,found,leaklens,False,preprocessing_leakage,,True,True,True,True,,,,,,
+ours,S1_hard_column_transformer_in_cross_validation,S1,False,found,leaklens,False,,,False,False,False,False,,,,,,
+ours,S1_hard_row_wise_steps_before_split,S1,False,found,leaklens,False,,,False,False,False,False,,,,,,
+ours,S2_leaky_select_k_best,S2,True,found,leaklens,False,preprocessing_leakage,,True,True,True,True,,,,,,
+ours,S2_leaky_columns_from_get_support,S2,True,found,leaklens,False,preprocessing_leakage,,True,True,True,True,,,,,,
+ours,S2_leaky_by_correlation_with_the_target,S2,True,found,leaklens,False,,,False,False,False,False,,,,,,
+ours,S2_leaky_recursive_elimination,S2,True,found,leaklens,False,preprocessing_leakage,,True,True,True,True,,,,,,
+ours,S2_clean_selector_fitted_on_train,S2,False,found,leaklens,False,,,False,False,False,False,,,,,,
+ours,S2_hard_correlation_on_train_only,S2,False,found,leaklens,False,,,False,False,False,False,,,,,,
+ours,S2_hard_selector_in_a_pipeline,S2,False,found,leaklens,False,,,False,False,False,False,,,,,,
+ours,S3_leaky_scaled_then_cross_validated,S3,True,found,leaklens,False,,,False,False,False,False,,,,,,
+ours,S3_leaky_selected_on_train_then_grid_search,S3,True,found,leaklens,False,,,False,False,False,False,,,,,,
+ours,S3_leaky_scaled_then_manual_folds,S3,True,found,leaklens,False,,,False,False,False,False,,,,,,
+ours,S3_clean_pipeline_cross_validated,S3,False,found,leaklens,False,,,False,False,False,False,,,,,,
+ours,S3_hard_grid_search_over_a_pipeline,S3,False,found,leaklens,False,,,False,False,False,False,,,,,,
+ours,S3_hard_manual_folds_fit_inside,S3,False,found,leaklens,False,,,False,False,False,False,,,,,,
+ours,S4_leaky_smote_before_split,S4,True,found,leaklens,False,preprocessing_leakage,,True,True,True,True,,,,,,
+ours,S4_leaky_random_oversampler_object,S4,True,found,leaklens,False,preprocessing_leakage,,True,True,True,True,,,,,,
+ours,S4_leaky_smote_on_train_then_cross_validation,S4,True,found,leaklens,False,,,False,False,False,False,,,,,,
+ours,S4_clean_smote_on_train_only,S4,False,found,leaklens,False,,,False,False,False,False,,,,,,
+ours,S4_hard_smote_in_an_imblearn_pipeline,S4,False,found,leaklens,False,,,False,False,False,False,,,,,,
+ours,S5_leaky_test_rows_oversampled,S5,True,found,leaklens,False,,,False,False,False,False,,,,,,
+ours,S5_leaky_test_rows_undersampled,S5,True,found,leaklens,False,,,False,False,False,False,,,,,,
+ours,S6_leaky_filled_with_the_column_mean,S6,True,found,leaklens,False,,,False,False,False,False,,,,,,
+ours,S6_leaky_standardised_by_hand,S6,True,found,leaklens,False,,,False,False,False,False,,,,,,
+ours,S6_leaky_group_average_as_a_feature,S6,True,found,leaklens,False,,,False,False,False,False,,,,,,
+ours,S6_leaky_quantile_bins,S6,True,found,leaklens,False,,,False,False,False,False,,,,,,
+ours,S6_leaky_clipped_at_quantiles,S6,True,found,leaklens,False,,,False,False,False,False,,,,,,
+ours,S6_clean_mean_from_train_only,S6,False,found,leaklens,False,,,False,False,False,False,,,,,,
+ours,S6_hard_group_average_from_train,S6,False,found,leaklens,False,,,False,False,False,False,,,,,,
+ours,S6_hard_constants_and_row_statistics,S6,False,found,leaklens,False,,,False,False,False,False,,,,,,
+ours,S7_leaky_groupby_transform,S7,True,found,leaklens,False,,,False,False,False,False,,,,,,
+ours,S7_leaky_mapped_group_means,S7,True,found,leaklens,False,,,False,False,False,False,,,,,,
+ours,S7_leaky_target_encoder_before_split,S7,True,found,leaklens,False,preprocessing_leakage,,True,True,True,True,,,,,,
+ours,S7_clean_rates_from_train_only,S7,False,found,leaklens,False,,,False,False,False,False,,,,,,
+ours,S7_hard_target_encoder_in_a_pipeline,S7,False,found,leaklens,False,,,False,False,False,False,,,,,,
+ours,S8_leaky_fit_transform_on_test,S8,True,found,leaklens,False,,,False,False,False,False,,,,,,
+ours,S8_leaky_second_scaler_for_test,S8,True,found,leaklens,False,,,False,False,False,False,,,,,,
+ours,S8_leaky_imputer_fitted_on_test,S8,True,found,leaklens,False,,,False,False,False,False,,,,,,
+ours,S8_leaky_test_mean_fills_test,S8,True,found,leaklens,False,,,False,False,False,False,,,,,,
+ours,S9_leaky_fitted_on_all_rows_then_split,S9,True,found,leaklens,False,preprocessing_leakage,,False,False,True,True,,,,,,
+ours,S9_leaky_only_the_training_score,S9,True,found,leaklens,False,,,False,False,False,False,,,,,,
+ours,S9_leaky_refitted_on_everything_before_scoring,S9,True,found,leaklens,False,,,False,False,False,False,,,,,,
+ours,S9_leaky_no_split_at_all,S9,True,found,leaklens,False,,,False,False,False,False,,,,,,
+ours,S9_clean_train_score_printed_next_to_test,S9,False,found,leaklens,False,,,False,False,False,False,,,,,,
+ours,S9_hard_final_model_refitted_after_scoring,S9,False,found,leaklens,False,,,False,False,False,False,,,,,,
+ours,S10_leaky_best_grid_score_reported,S10,True,found,leaklens,False,,,False,False,False,False,,,,,,
+ours,S10_leaky_best_of_several_models_by_cross_validation,S10,True,found,leaklens,False,,,False,False,False,False,,,,,,
+ours,S10_clean_grid_search_then_test_score,S10,False,found,leaklens,False,,,False,False,False,False,,,,,,
+ours,S10_hard_one_fixed_model_cross_validated,S10,False,found,leaklens,False,,,False,False,False,False,,,,,,
+ours,S11_leaky_setting_chosen_on_test,S11,True,found,leaklens,False,,,False,False,False,False,,,,,,
+ours,S11_leaky_threshold_chosen_on_test,S11,True,found,leaklens,False,,,False,False,False,False,,,,,,
+ours,S11_leaky_best_model_picked_on_test,S11,True,found,leaklens,False,,,False,False,False,False,,,,,,
+ours,S11_leaky_early_stopping_on_test,S11,True,found,leaklens,False,,,False,False,False,False,,,,,,
+ours,S11_clean_chosen_on_validation_reported_on_test,S11,False,found,leaklens,False,,,False,False,False,False,,,,,,
+ours,S11_hard_threshold_chosen_on_validation,S11,False,found,leaklens,False,,,False,False,False,False,,,,,,
+ours,S12_leaky_group_column_dropped_then_random_split,S12,True,possible,leaklens,False,,,False,False,False,False,,,,,,
+ours,S12_clean_group_shuffle_split,S12,False,found,leaklens,False,,,False,False,False,False,,,,,,
+ours,S12_hard_group_k_fold,S12,False,found,leaklens,False,,,False,False,False,False,,,,,,
+ours,S13_leaky_lag_features_then_random_split,S13,True,found,leaklens,False,,,False,False,False,False,,,,,,
+ours,S13_leaky_time_column_and_random_split,S13,True,possible,leaklens,False,,,False,False,False,False,,,,,,
+ours,S13_clean_split_at_a_date,S13,False,found,leaklens,False,,,False,False,False,False,,,,,,
+ours,S13_hard_split_without_shuffling,S13,False,found,leaklens,False,,,False,False,False,False,,,,,,
+ours,S13_hard_time_series_split,S13,False,found,leaklens,False,,,False,False,False,False,,,,,,
+ours,S14_leaky_target_not_dropped,S14,True,found,leaklens,False,,,False,False,False,False,,,,,,
+ours,S14_leaky_column_computed_from_the_target,S14,True,found,leaklens,False,,,False,False,False,False,,,,,,
+ours,S15_leaky_record_id_kept,S15,True,possible,leaklens,False,,,False,False,False,False,,,,,,
+ours,S15_leaky_index_turned_into_a_feature,S15,True,possible,leaklens,False,,,False,False,False,False,,,,,,
+ours,S16_leaky_minority_rows_appended,S16,True,found,leaklens,False,,,False,False,False,False,,,,,,
+ours,S16_leaky_sampled_with_replacement,S16,True,found,leaklens,False,,,False,False,False,False,,,,,,
+ours,S16_leaky_sklearn_resample,S16,True,found,leaklens,False,,,False,False,False,False,,,,,,
+ours,S16_leaky_noisy_copies_added,S16,True,found,leaklens,False,,,False,False,False,False,,,,,,
+ours,S16_clean_upsampled_after_the_split,S16,False,found,leaklens,False,,,False,False,False,False,,,,,,
+ours,S16_hard_rows_shuffled_before_the_split,S16,False,found,leaklens,False,,,False,False,False,False,,,,,,
+paper,oversampling_code__breast_cancer__leaky,S4,True,found,leaklens,False,preprocessing_leakage,,True,True,True,True,,,,,,
+paper,oversampling_code__breast_cancer__clean,S4,False,found,leaklens,False,,,False,False,False,False,,,,,,
+paper,oversampling_code__synthetic__leaky,S4,True,found,leaklens,False,preprocessing_leakage,,True,True,True,True,,,,,,
+paper,oversampling_code__synthetic__clean,S4,False,found,leaklens,False,,,False,False,False,False,,,,,,
+paper,preprocessing_code__breast_cancer__leaky,S1,True,found,leaklens,False,preprocessing_leakage,,True,True,True,True,,,,,,
+paper,preprocessing_code__breast_cancer__clean,S1,False,found,leaklens,False,,,False,False,False,False,,,,,,
+paper,preprocessing_code__synthetic__leaky,S1,True,found,leaklens,False,preprocessing_leakage,,True,True,True,True,,,,,,
+paper,preprocessing_code__synthetic__clean,S1,False,found,leaklens,False,,,False,False,False,False,,,,,,
+paper,preprocessing_code__diabetes__leaky,S1,True,found,leaklens,False,preprocessing_leakage,,True,True,True,True,,,,,,
+paper,preprocessing_code__diabetes__clean,S1,False,found,leaklens,False,,,False,False,False,False,,,,,,
+paper,selection_code__breast_cancer__leaky,S2,True,found,leaklens,False,preprocessing_leakage,,True,True,True,True,,,,,,
+paper,selection_code__breast_cancer__clean,S2,False,found,leaklens,False,,,False,False,False,False,,,,,,
+paper,selection_code__synthetic__leaky,S2,True,found,leaklens,False,preprocessing_leakage,,True,True,True,True,,,,,,
+paper,selection_code__synthetic__clean,S2,False,found,leaklens,False,,,False,False,False,False,,,,,,
+paper,selection_code__diabetes__leaky,S2,True,found,leaklens,False,preprocessing_leakage,,True,True,True,True,,,,,,
+paper,selection_code__diabetes__clean,S2,False,found,leaklens,False,,,False,False,False,False,,,,,,
+paper,multi_test_code__breast_cancer__leaky,S11,True,found,leaklens,False,,,False,False,False,False,,,,,,
+paper,multi_test_code__breast_cancer__clean,S11,False,found,leaklens,False,,,False,False,False,False,,,,,,
+paper,multi_test_code__synthetic__leaky,S11,True,found,leaklens,False,,,False,False,False,False,,,,,,
+paper,multi_test_code__synthetic__clean,S11,False,found,leaklens,False,,,False,False,False,False,,,,,,
+paper,multi_test_code__diabetes__leaky,S11,True,found,leaklens,False,,,False,False,False,False,,,,,,
+paper,multi_test_code__diabetes__clean,S11,False,found,leaklens,False,,,False,False,False,False,,,,,,
+paper,split_groups_code__parkinsons__leaky,S12,True,possible,leaklens,False,,,False,False,False,False,,,,,,
+paper,split_groups_code__parkinsons__clean,S12,False,possible,leaklens,False,,,False,False,False,False,,,,,,
+paper,split_time_code__bike__leaky,S13,True,possible,leaklens,False,,,False,False,False,False,,,,,,
+paper,split_time_code__bike__clean,S13,False,possible,leaklens,False,,,False,False,False,False,,,,,,
+yang,dktalaicha_credit-card-fraud-detection-using-smote-adasyn,,,,leaklens,False,preprocessing_leakage,,,,,,True,True,True,True,True,
+yang,nb_100841,,,,leaklens,False,preprocessing_leakage,,,,,,,True,True,True,True,True
+yang,nb_1020535,,,,leaklens,False,preprocessing_leakage,,,,,,,True,True,True,True,False
+yang,nb_1080148,,,,leaklens,False,preprocessing_leakage,,,,,,,True,True,True,True,True
+yang,nb_1090319,,,,leaklens,False,,,,,,,,False,False,False,False,True
+yang,nb_1255091,,,,leaklens,False,,,,,,,,False,False,False,False,True
+yang,nb_132929,,,,leaklens,False,preprocessing_leakage,,,,,,,True,True,True,True,True
+yang,nb_175471,,,,leaklens,False,preprocessing_leakage,,,,,,,True,True,True,True,True
+yang,nb_194503,,,,leaklens,False,preprocessing_leakage,,,,,,,True,True,True,True,True
+yang,nb_205857,,,,leaklens,False,,,,,,,,False,False,False,False,True
+yang,nb_248151,,,,leaklens,False,,,,,,,,False,False,False,False,True
+yang,nb_273933,,,,leaklens,False,,,,,,,,False,False,False,False,True
+yang,nb_276778,,,,leaklens,False,preprocessing_leakage,,,,,,,True,True,True,True,True
+yang,nb_277256,,,,leaklens,False,preprocessing_leakage,,,,,,,True,True,True,True,False
+yang,nb_282393,,,,leaklens,False,preprocessing_leakage,,,,,,,True,True,True,True,True
+yang,nb_292583,,,,leaklens,False,preprocessing_leakage,,,,,,,True,True,True,True,True
+yang,nb_303674,,,,leaklens,False,preprocessing_leakage,,,,,,,True,True,True,True,True
+yang,nb_334422,,,,leaklens,False,preprocessing_leakage,,,,,,,True,True,True,True,True
+yang,nb_344814,,,,leaklens,False,,,,,,,,False,False,False,False,True
+yang,nb_344873,,,,leaklens,False,preprocessing_leakage,,,,,,,True,True,True,True,True
+yang,nb_362989,,,,leaklens,False,preprocessing_leakage,,,,,,,True,True,True,True,True
+yang,nb_387986,,,,leaklens,False,preprocessing_leakage,,,,,,,True,True,True,True,True
+yang,nb_424904,,,,leaklens,False,preprocessing_leakage,,,,,,,True,True,True,True,True
+yang,nb_471253,,,,leaklens,False,preprocessing_leakage,,,,,,,True,True,True,True,True
+yang,nb_473437,,,,leaklens,False,,,,,,,,False,False,False,False,False
+yang,nb_481597,,,,leaklens,False,,,,,,,,False,False,False,False,True
+yang,nb_504,,,,leaklens,False,,,,,,,,False,False,False,False,True
+yang,nb_598984,,,,leaklens,False,,,,,,,False,False,False,False,False,
+yang,shahules_tackling-class-imbalance,,,,leaklens,False,,,,,,,True,False,False,False,False,
+yang,test0,,,,leaklens,False,,,,,,,,False,False,False,False,True
+yang,test1,,,,leaklens,False,,,,,,,,False,False,False,False,True
+yang,test2,,,,leaklens,False,,,,,,,,False,False,False,False,True
+yang,test3,,,,leaklens,False,,,,,,,,False,False,False,False,False
+yang,test4,,,,leaklens,False,,,,,,,,False,False,False,False,False
+yang,testOversampler,,,,leaklens,False,preprocessing_leakage,,,,,,True,True,True,True,True,
+yang,testOversampler2,,,,leaklens,False,,,,,,,False,False,False,False,False,
+yang,titanic0,,,,leaklens,False,,,,,,,,False,False,False,False,True
+yang,yogmoh_news-category,,,,leaklens,False,preprocessing_leakage,,,,,,True,True,True,True,True,
+ours,S1_leaky_scaler_fit_transform,S1,True,found,demyst,False,preprocessing_leakage,presplit_statistics,True,True,True,True,,,,,,
+ours,S1_leaky_imputer_fit_then_transform,S1,True,found,demyst,False,,presplit_statistics,False,True,False,True,,,,,,
+ours,S1_leaky_pca_fitted_on_all_after_split,S1,True,found,demyst,False,,presplit_statistics,False,True,False,True,,,,,,
+ours,S1_leaky_scaled_columns_assigned_back,S1,True,found,demyst,False,preprocessing_leakage,presplit_statistics,True,True,True,True,,,,,,
+ours,S1_leaky_fitted_on_train_and_test_together,S1,True,found,demyst,False,test_in_training,presplit_statistics,False,True,True,True,,,,,,
+ours,S1_leaky_inside_a_helper,S1,True,found,demyst,False,preprocessing_leakage,presplit_statistics,True,True,True,True,,,,,,
+ours,S1_leaky_onehot_then_scaler,S1,True,found,demyst,False,preprocessing_leakage,presplit_statistics,True,True,True,True,,,,,,
+ours,S1_clean_fit_on_train_only,S1,False,found,demyst,False,,presplit_statistics,False,True,False,True,,,,,,
+ours,S1_clean_fit_transform_train_transform_test,S1,False,found,demyst,False,,presplit_statistics,False,True,False,True,,,,,,
+ours,S1_hard_pipeline_fitted_on_train,S1,False,found,demyst,False,,presplit_statistics,False,True,False,True,,,,,,
+ours,S1_hard_helper_fits_on_train,S1,False,found,demyst,False,data_contamination,presplit_statistics,False,True,True,True,,,,,,
+ours,S1_hard_column_transformer_in_cross_validation,S1,False,found,demyst,False,,,False,False,False,False,,,,,,
+ours,S1_hard_row_wise_steps_before_split,S1,False,found,demyst,False,,presplit_statistics,False,True,False,True,,,,,,
+ours,S2_leaky_select_k_best,S2,True,found,demyst,False,preprocessing_leakage,presplit_statistics,True,True,True,True,,,,,,
+ours,S2_leaky_columns_from_get_support,S2,True,found,demyst,False,,presplit_statistics,False,False,False,True,,,,,,
+ours,S2_leaky_by_correlation_with_the_target,S2,True,found,demyst,False,,presplit_statistics,False,False,False,True,,,,,,
+ours,S2_leaky_recursive_elimination,S2,True,found,demyst,False,,presplit_statistics,False,False,False,True,,,,,,
+ours,S2_clean_selector_fitted_on_train,S2,False,found,demyst,False,,presplit_statistics,False,False,False,True,,,,,,
+ours,S2_hard_correlation_on_train_only,S2,False,found,demyst,False,,presplit_statistics,False,False,False,True,,,,,,
+ours,S2_hard_selector_in_a_pipeline,S2,False,found,demyst,False,,,False,False,False,False,,,,,,
+ours,S3_leaky_scaled_then_cross_validated,S3,True,found,demyst,False,preprocessing_leakage,,False,False,True,True,,,,,,
+ours,S3_leaky_selected_on_train_then_grid_search,S3,True,found,demyst,False,,presplit_statistics,False,False,False,True,,,,,,
+ours,S3_leaky_scaled_then_manual_folds,S3,True,found,demyst,False,data_contamination,presplit_statistics,False,False,True,True,,,,,,
+ours,S3_clean_pipeline_cross_validated,S3,False,found,demyst,False,,,False,False,False,False,,,,,,
+ours,S3_hard_grid_search_over_a_pipeline,S3,False,found,demyst,False,,presplit_statistics,False,False,False,True,,,,,,
+ours,S3_hard_manual_folds_fit_inside,S3,False,found,demyst,False,data_contamination,presplit_statistics,False,False,True,True,,,,,,
+ours,S4_leaky_smote_before_split,S4,True,found,demyst,False,,presplit_statistics,False,False,False,True,,,,,,
+ours,S4_leaky_random_oversampler_object,S4,True,found,demyst,False,,presplit_statistics,False,False,False,True,,,,,,
+ours,S4_leaky_smote_on_train_then_cross_validation,S4,True,found,demyst,False,,presplit_statistics,False,False,False,True,,,,,,
+ours,S4_clean_smote_on_train_only,S4,False,found,demyst,False,,presplit_statistics,False,False,False,True,,,,,,
+ours,S4_hard_smote_in_an_imblearn_pipeline,S4,False,found,demyst,False,,,False,False,False,False,,,,,,
+ours,S5_leaky_test_rows_oversampled,S5,True,found,demyst,False,,presplit_statistics,False,False,False,True,,,,,,
+ours,S5_leaky_test_rows_undersampled,S5,True,found,demyst,False,,presplit_statistics,False,False,False,True,,,,,,
+ours,S6_leaky_filled_with_the_column_mean,S6,True,found,demyst,False,,presplit_statistics,False,True,False,True,,,,,,
+ours,S6_leaky_standardised_by_hand,S6,True,found,demyst,False,,presplit_statistics,False,True,False,True,,,,,,
+ours,S6_leaky_group_average_as_a_feature,S6,True,found,demyst,False,,presplit_statistics,False,True,False,True,,,,,,
+ours,S6_leaky_quantile_bins,S6,True,found,demyst,False,,presplit_statistics,False,True,False,True,,,,,,
+ours,S6_leaky_clipped_at_quantiles,S6,True,found,demyst,False,,presplit_statistics,False,True,False,True,,,,,,
+ours,S6_clean_mean_from_train_only,S6,False,found,demyst,False,,presplit_statistics,False,True,False,True,,,,,,
+ours,S6_hard_group_average_from_train,S6,False,found,demyst,False,,,False,False,False,False,,,,,,
+ours,S6_hard_constants_and_row_statistics,S6,False,found,demyst,False,,presplit_statistics,False,True,False,True,,,,,,
+ours,S7_leaky_groupby_transform,S7,True,found,demyst,False,,presplit_statistics,False,True,False,True,,,,,,
+ours,S7_leaky_mapped_group_means,S7,True,found,demyst,False,,presplit_statistics,False,True,False,True,,,,,,
+ours,S7_leaky_target_encoder_before_split,S7,True,found,demyst,False,preprocessing_leakage,presplit_statistics,True,True,True,True,,,,,,
+ours,S7_clean_rates_from_train_only,S7,False,found,demyst,False,,,False,False,False,False,,,,,,
+ours,S7_hard_target_encoder_in_a_pipeline,S7,False,found,demyst,False,,presplit_statistics,False,True,False,True,,,,,,
+ours,S8_leaky_fit_transform_on_test,S8,True,found,demyst,False,,presplit_statistics,False,False,False,True,,,,,,
+ours,S8_leaky_second_scaler_for_test,S8,True,found,demyst,False,,presplit_statistics,False,False,False,True,,,,,,
+ours,S8_leaky_imputer_fitted_on_test,S8,True,found,demyst,False,test_in_training,presplit_statistics,False,False,True,True,,,,,,
+ours,S8_leaky_test_mean_fills_test,S8,True,found,demyst,False,,presplit_statistics,False,False,False,True,,,,,,
+ours,S9_leaky_fitted_on_all_rows_then_split,S9,True,found,demyst,False,,presplit_statistics,False,False,False,True,,,,,,
+ours,S9_leaky_only_the_training_score,S9,True,found,demyst,False,,presplit_statistics,False,False,False,True,,,,,,
+ours,S9_leaky_refitted_on_everything_before_scoring,S9,True,found,demyst,False,test_in_training,presplit_statistics,True,True,True,True,,,,,,
+ours,S9_leaky_no_split_at_all,S9,True,found,demyst,False,,,False,False,False,False,,,,,,
+ours,S9_clean_train_score_printed_next_to_test,S9,False,found,demyst,False,,presplit_statistics,False,False,False,True,,,,,,
+ours,S9_hard_final_model_refitted_after_scoring,S9,False,found,demyst,False,data_contamination,presplit_statistics,True,True,True,True,,,,,,
+ours,S10_leaky_best_grid_score_reported,S10,True,found,demyst,False,,,False,False,False,False,,,,,,
+ours,S10_leaky_best_of_several_models_by_cross_validation,S10,True,found,demyst,False,,,False,False,False,False,,,,,,
+ours,S10_clean_grid_search_then_test_score,S10,False,found,demyst,False,,presplit_statistics,False,False,False,True,,,,,,
+ours,S10_hard_one_fixed_model_cross_validated,S10,False,found,demyst,False,,,False,False,False,False,,,,,,
+ours,S11_leaky_setting_chosen_on_test,S11,True,found,demyst,False,,presplit_statistics,False,False,False,True,,,,,,
+ours,S11_leaky_threshold_chosen_on_test,S11,True,found,demyst,False,,presplit_statistics,False,False,False,True,,,,,,
+ours,S11_leaky_best_model_picked_on_test,S11,True,found,demyst,False,,presplit_statistics,False,False,False,True,,,,,,
+ours,S11_leaky_early_stopping_on_test,S11,True,found,demyst,False,test_in_training,presplit_statistics,False,False,True,True,,,,,,
+ours,S11_clean_chosen_on_validation_reported_on_test,S11,False,found,demyst,False,,presplit_statistics,False,False,False,True,,,,,,
+ours,S11_hard_threshold_chosen_on_validation,S11,False,found,demyst,False,,presplit_statistics,False,False,False,True,,,,,,
+ours,S12_leaky_group_column_dropped_then_random_split,S12,True,possible,demyst,False,,presplit_statistics,False,False,False,True,,,,,,
+ours,S12_clean_group_shuffle_split,S12,False,found,demyst,False,,presplit_statistics,False,False,False,True,,,,,,
+ours,S12_hard_group_k_fold,S12,False,found,demyst,False,,,False,False,False,False,,,,,,
+ours,S13_leaky_lag_features_then_random_split,S13,True,found,demyst,False,,presplit_statistics,False,False,False,True,,,,,,
+ours,S13_leaky_time_column_and_random_split,S13,True,possible,demyst,False,,presplit_statistics,False,False,False,True,,,,,,
+ours,S13_clean_split_at_a_date,S13,False,found,demyst,False,,,False,False,False,False,,,,,,
+ours,S13_hard_split_without_shuffling,S13,False,found,demyst,False,,presplit_statistics,False,False,False,True,,,,,,
+ours,S13_hard_time_series_split,S13,False,found,demyst,False,,,False,False,False,False,,,,,,
+ours,S14_leaky_target_not_dropped,S14,True,found,demyst,False,,presplit_statistics,False,False,False,True,,,,,,
+ours,S14_leaky_column_computed_from_the_target,S14,True,found,demyst,False,,presplit_statistics,False,False,False,True,,,,,,
+ours,S15_leaky_record_id_kept,S15,True,possible,demyst,False,,presplit_statistics,False,False,False,True,,,,,,
+ours,S15_leaky_index_turned_into_a_feature,S15,True,possible,demyst,False,,presplit_statistics,False,False,False,True,,,,,,
+ours,S16_leaky_minority_rows_appended,S16,True,found,demyst,False,,presplit_statistics,False,False,False,True,,,,,,
+ours,S16_leaky_sampled_with_replacement,S16,True,found,demyst,False,,presplit_statistics,False,False,False,True,,,,,,
+ours,S16_leaky_sklearn_resample,S16,True,found,demyst,False,,presplit_statistics,False,False,False,True,,,,,,
+ours,S16_leaky_noisy_copies_added,S16,True,found,demyst,False,,presplit_statistics,False,False,False,True,,,,,,
+ours,S16_clean_upsampled_after_the_split,S16,False,found,demyst,False,,,False,False,False,False,,,,,,
+ours,S16_hard_rows_shuffled_before_the_split,S16,False,found,demyst,False,,presplit_statistics,False,False,False,True,,,,,,
+paper,oversampling_code__breast_cancer__leaky,S4,True,found,demyst,False,,presplit_statistics,False,False,False,True,,,,,,
+paper,oversampling_code__breast_cancer__clean,S4,False,found,demyst,False,,presplit_statistics,False,False,False,True,,,,,,
+paper,oversampling_code__synthetic__leaky,S4,True,found,demyst,False,,presplit_statistics,False,False,False,True,,,,,,
+paper,oversampling_code__synthetic__clean,S4,False,found,demyst,False,,presplit_statistics,False,False,False,True,,,,,,
+paper,preprocessing_code__breast_cancer__leaky,S1,True,found,demyst,False,preprocessing_leakage,presplit_statistics,True,True,True,True,,,,,,
+paper,preprocessing_code__breast_cancer__clean,S1,False,found,demyst,False,,presplit_statistics,False,True,False,True,,,,,,
+paper,preprocessing_code__synthetic__leaky,S1,True,found,demyst,False,preprocessing_leakage,presplit_statistics,True,True,True,True,,,,,,
+paper,preprocessing_code__synthetic__clean,S1,False,found,demyst,False,,presplit_statistics,False,True,False,True,,,,,,
+paper,preprocessing_code__diabetes__leaky,S1,True,found,demyst,False,preprocessing_leakage,presplit_statistics,True,True,True,True,,,,,,
+paper,preprocessing_code__diabetes__clean,S1,False,found,demyst,False,,presplit_statistics,False,True,False,True,,,,,,
+paper,selection_code__breast_cancer__leaky,S2,True,found,demyst,False,,presplit_statistics,False,False,False,True,,,,,,
+paper,selection_code__breast_cancer__clean,S2,False,found,demyst,False,,presplit_statistics,False,False,False,True,,,,,,
+paper,selection_code__synthetic__leaky,S2,True,found,demyst,False,,presplit_statistics,False,False,False,True,,,,,,
+paper,selection_code__synthetic__clean,S2,False,found,demyst,False,,presplit_statistics,False,False,False,True,,,,,,
+paper,selection_code__diabetes__leaky,S2,True,found,demyst,False,,presplit_statistics,False,False,False,True,,,,,,
+paper,selection_code__diabetes__clean,S2,False,found,demyst,False,,presplit_statistics,False,False,False,True,,,,,,
+paper,multi_test_code__breast_cancer__leaky,S11,True,found,demyst,False,,presplit_statistics,False,False,False,True,,,,,,
+paper,multi_test_code__breast_cancer__clean,S11,False,found,demyst,False,,presplit_statistics,False,False,False,True,,,,,,
+paper,multi_test_code__synthetic__leaky,S11,True,found,demyst,False,,presplit_statistics,False,False,False,True,,,,,,
+paper,multi_test_code__synthetic__clean,S11,False,found,demyst,False,,presplit_statistics,False,False,False,True,,,,,,
+paper,multi_test_code__diabetes__leaky,S11,True,found,demyst,False,,presplit_statistics,False,False,False,True,,,,,,
+paper,multi_test_code__diabetes__clean,S11,False,found,demyst,False,,presplit_statistics,False,False,False,True,,,,,,
+paper,split_groups_code__parkinsons__leaky,S12,True,possible,demyst,False,,presplit_statistics,False,False,False,True,,,,,,
+paper,split_groups_code__parkinsons__clean,S12,False,possible,demyst,False,,presplit_statistics,False,False,False,True,,,,,,
+paper,split_time_code__bike__leaky,S13,True,possible,demyst,False,,presplit_statistics,False,False,False,True,,,,,,
+paper,split_time_code__bike__clean,S13,False,possible,demyst,False,,,False,False,False,False,,,,,,
+yang,dktalaicha_credit-card-fraud-detection-using-smote-adasyn,,,,demyst,False,preprocessing_leakage,presplit_statistics,,,,,True,True,True,True,True,
+yang,nb_100841,,,,demyst,False,,presplit_statistics,,,,,,False,True,False,False,True
+yang,nb_1020535,,,,demyst,False,,,,,,,,False,False,False,False,False
+yang,nb_1080148,,,,demyst,False,,presplit_statistics,,,,,,False,True,False,False,True
+yang,nb_1090319,,,,demyst,False,test_in_tuning,,,,,,,False,False,False,False,True
+yang,nb_1255091,,,,demyst,False,data_contamination,presplit_statistics,,,,,,False,True,True,True,True
+yang,nb_132929,,,,demyst,False,preprocessing_leakage,,,,,,,True,True,True,True,True
+yang,nb_175471,,,,demyst,False,preprocessing_leakage,presplit_statistics,,,,,,True,True,True,True,True
+yang,nb_194503,,,,demyst,False,preprocessing_leakage test_in_training,presplit_statistics,,,,,,True,True,True,True,True
+yang,nb_205857,,,,demyst,False,,,,,,,,False,False,False,False,True
+yang,nb_248151,,,,demyst,False,preprocessing_leakage,,,,,,,True,True,True,True,True
+yang,nb_273933,,,,demyst,False,,presplit_statistics,,,,,,False,True,False,False,True
+yang,nb_276778,,,,demyst,False,preprocessing_leakage,presplit_statistics,,,,,,True,True,True,True,True
+yang,nb_277256,,,,demyst,False,preprocessing_leakage,presplit_statistics,,,,,,True,True,True,True,False
+yang,nb_282393,,,,demyst,False,preprocessing_leakage,presplit_statistics,,,,,,True,True,True,True,True
+yang,nb_292583,,,,demyst,False,preprocessing_leakage,presplit_statistics,,,,,,True,True,True,True,True
+yang,nb_303674,,,,demyst,False,data_contamination preprocessing_leakage,presplit_statistics,,,,,,True,True,True,True,True
+yang,nb_334422,,,,demyst,False,preprocessing_leakage,presplit_statistics,,,,,,True,True,True,True,True
+yang,nb_344814,,,,demyst,False,,presplit_statistics,,,,,,False,True,False,False,True
+yang,nb_344873,,,,demyst,False,preprocessing_leakage,presplit_statistics,,,,,,True,True,True,True,True
+yang,nb_362989,,,,demyst,False,preprocessing_leakage,presplit_statistics,,,,,,True,True,True,True,True
+yang,nb_387986,,,,demyst,False,preprocessing_leakage,presplit_statistics,,,,,,True,True,True,True,True
+yang,nb_424904,,,,demyst,False,preprocessing_leakage,presplit_statistics,,,,,,True,True,True,True,True
+yang,nb_471253,,,,demyst,False,preprocessing_leakage,presplit_statistics,,,,,,True,True,True,True,True
+yang,nb_473437,,,,demyst,False,,presplit_statistics,,,,,,False,True,False,False,False
+yang,nb_481597,,,,demyst,False,,presplit_statistics,,,,,,False,True,False,False,True
+yang,nb_504,,,,demyst,False,,,,,,,,False,False,False,False,True
+yang,nb_598984,,,,demyst,False,,,,,,,False,False,False,False,False,
+yang,shahules_tackling-class-imbalance,,,,demyst,False,,,,,,,True,False,False,False,False,
+yang,test0,,,,demyst,False,,presplit_statistics,,,,,,False,True,False,False,True
+yang,test1,,,,demyst,False,,presplit_statistics,,,,,,False,True,False,False,True
+yang,test2,,,,demyst,False,,presplit_statistics,,,,,,False,True,False,False,True
+yang,test3,,,,demyst,False,,presplit_statistics,,,,,,False,True,False,False,False
+yang,test4,,,,demyst,False,,presplit_statistics,,,,,,False,True,False,False,False
+yang,testOversampler,,,,demyst,False,,presplit_statistics,,,,,True,False,True,False,False,
+yang,testOversampler2,,,,demyst,False,,presplit_statistics,,,,,False,False,True,False,False,
+yang,titanic0,,,,demyst,False,,,,,,,,False,False,False,False,True
+yang,yogmoh_news-category,,,,demyst,False,,presplit_statistics,,,,,True,False,True,False,False,
+ours,S1_leaky_scaler_fit_transform,S1,True,found,reproguard,False,LEAK001,,True,True,True,True,,,,,,
+ours,S1_leaky_imputer_fit_then_transform,S1,True,found,reproguard,False,LEAK001,,True,True,True,True,,,,,,
+ours,S1_leaky_pca_fitted_on_all_after_split,S1,True,found,reproguard,False,,,False,False,False,False,,,,,,
+ours,S1_leaky_scaled_columns_assigned_back,S1,True,found,reproguard,False,LEAK001,,True,True,True,True,,,,,,
+ours,S1_leaky_fitted_on_train_and_test_together,S1,True,found,reproguard,False,,,False,False,False,False,,,,,,
+ours,S1_leaky_inside_a_helper,S1,True,found,reproguard,False,LEAK001,,True,True,True,True,,,,,,
+ours,S1_leaky_onehot_then_scaler,S1,True,found,reproguard,False,LEAK001,,True,True,True,True,,,,,,
+ours,S1_clean_fit_on_train_only,S1,False,found,reproguard,False,,,False,False,False,False,,,,,,
+ours,S1_clean_fit_transform_train_transform_test,S1,False,found,reproguard,False,,,False,False,False,False,,,,,,
+ours,S1_hard_pipeline_fitted_on_train,S1,False,found,reproguard,False,,,False,False,False,False,,,,,,
+ours,S1_hard_helper_fits_on_train,S1,False,found,reproguard,False,LEAK001,,True,True,True,True,,,,,,
+ours,S1_hard_column_transformer_in_cross_validation,S1,False,found,reproguard,False,,,False,False,False,False,,,,,,
+ours,S1_hard_row_wise_steps_before_split,S1,False,found,reproguard,False,,,False,False,False,False,,,,,,
+ours,S2_leaky_select_k_best,S2,True,found,reproguard,False,,,False,False,False,False,,,,,,
+ours,S2_leaky_columns_from_get_support,S2,True,found,reproguard,False,,,False,False,False,False,,,,,,
+ours,S2_leaky_by_correlation_with_the_target,S2,True,found,reproguard,False,,,False,False,False,False,,,,,,
+ours,S2_leaky_recursive_elimination,S2,True,found,reproguard,False,,,False,False,False,False,,,,,,
+ours,S2_clean_selector_fitted_on_train,S2,False,found,reproguard,False,,,False,False,False,False,,,,,,
+ours,S2_hard_correlation_on_train_only,S2,False,found,reproguard,False,,,False,False,False,False,,,,,,
+ours,S2_hard_selector_in_a_pipeline,S2,False,found,reproguard,False,,,False,False,False,False,,,,,,
+ours,S3_leaky_scaled_then_cross_validated,S3,True,found,reproguard,False,,,False,False,False,False,,,,,,
+ours,S3_leaky_selected_on_train_then_grid_search,S3,True,found,reproguard,False,,,False,False,False,False,,,,,,
+ours,S3_leaky_scaled_then_manual_folds,S3,True,found,reproguard,False,LEAK001,,False,False,True,True,,,,,,
+ours,S3_clean_pipeline_cross_validated,S3,False,found,reproguard,False,,,False,False,False,False,,,,,,
+ours,S3_hard_grid_search_over_a_pipeline,S3,False,found,reproguard,False,,,False,False,False,False,,,,,,
+ours,S3_hard_manual_folds_fit_inside,S3,False,found,reproguard,False,,,False,False,False,False,,,,,,
+ours,S4_leaky_smote_before_split,S4,True,found,reproguard,False,,,False,False,False,False,,,,,,
+ours,S4_leaky_random_oversampler_object,S4,True,found,reproguard,False,,,False,False,False,False,,,,,,
+ours,S4_leaky_smote_on_train_then_cross_validation,S4,True,found,reproguard,False,,,False,False,False,False,,,,,,
+ours,S4_clean_smote_on_train_only,S4,False,found,reproguard,False,,,False,False,False,False,,,,,,
+ours,S4_hard_smote_in_an_imblearn_pipeline,S4,False,found,reproguard,False,,,False,False,False,False,,,,,,
+ours,S5_leaky_test_rows_oversampled,S5,True,found,reproguard,False,,,False,False,False,False,,,,,,
+ours,S5_leaky_test_rows_undersampled,S5,True,found,reproguard,False,,,False,False,False,False,,,,,,
+ours,S6_leaky_filled_with_the_column_mean,S6,True,found,reproguard,False,,,False,False,False,False,,,,,,
+ours,S6_leaky_standardised_by_hand,S6,True,found,reproguard,False,,,False,False,False,False,,,,,,
+ours,S6_leaky_group_average_as_a_feature,S6,True,found,reproguard,False,,,False,False,False,False,,,,,,
+ours,S6_leaky_quantile_bins,S6,True,found,reproguard,False,,,False,False,False,False,,,,,,
+ours,S6_leaky_clipped_at_quantiles,S6,True,found,reproguard,False,,,False,False,False,False,,,,,,
+ours,S6_clean_mean_from_train_only,S6,False,found,reproguard,False,,,False,False,False,False,,,,,,
+ours,S6_hard_group_average_from_train,S6,False,found,reproguard,False,,,False,False,False,False,,,,,,
+ours,S6_hard_constants_and_row_statistics,S6,False,found,reproguard,False,,,False,False,False,False,,,,,,
+ours,S7_leaky_groupby_transform,S7,True,found,reproguard,False,,,False,False,False,False,,,,,,
+ours,S7_leaky_mapped_group_means,S7,True,found,reproguard,False,,,False,False,False,False,,,,,,
+ours,S7_leaky_target_encoder_before_split,S7,True,found,reproguard,False,,,False,False,False,False,,,,,,
+ours,S7_clean_rates_from_train_only,S7,False,found,reproguard,False,,,False,False,False,False,,,,,,
+ours,S7_hard_target_encoder_in_a_pipeline,S7,False,found,reproguard,False,,,False,False,False,False,,,,,,
+ours,S8_leaky_fit_transform_on_test,S8,True,found,reproguard,False,LEAK003,,False,False,True,True,,,,,,
+ours,S8_leaky_second_scaler_for_test,S8,True,found,reproguard,False,LEAK003,,False,False,True,True,,,,,,
+ours,S8_leaky_imputer_fitted_on_test,S8,True,found,reproguard,False,LEAK003,,False,False,True,True,,,,,,
+ours,S8_leaky_test_mean_fills_test,S8,True,found,reproguard,False,,,False,False,False,False,,,,,,
+ours,S9_leaky_fitted_on_all_rows_then_split,S9,True,found,reproguard,False,,,False,False,False,False,,,,,,
+ours,S9_leaky_only_the_training_score,S9,True,found,reproguard,False,,,False,False,False,False,,,,,,
+ours,S9_leaky_refitted_on_everything_before_scoring,S9,True,found,reproguard,False,,,False,False,False,False,,,,,,
+ours,S9_leaky_no_split_at_all,S9,True,found,reproguard,False,,,False,False,False,False,,,,,,
+ours,S9_clean_train_score_printed_next_to_test,S9,False,found,reproguard,False,,,False,False,False,False,,,,,,
+ours,S9_hard_final_model_refitted_after_scoring,S9,False,found,reproguard,False,,,False,False,False,False,,,,,,
+ours,S10_leaky_best_grid_score_reported,S10,True,found,reproguard,False,,,False,False,False,False,,,,,,
+ours,S10_leaky_best_of_several_models_by_cross_validation,S10,True,found,reproguard,False,,,False,False,False,False,,,,,,
+ours,S10_clean_grid_search_then_test_score,S10,False,found,reproguard,False,,,False,False,False,False,,,,,,
+ours,S10_hard_one_fixed_model_cross_validated,S10,False,found,reproguard,False,,,False,False,False,False,,,,,,
+ours,S11_leaky_setting_chosen_on_test,S11,True,found,reproguard,False,,,False,False,False,False,,,,,,
+ours,S11_leaky_threshold_chosen_on_test,S11,True,found,reproguard,False,,,False,False,False,False,,,,,,
+ours,S11_leaky_best_model_picked_on_test,S11,True,found,reproguard,False,,,False,False,False,False,,,,,,
+ours,S11_leaky_early_stopping_on_test,S11,True,found,reproguard,False,,,False,False,False,False,,,,,,
+ours,S11_clean_chosen_on_validation_reported_on_test,S11,False,found,reproguard,False,,,False,False,False,False,,,,,,
+ours,S11_hard_threshold_chosen_on_validation,S11,False,found,reproguard,False,,,False,False,False,False,,,,,,
+ours,S12_leaky_group_column_dropped_then_random_split,S12,True,possible,reproguard,False,,,False,False,False,False,,,,,,
+ours,S12_clean_group_shuffle_split,S12,False,found,reproguard,False,,,False,False,False,False,,,,,,
+ours,S12_hard_group_k_fold,S12,False,found,reproguard,False,,,False,False,False,False,,,,,,
+ours,S13_leaky_lag_features_then_random_split,S13,True,found,reproguard,False,,,False,False,False,False,,,,,,
+ours,S13_leaky_time_column_and_random_split,S13,True,possible,reproguard,False,,,False,False,False,False,,,,,,
+ours,S13_clean_split_at_a_date,S13,False,found,reproguard,False,,,False,False,False,False,,,,,,
+ours,S13_hard_split_without_shuffling,S13,False,found,reproguard,False,,,False,False,False,False,,,,,,
+ours,S13_hard_time_series_split,S13,False,found,reproguard,False,,,False,False,False,False,,,,,,
+ours,S14_leaky_target_not_dropped,S14,True,found,reproguard,False,,,False,False,False,False,,,,,,
+ours,S14_leaky_column_computed_from_the_target,S14,True,found,reproguard,False,,,False,False,False,False,,,,,,
+ours,S15_leaky_record_id_kept,S15,True,possible,reproguard,False,,,False,False,False,False,,,,,,
+ours,S15_leaky_index_turned_into_a_feature,S15,True,possible,reproguard,False,,,False,False,False,False,,,,,,
+ours,S16_leaky_minority_rows_appended,S16,True,found,reproguard,False,,,False,False,False,False,,,,,,
+ours,S16_leaky_sampled_with_replacement,S16,True,found,reproguard,False,,,False,False,False,False,,,,,,
+ours,S16_leaky_sklearn_resample,S16,True,found,reproguard,False,,,False,False,False,False,,,,,,
+ours,S16_leaky_noisy_copies_added,S16,True,found,reproguard,False,,,False,False,False,False,,,,,,
+ours,S16_clean_upsampled_after_the_split,S16,False,found,reproguard,False,,,False,False,False,False,,,,,,
+ours,S16_hard_rows_shuffled_before_the_split,S16,False,found,reproguard,False,,,False,False,False,False,,,,,,
+paper,oversampling_code__breast_cancer__leaky,S4,True,found,reproguard,False,,,False,False,False,False,,,,,,
+paper,oversampling_code__breast_cancer__clean,S4,False,found,reproguard,False,,,False,False,False,False,,,,,,
+paper,oversampling_code__synthetic__leaky,S4,True,found,reproguard,False,,,False,False,False,False,,,,,,
+paper,oversampling_code__synthetic__clean,S4,False,found,reproguard,False,,,False,False,False,False,,,,,,
+paper,preprocessing_code__breast_cancer__leaky,S1,True,found,reproguard,False,LEAK001,,True,True,True,True,,,,,,
+paper,preprocessing_code__breast_cancer__clean,S1,False,found,reproguard,False,,,False,False,False,False,,,,,,
+paper,preprocessing_code__synthetic__leaky,S1,True,found,reproguard,False,LEAK001,,True,True,True,True,,,,,,
+paper,preprocessing_code__synthetic__clean,S1,False,found,reproguard,False,,,False,False,False,False,,,,,,
+paper,preprocessing_code__diabetes__leaky,S1,True,found,reproguard,False,LEAK001,,True,True,True,True,,,,,,
+paper,preprocessing_code__diabetes__clean,S1,False,found,reproguard,False,,,False,False,False,False,,,,,,
+paper,selection_code__breast_cancer__leaky,S2,True,found,reproguard,False,,,False,False,False,False,,,,,,
+paper,selection_code__breast_cancer__clean,S2,False,found,reproguard,False,,,False,False,False,False,,,,,,
+paper,selection_code__synthetic__leaky,S2,True,found,reproguard,False,,,False,False,False,False,,,,,,
+paper,selection_code__synthetic__clean,S2,False,found,reproguard,False,,,False,False,False,False,,,,,,
+paper,selection_code__diabetes__leaky,S2,True,found,reproguard,False,,,False,False,False,False,,,,,,
+paper,selection_code__diabetes__clean,S2,False,found,reproguard,False,,,False,False,False,False,,,,,,
+paper,multi_test_code__breast_cancer__leaky,S11,True,found,reproguard,False,,,False,False,False,False,,,,,,
+paper,multi_test_code__breast_cancer__clean,S11,False,found,reproguard,False,,,False,False,False,False,,,,,,
+paper,multi_test_code__synthetic__leaky,S11,True,found,reproguard,False,,,False,False,False,False,,,,,,
+paper,multi_test_code__synthetic__clean,S11,False,found,reproguard,False,,,False,False,False,False,,,,,,
+paper,multi_test_code__diabetes__leaky,S11,True,found,reproguard,False,,,False,False,False,False,,,,,,
+paper,multi_test_code__diabetes__clean,S11,False,found,reproguard,False,,,False,False,False,False,,,,,,
+paper,split_groups_code__parkinsons__leaky,S12,True,possible,reproguard,False,,,False,False,False,False,,,,,,
+paper,split_groups_code__parkinsons__clean,S12,False,possible,reproguard,False,,,False,False,False,False,,,,,,
+paper,split_time_code__bike__leaky,S13,True,possible,reproguard,False,,,False,False,False,False,,,,,,
+paper,split_time_code__bike__clean,S13,False,possible,reproguard,False,,,False,False,False,False,,,,,,
+yang,dktalaicha_credit-card-fraud-detection-using-smote-adasyn,,,,reproguard,False,LEAK001,,,,,,True,True,True,True,True,
+yang,nb_100841,,,,reproguard,False,,,,,,,,False,False,False,False,True
+yang,nb_1020535,,,,reproguard,False,,,,,,,,False,False,False,False,False
+yang,nb_1080148,,,,reproguard,False,,,,,,,,False,False,False,False,True
+yang,nb_1090319,,,,reproguard,False,,,,,,,,False,False,False,False,True
+yang,nb_1255091,,,,reproguard,False,,,,,,,,False,False,False,False,True
+yang,nb_132929,,,,reproguard,False,LEAK001,,,,,,,True,True,True,True,True
+yang,nb_175471,,,,reproguard,False,LEAK001,,,,,,,True,True,True,True,True
+yang,nb_194503,,,,reproguard,False,LEAK001,,,,,,,True,True,True,True,True
+yang,nb_205857,,,,reproguard,False,,,,,,,,False,False,False,False,True
+yang,nb_248151,,,,reproguard,False,,,,,,,,False,False,False,False,True
+yang,nb_273933,,,,reproguard,False,,,,,,,,False,False,False,False,True
+yang,nb_276778,,,,reproguard,False,LEAK001,,,,,,,True,True,True,True,True
+yang,nb_277256,,,,reproguard,False,LEAK001,,,,,,,True,True,True,True,False
+yang,nb_282393,,,,reproguard,False,LEAK001,,,,,,,True,True,True,True,True
+yang,nb_292583,,,,reproguard,False,LEAK001,,,,,,,True,True,True,True,True
+yang,nb_303674,,,,reproguard,False,,,,,,,,False,False,False,False,True
+yang,nb_334422,,,,reproguard,False,,,,,,,,False,False,False,False,True
+yang,nb_344814,,,,reproguard,False,,,,,,,,False,False,False,False,True
+yang,nb_344873,,,,reproguard,False,LEAK001,,,,,,,True,True,True,True,True
+yang,nb_362989,,,,reproguard,False,LEAK001,,,,,,,True,True,True,True,True
+yang,nb_387986,,,,reproguard,False,,,,,,,,False,False,False,False,True
+yang,nb_424904,,,,reproguard,False,LEAK001,,,,,,,True,True,True,True,True
+yang,nb_471253,,,,reproguard,False,LEAK001,,,,,,,True,True,True,True,True
+yang,nb_473437,,,,reproguard,False,,,,,,,,False,False,False,False,False
+yang,nb_481597,,,,reproguard,False,,,,,,,,False,False,False,False,True
+yang,nb_504,,,,reproguard,False,,,,,,,,False,False,False,False,True
+yang,nb_598984,,,,reproguard,False,LEAK003,,,,,,False,False,False,True,True,
+yang,shahules_tackling-class-imbalance,,,,reproguard,False,,,,,,,True,False,False,False,False,
+yang,test0,,,,reproguard,False,,,,,,,,False,False,False,False,True
+yang,test1,,,,reproguard,False,,,,,,,,False,False,False,False,True
+yang,test2,,,,reproguard,False,,,,,,,,False,False,False,False,True
+yang,test3,,,,reproguard,False,,,,,,,,False,False,False,False,False
+yang,test4,,,,reproguard,False,,,,,,,,False,False,False,False,False
+yang,testOversampler,,,,reproguard,False,,,,,,,True,False,False,False,False,
+yang,testOversampler2,,,,reproguard,False,,,,,,,False,False,False,False,False,
+yang,titanic0,,,,reproguard,False,,,,,,,,False,False,False,False,True
+yang,yogmoh_news-category,,,,reproguard,False,,,,,,,True,False,False,False,False,
+ours,S1_leaky_scaler_fit_transform,S1,True,found,ml-code-smell-detector,False,,Pipeline Checker,False,True,False,True,,,,,,
+ours,S1_leaky_imputer_fit_then_transform,S1,True,found,ml-code-smell-detector,False,,,False,False,False,False,,,,,,
+ours,S1_leaky_pca_fitted_on_all_after_split,S1,True,found,ml-code-smell-detector,False,,Pipeline Checker,False,True,False,True,,,,,,
+ours,S1_leaky_scaled_columns_assigned_back,S1,True,found,ml-code-smell-detector,False,,Pipeline Checker,False,True,False,True,,,,,,
+ours,S1_leaky_fitted_on_train_and_test_together,S1,True,found,ml-code-smell-detector,False,,Pipeline Checker,False,True,False,True,,,,,,
+ours,S1_leaky_inside_a_helper,S1,True,found,ml-code-smell-detector,False,,Pipeline Checker,False,True,False,True,,,,,,
+ours,S1_leaky_onehot_then_scaler,S1,True,found,ml-code-smell-detector,False,,Pipeline Checker,False,True,False,True,,,,,,
+ours,S1_clean_fit_on_train_only,S1,False,found,ml-code-smell-detector,False,,Pipeline Checker,False,True,False,True,,,,,,
+ours,S1_clean_fit_transform_train_transform_test,S1,False,found,ml-code-smell-detector,False,,Pipeline Checker,False,True,False,True,,,,,,
+ours,S1_hard_pipeline_fitted_on_train,S1,False,found,ml-code-smell-detector,False,,,False,False,False,False,,,,,,
+ours,S1_hard_helper_fits_on_train,S1,False,found,ml-code-smell-detector,False,,Pipeline Checker,False,True,False,True,,,,,,
+ours,S1_hard_column_transformer_in_cross_validation,S1,False,found,ml-code-smell-detector,False,,,False,False,False,False,,,,,,
+ours,S1_hard_row_wise_steps_before_split,S1,False,found,ml-code-smell-detector,False,,,False,False,False,False,,,,,,
+ours,S2_leaky_select_k_best,S2,True,found,ml-code-smell-detector,False,,Pipeline Checker,False,True,False,True,,,,,,
+ours,S2_leaky_columns_from_get_support,S2,True,found,ml-code-smell-detector,False,,Pipeline Checker,False,True,False,True,,,,,,
+ours,S2_leaky_by_correlation_with_the_target,S2,True,found,ml-code-smell-detector,False,,,False,False,False,False,,,,,,
+ours,S2_leaky_recursive_elimination,S2,True,found,ml-code-smell-detector,False,,,False,False,False,False,,,,,,
+ours,S2_clean_selector_fitted_on_train,S2,False,found,ml-code-smell-detector,False,,Pipeline Checker,False,True,False,True,,,,,,
+ours,S2_hard_correlation_on_train_only,S2,False,found,ml-code-smell-detector,False,,,False,False,False,False,,,,,,
+ours,S2_hard_selector_in_a_pipeline,S2,False,found,ml-code-smell-detector,False,,,False,False,False,False,,,,,,
+ours,S3_leaky_scaled_then_cross_validated,S3,True,found,ml-code-smell-detector,False,Data Leakage Checker,Pipeline Checker,False,False,True,True,,,,,,
+ours,S3_leaky_selected_on_train_then_grid_search,S3,True,found,ml-code-smell-detector,False,,Pipeline Checker,False,False,False,True,,,,,,
+ours,S3_leaky_scaled_then_manual_folds,S3,True,found,ml-code-smell-detector,False,,Pipeline Checker,False,False,False,True,,,,,,
+ours,S3_clean_pipeline_cross_validated,S3,False,found,ml-code-smell-detector,False,,,False,False,False,False,,,,,,
+ours,S3_hard_grid_search_over_a_pipeline,S3,False,found,ml-code-smell-detector,False,,,False,False,False,False,,,,,,
+ours,S3_hard_manual_folds_fit_inside,S3,False,found,ml-code-smell-detector,False,,Pipeline Checker,False,False,False,True,,,,,,
+ours,S4_leaky_smote_before_split,S4,True,found,ml-code-smell-detector,False,,,False,False,False,False,,,,,,
+ours,S4_leaky_random_oversampler_object,S4,True,found,ml-code-smell-detector,False,,,False,False,False,False,,,,,,
+ours,S4_leaky_smote_on_train_then_cross_validation,S4,True,found,ml-code-smell-detector,False,,,False,False,False,False,,,,,,
+ours,S4_clean_smote_on_train_only,S4,False,found,ml-code-smell-detector,False,,,False,False,False,False,,,,,,
+ours,S4_hard_smote_in_an_imblearn_pipeline,S4,False,found,ml-code-smell-detector,False,,,False,False,False,False,,,,,,
+ours,S5_leaky_test_rows_oversampled,S5,True,found,ml-code-smell-detector,False,,,False,False,False,False,,,,,,
+ours,S5_leaky_test_rows_undersampled,S5,True,found,ml-code-smell-detector,False,,,False,False,False,False,,,,,,
+ours,S6_leaky_filled_with_the_column_mean,S6,True,found,ml-code-smell-detector,False,,,False,False,False,False,,,,,,
+ours,S6_leaky_standardised_by_hand,S6,True,found,ml-code-smell-detector,False,,,False,False,False,False,,,,,,
+ours,S6_leaky_group_average_as_a_feature,S6,True,found,ml-code-smell-detector,False,,,False,False,False,False,,,,,,
+ours,S6_leaky_quantile_bins,S6,True,found,ml-code-smell-detector,False,,,False,False,False,False,,,,,,
+ours,S6_leaky_clipped_at_quantiles,S6,True,found,ml-code-smell-detector,False,,,False,False,False,False,,,,,,
+ours,S6_clean_mean_from_train_only,S6,False,found,ml-code-smell-detector,False,,,False,False,False,False,,,,,,
+ours,S6_hard_group_average_from_train,S6,False,found,ml-code-smell-detector,False,,,False,False,False,False,,,,,,
+ours,S6_hard_constants_and_row_statistics,S6,False,found,ml-code-smell-detector,False,,,False,False,False,False,,,,,,
+ours,S7_leaky_groupby_transform,S7,True,found,ml-code-smell-detector,False,,,False,False,False,False,,,,,,
+ours,S7_leaky_mapped_group_means,S7,True,found,ml-code-smell-detector,False,,,False,False,False,False,,,,,,
+ours,S7_leaky_target_encoder_before_split,S7,True,found,ml-code-smell-detector,False,,,False,False,False,False,,,,,,
+ours,S7_clean_rates_from_train_only,S7,False,found,ml-code-smell-detector,False,,,False,False,False,False,,,,,,
+ours,S7_hard_target_encoder_in_a_pipeline,S7,False,found,ml-code-smell-detector,False,,,False,False,False,False,,,,,,
+ours,S8_leaky_fit_transform_on_test,S8,True,found,ml-code-smell-detector,False,,Pipeline Checker,False,False,False,True,,,,,,
+ours,S8_leaky_second_scaler_for_test,S8,True,found,ml-code-smell-detector,False,,Pipeline Checker,False,False,False,True,,,,,,
+ours,S8_leaky_imputer_fitted_on_test,S8,True,found,ml-code-smell-detector,False,,,False,False,False,False,,,,,,
+ours,S8_leaky_test_mean_fills_test,S8,True,found,ml-code-smell-detector,False,,,False,False,False,False,,,,,,
+ours,S9_leaky_fitted_on_all_rows_then_split,S9,True,found,ml-code-smell-detector,False,,,False,False,False,False,,,,,,
+ours,S9_leaky_only_the_training_score,S9,True,found,ml-code-smell-detector,False,,,False,False,False,False,,,,,,
+ours,S9_leaky_refitted_on_everything_before_scoring,S9,True,found,ml-code-smell-detector,False,,,False,False,False,False,,,,,,
+ours,S9_leaky_no_split_at_all,S9,True,found,ml-code-smell-detector,False,,,False,False,False,False,,,,,,
+ours,S9_clean_train_score_printed_next_to_test,S9,False,found,ml-code-smell-detector,False,,,False,False,False,False,,,,,,
+ours,S9_hard_final_model_refitted_after_scoring,S9,False,found,ml-code-smell-detector,False,,,False,False,False,False,,,,,,
+ours,S10_leaky_best_grid_score_reported,S10,True,found,ml-code-smell-detector,False,,,False,False,False,False,,,,,,
+ours,S10_leaky_best_of_several_models_by_cross_validation,S10,True,found,ml-code-smell-detector,False,,,False,False,False,False,,,,,,
+ours,S10_clean_grid_search_then_test_score,S10,False,found,ml-code-smell-detector,False,,,False,False,False,False,,,,,,
+ours,S10_hard_one_fixed_model_cross_validated,S10,False,found,ml-code-smell-detector,False,,,False,False,False,False,,,,,,
+ours,S11_leaky_setting_chosen_on_test,S11,True,found,ml-code-smell-detector,False,,,False,False,False,False,,,,,,
+ours,S11_leaky_threshold_chosen_on_test,S11,True,found,ml-code-smell-detector,False,,,False,False,False,False,,,,,,
+ours,S11_leaky_best_model_picked_on_test,S11,True,found,ml-code-smell-detector,False,,,False,False,False,False,,,,,,
+ours,S11_leaky_early_stopping_on_test,S11,True,found,ml-code-smell-detector,False,,,False,False,False,False,,,,,,
+ours,S11_clean_chosen_on_validation_reported_on_test,S11,False,found,ml-code-smell-detector,False,,,False,False,False,False,,,,,,
+ours,S11_hard_threshold_chosen_on_validation,S11,False,found,ml-code-smell-detector,False,,,False,False,False,False,,,,,,
+ours,S12_leaky_group_column_dropped_then_random_split,S12,True,possible,ml-code-smell-detector,False,,,False,False,False,False,,,,,,
+ours,S12_clean_group_shuffle_split,S12,False,found,ml-code-smell-detector,False,,,False,False,False,False,,,,,,
+ours,S12_hard_group_k_fold,S12,False,found,ml-code-smell-detector,False,,,False,False,False,False,,,,,,
+ours,S13_leaky_lag_features_then_random_split,S13,True,found,ml-code-smell-detector,False,,,False,False,False,False,,,,,,
+ours,S13_leaky_time_column_and_random_split,S13,True,possible,ml-code-smell-detector,False,,,False,False,False,False,,,,,,
+ours,S13_clean_split_at_a_date,S13,False,found,ml-code-smell-detector,False,,,False,False,False,False,,,,,,
+ours,S13_hard_split_without_shuffling,S13,False,found,ml-code-smell-detector,False,,,False,False,False,False,,,,,,
+ours,S13_hard_time_series_split,S13,False,found,ml-code-smell-detector,False,,,False,False,False,False,,,,,,
+ours,S14_leaky_target_not_dropped,S14,True,found,ml-code-smell-detector,False,,,False,False,False,False,,,,,,
+ours,S14_leaky_column_computed_from_the_target,S14,True,found,ml-code-smell-detector,False,,,False,False,False,False,,,,,,
+ours,S15_leaky_record_id_kept,S15,True,possible,ml-code-smell-detector,False,,,False,False,False,False,,,,,,
+ours,S15_leaky_index_turned_into_a_feature,S15,True,possible,ml-code-smell-detector,False,,,False,False,False,False,,,,,,
+ours,S16_leaky_minority_rows_appended,S16,True,found,ml-code-smell-detector,False,,,False,False,False,False,,,,,,
+ours,S16_leaky_sampled_with_replacement,S16,True,found,ml-code-smell-detector,False,,,False,False,False,False,,,,,,
+ours,S16_leaky_sklearn_resample,S16,True,found,ml-code-smell-detector,False,,,False,False,False,False,,,,,,
+ours,S16_leaky_noisy_copies_added,S16,True,found,ml-code-smell-detector,False,,,False,False,False,False,,,,,,
+ours,S16_clean_upsampled_after_the_split,S16,False,found,ml-code-smell-detector,False,,,False,False,False,False,,,,,,
+ours,S16_hard_rows_shuffled_before_the_split,S16,False,found,ml-code-smell-detector,False,,,False,False,False,False,,,,,,
+paper,oversampling_code__breast_cancer__leaky,S4,True,found,ml-code-smell-detector,False,,,False,False,False,False,,,,,,
+paper,oversampling_code__breast_cancer__clean,S4,False,found,ml-code-smell-detector,False,,,False,False,False,False,,,,,,
+paper,oversampling_code__synthetic__leaky,S4,True,found,ml-code-smell-detector,False,,,False,False,False,False,,,,,,
+paper,oversampling_code__synthetic__clean,S4,False,found,ml-code-smell-detector,False,,,False,False,False,False,,,,,,
+paper,preprocessing_code__breast_cancer__leaky,S1,True,found,ml-code-smell-detector,False,,Pipeline Checker,False,True,False,True,,,,,,
+paper,preprocessing_code__breast_cancer__clean,S1,False,found,ml-code-smell-detector,False,,Pipeline Checker,False,True,False,True,,,,,,
+paper,preprocessing_code__synthetic__leaky,S1,True,found,ml-code-smell-detector,False,,Pipeline Checker,False,True,False,True,,,,,,
+paper,preprocessing_code__synthetic__clean,S1,False,found,ml-code-smell-detector,False,,Pipeline Checker,False,True,False,True,,,,,,
+paper,preprocessing_code__diabetes__leaky,S1,True,found,ml-code-smell-detector,False,,Pipeline Checker,False,True,False,True,,,,,,
+paper,preprocessing_code__diabetes__clean,S1,False,found,ml-code-smell-detector,False,,Pipeline Checker,False,True,False,True,,,,,,
+paper,selection_code__breast_cancer__leaky,S2,True,found,ml-code-smell-detector,False,,Pipeline Checker,False,True,False,True,,,,,,
+paper,selection_code__breast_cancer__clean,S2,False,found,ml-code-smell-detector,False,,Pipeline Checker,False,True,False,True,,,,,,
+paper,selection_code__synthetic__leaky,S2,True,found,ml-code-smell-detector,False,,Pipeline Checker,False,True,False,True,,,,,,
+paper,selection_code__synthetic__clean,S2,False,found,ml-code-smell-detector,False,,Pipeline Checker,False,True,False,True,,,,,,
+paper,selection_code__diabetes__leaky,S2,True,found,ml-code-smell-detector,False,,Pipeline Checker,False,True,False,True,,,,,,
+paper,selection_code__diabetes__clean,S2,False,found,ml-code-smell-detector,False,,Pipeline Checker,False,True,False,True,,,,,,
+paper,multi_test_code__breast_cancer__leaky,S11,True,found,ml-code-smell-detector,False,,,False,False,False,False,,,,,,
+paper,multi_test_code__breast_cancer__clean,S11,False,found,ml-code-smell-detector,False,,,False,False,False,False,,,,,,
+paper,multi_test_code__synthetic__leaky,S11,True,found,ml-code-smell-detector,False,,,False,False,False,False,,,,,,
+paper,multi_test_code__synthetic__clean,S11,False,found,ml-code-smell-detector,False,,,False,False,False,False,,,,,,
+paper,multi_test_code__diabetes__leaky,S11,True,found,ml-code-smell-detector,False,,,False,False,False,False,,,,,,
+paper,multi_test_code__diabetes__clean,S11,False,found,ml-code-smell-detector,False,,,False,False,False,False,,,,,,
+paper,split_groups_code__parkinsons__leaky,S12,True,possible,ml-code-smell-detector,False,,,False,False,False,False,,,,,,
+paper,split_groups_code__parkinsons__clean,S12,False,possible,ml-code-smell-detector,False,,,False,False,False,False,,,,,,
+paper,split_time_code__bike__leaky,S13,True,possible,ml-code-smell-detector,False,,,False,False,False,False,,,,,,
+paper,split_time_code__bike__clean,S13,False,possible,ml-code-smell-detector,False,,,False,False,False,False,,,,,,
+yang,dktalaicha_credit-card-fraud-detection-using-smote-adasyn,,,,ml-code-smell-detector,False,,Pipeline Checker,,,,,True,False,True,False,True,
+yang,nb_100841,,,,ml-code-smell-detector,False,,,,,,,,False,False,False,False,True
+yang,nb_1020535,,,,ml-code-smell-detector,False,,,,,,,,False,False,False,False,False
+yang,nb_1080148,,,,ml-code-smell-detector,False,,,,,,,,False,False,False,False,True
+yang,nb_1090319,,,,ml-code-smell-detector,False,,,,,,,,False,False,False,False,True
+yang,nb_1255091,,,,ml-code-smell-detector,False,,Pipeline Checker,,,,,,False,True,False,True,True
+yang,nb_132929,,,,ml-code-smell-detector,False,,Pipeline Checker,,,,,,False,True,False,True,True
+yang,nb_175471,,,,ml-code-smell-detector,False,,Pipeline Checker,,,,,,False,True,False,True,True
+yang,nb_194503,,,,ml-code-smell-detector,False,,Pipeline Checker,,,,,,False,True,False,True,True
+yang,nb_205857,,,,ml-code-smell-detector,False,,Pipeline Checker,,,,,,False,True,False,True,True
+yang,nb_248151,,,,ml-code-smell-detector,False,,Pipeline Checker,,,,,,False,True,False,True,True
+yang,nb_273933,,,,ml-code-smell-detector,False,,,,,,,,False,False,False,False,True
+yang,nb_276778,,,,ml-code-smell-detector,False,,,,,,,,False,False,False,False,True
+yang,nb_277256,,,,ml-code-smell-detector,False,,,,,,,,False,False,False,False,False
+yang,nb_282393,,,,ml-code-smell-detector,False,,Pipeline Checker,,,,,,False,True,False,True,True
+yang,nb_292583,,,,ml-code-smell-detector,False,,Pipeline Checker,,,,,,False,True,False,True,True
+yang,nb_303674,,,,ml-code-smell-detector,False,,,,,,,,False,False,False,False,True
+yang,nb_334422,,,,ml-code-smell-detector,False,,,,,,,,False,False,False,False,True
+yang,nb_344814,,,,ml-code-smell-detector,False,,,,,,,,False,False,False,False,True
+yang,nb_344873,,,,ml-code-smell-detector,False,,Pipeline Checker,,,,,,False,True,False,True,True
+yang,nb_362989,,,,ml-code-smell-detector,False,,Pipeline Checker,,,,,,False,True,False,True,True
+yang,nb_387986,,,,ml-code-smell-detector,False,,Pipeline Checker,,,,,,False,True,False,True,True
+yang,nb_424904,,,,ml-code-smell-detector,False,,Pipeline Checker,,,,,,False,True,False,True,True
+yang,nb_471253,,,,ml-code-smell-detector,False,,Pipeline Checker,,,,,,False,True,False,True,True
+yang,nb_473437,,,,ml-code-smell-detector,False,,,,,,,,False,False,False,False,False
+yang,nb_481597,,,,ml-code-smell-detector,False,,,,,,,,False,False,False,False,True
+yang,nb_504,,,,ml-code-smell-detector,False,Data Leakage Checker,Pipeline Checker,,,,,,True,True,True,True,True
+yang,nb_598984,,,,ml-code-smell-detector,False,Data Leakage Checker,Pipeline Checker,,,,,False,True,True,True,True,
+yang,shahules_tackling-class-imbalance,,,,ml-code-smell-detector,False,,Pipeline Checker,,,,,True,False,True,False,True,
+yang,test0,,,,ml-code-smell-detector,False,,,,,,,,False,False,False,False,True
+yang,test1,,,,ml-code-smell-detector,False,,,,,,,,False,False,False,False,True
+yang,test2,,,,ml-code-smell-detector,False,,,,,,,,False,False,False,False,True
+yang,test3,,,,ml-code-smell-detector,False,,,,,,,,False,False,False,False,False
+yang,test4,,,,ml-code-smell-detector,False,,,,,,,,False,False,False,False,False
+yang,testOversampler,,,,ml-code-smell-detector,False,,,,,,,True,False,False,False,False,
+yang,testOversampler2,,,,ml-code-smell-detector,False,,,,,,,False,False,False,False,False,
+yang,titanic0,,,,ml-code-smell-detector,False,,,,,,,,False,False,False,False,True
+yang,yogmoh_news-category,,,,ml-code-smell-detector,False,,,,,,,True,False,False,False,False,

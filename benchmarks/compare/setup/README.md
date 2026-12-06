@@ -22,3 +22,10 @@ python benchmarks/run_compare.py --config paper --jobs 2   # the paper's compari
 `--bioleak-permutations refit` uses bioLeak's own default permutation test (it refits the model up to 200
 times per case: about 30 times slower). The default, `fixed`, shuffles the labels without refitting
 (`perm_refit = FALSE`); the permutation test is not used to detect any leak type.
+
+## The script tools
+
+`script_tools.sh` installs the six tools of the script-check comparison from PyPI, each in its own
+environment under one folder, and clones Yang et al.'s repository for its test files. It prints the
+`export LEAKBENCH_SCRIPT_TOOLS=...` line to add. See "Script checks next to the other script tools" in
+`benchmarks/README.md`.
