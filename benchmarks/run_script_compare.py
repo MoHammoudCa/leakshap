@@ -116,7 +116,7 @@ def sample_scripts(repository: Path, folder: Path) -> list[dict]:
             try:
                 text, unreadable = read(notebook).text, False
                 ast.parse(text)
-            except Exception:                   # not a notebook, or not Python 3: no tool can read it
+            except Exception:                   # not a notebook, or a cell that does not parse
                 text, unreadable = "", True
             path = target / f"{name}.py"
             path.write_text(text, encoding="utf-8")
@@ -250,10 +250,10 @@ def summarise(runs: pd.DataFrame, tools: list[str]) -> str:
     if not part.empty:
         listed = [*tools, REPORTED] if REPORTED in set(part["tool"]) else tools
         unreadable = int(part.drop_duplicates("name")["unreadable"].sum())
-        lines += ["## The 100 notebooks Yang et al. labelled by hand", "",
+        lines += ["## The notebooks Yang et al. labelled by hand", "",
                   "The second outside set, fixed before the reader was changed. Hit: a labelled leak is named. "
                   "False alarm: a leak is named where the label says none. "
-                  f"{unreadable} notebooks could not be read as Python 3 by any tool and count as nothing named.", ""]
+                  f"{unreadable} notebooks did not parse as Python after conversion and count as nothing named for every tool.", ""]
         for level, suffix in (("Found level", ""), ("Found or possible", "_any")):
             lines += [f"{level}:", "",
                       "| Tool | Preprocessing: hits | false alarms | Overlap: hits | false alarms "
@@ -276,6 +276,8 @@ def main(argv=None) -> int:
     parser.add_argument("--out", default="benchmarks/results/script_checks")
     parser.add_argument("--yang", help="a clone of github.com/malusamayo/leakage-analysis (its tests are the outside set)")
     parser.add_argument("--sample", help="a clone of github.com/malusamayo/GitHubAPI-Crawler (the second outside set)")
+    parser.add_argument("--leave-out", nargs="*", default=[], metavar="NAME",
+                        help="notebooks of the sample that are copies of a test file (rule 7 of second_set_rules.md)")
     parser.add_argument("--work", help="where scripts and raw tool outputs are kept (default: <out>/work)")
     parser.add_argument("--jobs", type=int, default=2)
     args = parser.parse_args(argv)
@@ -286,7 +288,7 @@ def main(argv=None) -> int:
     if args.yang:
         scripts += yang_scripts(Path(args.yang))
     if args.sample:
-        scripts += sample_scripts(Path(args.sample), work / "scripts")
+        scripts += [s for s in sample_scripts(Path(args.sample), work / "scripts") if s["name"] not in args.leave_out]
     tools = [tool for tool in script_tools.TOOLS if script_tools.installed(tool)]
     missing = [tool for tool in script_tools.TOOLS if tool not in tools]
     if missing:

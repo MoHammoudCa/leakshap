@@ -162,7 +162,7 @@ def test_the_sample_is_run_as_python_files_and_summarised(tmp_path):
     assert theirs.loc["2021-09-05-nb_2", "says_multi"] and theirs.loc["2021-09-07-nb_3", "failed"]
 
     text = compare.summarise(runs, ["leakdeflator"])
-    assert "## The 100 notebooks Yang et al. labelled by hand" in text
+    assert "## The notebooks Yang et al. labelled by hand" in text
     assert "| leakdeflator | 1 of 1 | 0 of 2 | 0 of 0 | 0 of 3 | 0 of 0 | 0 of 3 | 1 |" in text
     assert f"| {compare.REPORTED} | 1 of 1 | 0 of 2 | 0 of 0 | 0 of 3 | 0 of 0 | 1 of 3 | 1 |" in text
 

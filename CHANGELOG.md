@@ -144,6 +144,18 @@
   every leak named on our own and the paper's scripts; on Yang et al.'s real notebooks 15 of 27
   preprocessing leaks and 3 of 4 overlap leaks, level with the best of the other tools (17 of 27) and not
   ahead. `first_run_notes.md` gives the cause of every miss.
+- The script reader follows more habits of real notebooks: a column written through an attribute
+  (`data.price = ...`), a function or lambda given to `apply`, both branches of an `if`, `scale()` and its
+  relatives, `inplace=True`, loops and list comprehensions over a table, and the fold objects of
+  scikit-learn before 0.18. Two new cases are leaks now: training rows that are split again when no other
+  held-out part is scored (a table only named "train", the labelled part of a competition file), and folds
+  drawn over the labels while the rows come from a table that learned something before the loop. 12 new
+  test scripts (96 in all).
+- A second outside set for the script comparison, fixed with its rules before the reader was changed: the
+  100 notebooks Yang et al. labelled by hand (`--sample`, `second_set_rules.md`). Result
+  (`second_run_notes.md`): the reader changes raise the 38 test files from 15 to 24 of 27 preprocessing
+  leaks, but on the fresh notebooks the old and the new reader give the same counts (12 of 20 preprocessing,
+  4 of 8 overlap, 5 of 32 multi-test leaks). Yang et al.'s own analysis names more on all three.
 - Three more leak checks, each with its own finding, its own fix and its own share of the inflation:
   - **ID leakage** (`id_leakage`). A feature column that looks like a record number (nearly every value
     different, whole numbers or text) is scored alone. It is flagged when it predicts the target (AUC 0.60
