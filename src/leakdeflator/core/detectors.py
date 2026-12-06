@@ -652,9 +652,10 @@ class AloneCheck:
     tree: object
     seed: int
 
-    def score(self, X: np.ndarray, y: np.ndarray | None = None) -> float:
+    def score(self, X: np.ndarray, y: np.ndarray | None = None, scoring: str | None = None) -> float:
         y = self.y if y is None else y
-        return float(np.mean(cross_val_score(self.tree, X, y, groups=self.groups, cv=self.cv, scoring=self.scoring)))
+        return float(np.mean(cross_val_score(self.tree, X, y, groups=self.groups, cv=self.cv,
+                                             scoring=scoring or self.scoring)))
 
 
 def alone_check(state: AuditState, detector: Detector, max_rows: int = 20000) -> AloneCheck | None:
@@ -836,8 +837,11 @@ class MissingnessProxyDetector(ColumnDropDetector):
     least `min_cells` empty and `min_cells` filled training cells, the empty/filled flag
     is scored alone, like a target proxy. It is flagged at `auc_threshold` (or
     `r2_threshold` for a numeric target), far below the proxy thresholds, because a flag
-    with two values cannot reach them. Emptiness can be legitimate (the value is missing
-    for the same reason when the model is used), so the user confirms what to drop.
+    with two values cannot reach them. With more than two classes the flag is scored for
+    each class against the rest and the best class counts: a value missing for one class
+    only is a leak for that class, however many other classes there are. Emptiness can be
+    legitimate (the value is missing for the same reason when the model is used), so the
+    user confirms what to drop.
     """
 
     leak_type = "missingness_proxy"
@@ -870,11 +874,15 @@ class MissingnessProxyDetector(ColumnDropDetector):
             empty = state.data[col].isna().to_numpy()[check.rows]
             if empty.sum() < self.min_cells or (~empty).sum() < self.min_cells:
                 continue
-            scores[col] = check.score(empty.reshape(-1, 1).astype(float))
+            flag = empty.reshape(-1, 1).astype(float)
+            if check.task == "multiclass":
+                scores[col] = max(check.score(flag, check.y == c, scoring="roc_auc") for c in pd.unique(check.y))
+            else:
+                scores[col] = check.score(flag)
             profiles[col] = self.profile(empty, check.y, check.task)
         flagged = [col for col, score in scores.items() if score >= threshold]
-        return {"scores": scores, "flagged": flagged, "metric": check.scoring, "threshold": threshold,
-                "profiles": profiles}
+        metric = "roc_auc, best class against the rest" if check.task == "multiclass" else check.scoring
+        return {"scores": scores, "flagged": flagged, "metric": metric, "threshold": threshold, "profiles": profiles}
 
     @staticmethod
     def describe(col: str, profile: dict) -> str:

@@ -81,6 +81,20 @@ def test_a_column_with_few_empty_cells_is_not_checked():
     assert not finding.detected and "lab" not in finding.details["scores"]
 
 
+def test_emptiness_tied_to_one_class_of_many_is_flagged():
+    # A flag with two values cannot separate six classes, so the average over classes stays low.
+    # One class against the rest is the question that matters.
+    data, split, rng = base()
+    data["y"] = rng.integers(0, 6, len(data))
+    empty = rng.uniform(size=len(data)) < np.where(data["y"] == 3, 0.92, 0.10)
+    data["lab"] = np.where(empty, np.nan, rng.normal(size=len(data)))
+    data["other"] = np.where(rng.uniform(size=len(data)) < 0.4, np.nan, rng.normal(size=len(data)))
+    finding = MissingnessProxyDetector().detect(state_of(data, split))
+    assert finding.details["flagged"] == ["lab"]
+    assert finding.details["scores"]["lab"] > 0.85 and finding.details["scores"]["other"] < 0.6
+    assert "class 3" in finding.message
+
+
 def test_emptiness_is_flagged_for_a_numeric_target():
     data, split, rng = base(regression=True)
     data["lab"] = emptied(data, rng, 0.05, 0.95)
