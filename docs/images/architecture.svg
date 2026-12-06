@@ -66,7 +66,7 @@
     <text x="32" y="198">io/loaders.py</text>
     <text x="232" y="198">core/detectors.py</text>
     <text x="432" y="198">core/game.py, evaluate.py</text>
-    <text x="632" y="198">core/game.py, uncertainty.py</text>
+    <text x="632" y="198">core/uncertainty.py</text>
     <text x="832" y="198">io/report.py, repro.py</text>
   </g>
 
