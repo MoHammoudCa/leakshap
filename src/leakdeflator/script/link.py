@@ -30,6 +30,12 @@ class Linked:
     data_leaks: tuple = ()      # the data findings that show the same leak
     note: str = ""
 
+    def to_dict(self) -> dict:
+        f = self.finding
+        return {"rule": f.rule, "leak": f.leak, "title": f.title, "level": f.level, "line": f.line,
+                "column": f.column, "message": f.message, "fix": f.fix, "evidence": self.evidence,
+                "data_leaks": list(self.data_leaks), "note": self.note}
+
 
 def flagged_columns(finding) -> list[str]:
     return list(finding.details.get("flagged", [])) if finding is not None else []
@@ -66,6 +72,8 @@ def link(findings: list[ScriptFinding], audit) -> list[Linked]:
                 continue                                      # groups exist, and the split keeps them apart
             if counts is not None:
                 note = f"In the data, {counts[0]} of {counts[1]} values of '{item.column}' have rows on both sides."
+                if audit.state.group_col != item.column:
+                    note += f" Name '{item.column}' as the group column to measure what this does to the score."
                 out.append(Linked(replace(item, level="found"), BOTH, note=note))
                 continue
         if shown:

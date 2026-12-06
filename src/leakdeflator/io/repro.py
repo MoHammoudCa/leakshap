@@ -33,7 +33,7 @@ HERE = Path(__file__).parent
     id_col={id_col!r},
     seed={seed!r},
     task={task!r},
-    positive_label={positive_label!r},
+    positive_label={positive_label!r},{script_arg}
 )
 audit.detect(near_ratio={near_ratio!r}, temporal_gap={temporal_gap!r}, batch_col={batch_col!r},
              date_format={date_format!r})
@@ -136,6 +136,9 @@ def reproduce_script(audit, folder=None, sources=None) -> str:
     data = path_in_script(sources.get("data"), folder, notes)
     split = path_in_script(sources.get("split"), folder, notes)
     predictions = path_in_script(sources.get("predictions"), folder, notes)
+    script_arg = ""
+    if sources.get("script"):
+        script_arg = f"\n    script={path_in_script(sources.get('script'), folder, notes)},"
     review = getattr(audit, "review_info", None)
     review_args = ""
     if review is not None:
@@ -146,6 +149,7 @@ def reproduce_script(audit, folder=None, sources=None) -> str:
         constructor="review" if review is not None else "from_files",
         review_args=review_args,
         proxy_check=proxy_check,
+        script_arg=script_arg,
         version=__version__,
         date=datetime.now(timezone.utc).date().isoformat(),
         path_notes="".join(notes),
@@ -200,7 +204,7 @@ def copy_input_files(audit, folder: Path) -> dict:
     sources = dict(audit.sources)
     hashes = sources.get("sha256", {})
     inputs = folder / "inputs"
-    for key in ("data", "split", "predictions"):
+    for key in ("data", "split", "predictions", "script"):
         value = sources.get(key)
         if is_file_path(value) and Path(value).exists():
             inputs.mkdir(exist_ok=True)

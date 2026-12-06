@@ -18,6 +18,7 @@ from leakdeflator.core.errors import AuditCancelled, InputError, LeakDeflatorErr
 from leakdeflator.gui import controller as ctl
 
 DATA_TYPES = [("Data files", "*.csv *.tsv *.txt *.data *.dat *.xlsx *.xls *.parquet"), ("All files", "*.*")]
+SCRIPT_TYPES = [("Python scripts and notebooks", "*.py *.ipynb"), ("All files", "*.*")]
 PAD = 6
 POLL_MS = 100
 PROXY_TITLE = ("Flagged features: tick those to drop (a value not known at prediction time, a record number, "
@@ -74,6 +75,7 @@ class App(tk.Tk):
         self.split_column = tk.StringVar()
         self.split_file = tk.StringVar()
         self.predictions_path = tk.StringVar()
+        self.script_path = tk.StringVar()
         self.target = tk.StringVar()
         self.group_col = tk.StringVar(value=ctl.NONE)
         self.time_col = tk.StringVar(value=ctl.NONE)
@@ -180,6 +182,11 @@ class App(tk.Tk):
         ttk.Label(files, text="With predictions ('row_id', 'prediction', optional 'score'), LeakDeflator scores that "
                               "model without retraining. Leave empty to retrain LeakDeflator's reference model.",
                   foreground="gray", wraplength=760).grid(row=4, column=1, columnspan=3, sticky="w", padx=PAD)
+
+        self._file_row(files, 5, "Script or notebook (optional)", self.script_path, self._browse_script)
+        ttk.Label(files, text="The code that produced the result (.py or .ipynb). It is read, never run, for leaks "
+                              "that only the code shows, such as a scaler fitted before the split.",
+                  foreground="gray", wraplength=760).grid(row=6, column=1, columnspan=3, sticky="w", padx=PAD)
 
         columns = ttk.LabelFrame(tab, text="Columns", padding=PAD)
         columns.grid(row=2, column=0, sticky="ew", pady=(0, PAD))
@@ -369,6 +376,11 @@ class App(tk.Tk):
         if path:
             self.predictions_path.set(path)
 
+    def _browse_script(self) -> None:
+        path = filedialog.askopenfilename(title="Choose the script or notebook", filetypes=SCRIPT_TYPES)
+        if path:
+            self.script_path.set(path)
+
     def _review_changed(self) -> None:
         review = self.review_mode.get() == "review"
         self.reported_entry.configure(state="normal" if review else "disabled")
@@ -454,6 +466,7 @@ class App(tk.Tk):
             batch_col=ctl.optional(self.batch_col.get()),
             date_format=self.date_format.get().strip() or None,
             predictions_path=ctl.optional(self.predictions_path.get()),
+            script_path=self.script_path.get().strip() or None,
             seed=seed, metric=self.metric.get(), model=self.model.get(), n_boot=n_boot, n_repeats=n_repeats,
             ci_method=self.ci_method.get(),
             review=self.review_mode.get() == "review",
@@ -482,6 +495,9 @@ class App(tk.Tk):
         self.notebook.tab(2, state="disabled")
         self.findings_tree.delete(*self.findings_tree.get_children())
         for row in ctl.finding_rows(findings):
+            tag = "found" if row[1] == "Yes" else ""
+            self.findings_tree.insert("", "end", values=row, tags=(tag,))
+        for row in ctl.script_rows(self.audit):
             tag = "found" if row[1] == "Yes" else ""
             self.findings_tree.insert("", "end", values=row, tags=(tag,))
         self.findings_tree.tag_configure("found", foreground="#a33")

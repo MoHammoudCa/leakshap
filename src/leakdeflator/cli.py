@@ -18,6 +18,8 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--target", required=True, help="name of the target column")
     parser.add_argument("--predictions", help="predictions file (row_id, prediction, optional score): the "
                                                "authors' predictions are scored, no model is retrained")
+    parser.add_argument("--script", help="the .py file or notebook that produced the result: it is read (never run) "
+                                         "for leaks that only the code shows")
     parser.add_argument("--reported", help="review someone else's result: the score as written in the paper "
                                            "(0.97, 97%%); needs --reported-metric")
     parser.add_argument("--reported-metric", help="the metric of --reported: auc, accuracy, f1, balanced_accuracy, "
@@ -53,7 +55,7 @@ def build_parser() -> argparse.ArgumentParser:
 
 def run(args: argparse.Namespace) -> int:
     common = dict(split=args.split, target=args.target, predictions=args.predictions, group_col=args.group,
-                  time_col=args.time, id_col=args.id, seed=args.seed)
+                  time_col=args.time, id_col=args.id, seed=args.seed, script=args.script)
     if args.reported is not None:
         audit = Audit.review(args.data, reported=args.reported, reported_metric=args.reported_metric, **common)
     else:
