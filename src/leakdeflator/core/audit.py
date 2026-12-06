@@ -25,7 +25,7 @@ from leakdeflator.core.detectors import (
 from leakdeflator.core.errors import InputError
 from leakdeflator.core.evaluate import chance_score, detect_task, fit_predict, get_metric
 from leakdeflator.core.game import GameResult, base_state, make_players, run_game, step
-from leakdeflator.core.sensitivity import preprocessing_sensitivity
+from leakdeflator.core.sensitivity import StepEffect, effect_sentence, preprocessing_sensitivity, step_effect
 from leakdeflator.core.uncertainty import (
     bootstrap_game,
     paired_difference,
@@ -399,6 +399,8 @@ def script_summary(script: dict) -> str:
         mark = "!" if f["level"] == "found" else "?"
         lines.append(f"  {mark} {script['where'].get(str(f['line']), 'line ' + str(f['line']))}: {f['title']} "
                      f"({f['evidence']}). {f['message']}")
+        if "effect" in f:
+            lines.append("      " + effect_sentence(f["effect"]))
     return "\n".join(lines)
 
 
@@ -422,6 +424,8 @@ class Audit:
         self.script_findings = []        # leaks read from the user's script, joined with the data findings
         self.script_only_in_data = []    # data leaks that no line of the script explains
         self.script_places = {}          # line -> "line 12" or "cell 3, line 2"
+        self.script_effects = []         # what the S1 to S3 leaks of the script did to the score
+        self._effect_of = {}             # (rule, step) -> StepEffect
 
     @classmethod
     def from_files(cls, data, split, target, predictions=None, group_col=None, time_col=None,
@@ -569,14 +573,52 @@ class Audit:
         self.script_findings = link(found, self)
         self.script_only_in_data = only_in_the_data(found, self)
         self.script_places = {str(f.finding.line): source.where(f.finding.line) for f in self.script_findings}
+        self.script_effects, self._effect_of = [], {}
         return self.script_findings
+
+    def measure_script_leaks(self, metric: str = "auto", model: str = "boosting", n_boot: int = 500) -> list:
+        """What the preprocessing leaks of the script (S1 to S3) did to the score. Call `read_script` first.
+
+        Each step the script fitted too early is run both ways on the corrected split with the reference
+        model: as the script did, and fitted on training rows only. The script itself is not run; the tool's
+        own step of the same kind stands in for it. Returns one `StepEffect` per kind of step.
+        """
+        m = get_metric(metric, self.task)
+        self.script_effects, self._effect_of = [], {}
+        state = None
+        for linked in self.script_findings:
+            found = linked.finding
+            key = (found.rule, found.step)
+            if found.step is None or found.level != "found" or key in self._effect_of:
+                continue
+            if self.mode != "retrain":
+                effect = StepEffect(found.rule, found.step, None, False,
+                                    reason="A predictions file was given, so there is no model the tool can "
+                                           "train again with the step fitted correctly.")
+            else:
+                try:
+                    state = self.corrected_state() if state is None else state
+                    effect = step_effect(state, self.task, m, found.rule, found.step, model=model, n_boot=n_boot)
+                except Exception as error:      # a number that cannot be computed must not stop the audit
+                    effect = StepEffect(found.rule, found.step, None, False,
+                                        reason=f"The measurement failed ({type(error).__name__}: {error}).")
+            self._effect_of[key] = effect
+            self.script_effects.append(effect)
+        return self.script_effects
 
     def script_report(self) -> dict | None:
         """The script findings as a dictionary, or None when no script was read."""
         if not self.sources.get("script"):
             return None
+        findings = []
+        for linked in self.script_findings:
+            entry = linked.to_dict()
+            effect = self._effect_of.get((linked.finding.rule, linked.finding.step))
+            if effect is not None and linked.finding.level == "found":
+                entry["effect"] = effect.to_dict()
+            findings.append(entry)
         return {"file": Path(self.sources["script"]).name,
-                "findings": [linked.to_dict() for linked in self.script_findings],
+                "findings": findings,
                 "where": dict(self.script_places),
                 "only_in_the_data": list(self.script_only_in_data)}
 
@@ -653,7 +695,7 @@ class Audit:
 
     def quantify(self, metric: str = "auto", n_boot: int = 2000, n_repeats: int = 5,
                  model: str = "boosting", ci_unit: str = "auto", ci_method: str = "bca", progress=None,
-                 cancel=None) -> AuditResult:
+                 cancel=None, measure_script: bool = True) -> AuditResult:
         """Score every combination of fixes, split the inflation, and add confidence intervals.
 
         The bootstrap resamples whole groups when there is a group column or a hidden ID
@@ -748,6 +790,8 @@ class Audit:
         self.settings.update({"metric": m.name, "n_boot": n_boot, "n_repeats": n_repeats, "model": model})
         self.settings["ci_unit"] = ci_unit
         self.settings["ci_method"] = ci_method
+        if measure_script and self.script_findings:
+            self.measure_script_leaks(metric=m.name, model=model, n_boot=min(n_boot, 500))
         self.result = AuditResult(self.mode, self.task, m.name, reproduced, game, boot, baseline, repeats,
                                   dict(self.findings), warnings, chance, pooled, extra_scores,
                                   estimand=self.estimand, review=self.review_info, consistency=consistency,

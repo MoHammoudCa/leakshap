@@ -125,6 +125,15 @@
   reviewer report (section "Script") and the model info sheet, which now answers L1.2 and L1.3 from the code
   and adds a question on test-set reuse. The script is copied and fingerprinted with the other inputs, and
   `reproduce.py` passes it on. Without a script, every output is as before.
+- **Code leaks are measured, not only found.** When the script check finds a step fitted before the split
+  (S1), feature selection before the split (S2) or a step fitted before cross-validation (S3), an audit that
+  retrains its model runs a step of the same kind both ways on the corrected split and reports both scores
+  and their difference with a 95% paired bootstrap interval (`Audit.measure_script_leaks`,
+  `audit.script_effects`, `effect` in `report.json`, a line in the summary, a column in the reviewer report,
+  the findings table of the window). The script is not run: the tool's imputation and scaling, `SelectKBest`
+  or `PCA` stand in for the script's step, and a step with no stand-in is reported as not measured. With the
+  default tree model the result says that scaling cannot show. `quantify(measure_script=False)` skips it.
+  Script findings for S1 to S3 now carry the name of the step (`ScriptFinding.step`).
 - `python -m leakdeflator.script train.py` checks a script on its own.
 - 84 test scripts for the script checks (`benchmarks/compare/script_cases.py`): each leak as a leaky script,
   a clean twin and clean scripts written in unusual ways, all of them run by the tests.

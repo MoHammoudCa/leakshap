@@ -7,6 +7,8 @@ import re
 from datetime import datetime, timezone
 from pathlib import Path
 
+from leakdeflator.core.sensitivity import effect_sentence
+
 LEAKY = {
     "reviewer_filter": "before any fix: the authors' predictions on the original test rows",
     "reviewer_surrogate": "before any fix: a stand-in model trained on the authors' split (not the authors' model)",
@@ -138,8 +140,17 @@ def review_content(audit, copied: bool = False) -> dict:
             paragraphs.append("Found in the data, with no line of the script that explains it: "
                               + ", ".join(script["only_in_the_data"]) + ".")
         section = {"title": "Script", "paragraphs": paragraphs}
+        header = ["Where", "Leak", "Found", "Evidence", "What the code does"]
+        if any("effect" in f for f in script["findings"]):
+            header.append("Effect on the score")
+            for row, f in zip(rows, script["findings"]):
+                row.append(effect_sentence(f["effect"]) if "effect" in f else "–")
+            paragraphs.append("Where a step was fitted too early, the tool ran a step of the same kind both ways "
+                              "with its own model on the corrected split. The script's own model may react "
+                              "differently, so the number shows the size of the leak on this data, not the exact "
+                              "error of the reported score.")
         if rows:
-            section["table"] = {"header": ["Where", "Leak", "Found", "Evidence", "What the code does"], "rows": rows}
+            section["table"] = {"header": header, "rows": rows}
         sections.append(section)
 
     share_rows = [[name, number(value, signed=True),

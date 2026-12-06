@@ -200,6 +200,27 @@ have rows on both sides of the split the finding becomes found, and if every row
 dropped. When the code and the data show the same leak, the report gives one finding with both kinds of
 evidence; a leak only the code can show is marked "code only".
 
+**How much did it change the score?** For S1, S2 and S3, an audit that retrains its model (no predictions
+file) also measures the leak. It runs a step of the same kind both ways on your data, fitted too early as the
+script did and fitted on the training rows only, and reports both scores and their difference with a 95%
+interval:
+
+```text
+! line 12: Feature selection before the split (code only). SelectKBest selects features on all rows, ...
+    Measured with the tool's own model (SelectKBest keeping 20 of 200 features, test rows): roc_auc 0.669
+    with the step fitted too early, 0.392 fitted correctly, a difference of +0.277 (95% interval +0.106 to +0.419).
+```
+
+- Your script is not run. The tool's own steps stand in for yours: its imputation and scaling for a scaler
+  or an imputer, `SelectKBest` for any feature selection, `PCA` for a reduction. A step with no stand-in
+  (a text vectorizer, an encoder) is reported as not measured.
+- For S3 the two scores are 5-fold cross-validation scores on the training rows.
+- The number shows the size of the leak on this data with the tool's model. Your own model may react more or
+  less. The default model is built from trees, which scaling cannot change; `quantify(model="linear")` shows
+  what scaling does to a linear model.
+- The numbers are in `report.json` (`script.findings[].effect`), the reviewer report and the window.
+  `audit.script_effects` holds them, and `quantify(measure_script=False)` skips the measurement.
+
 Script findings are reported, not fixed: the fix is in your code, and LeakDeflator does not change it. They
 take no share of the inflation. Pipelines, cross-validation helpers, fold loops, helper functions in the same
 file and hand-made splits (by mask, by position, by date) are followed. Code spread over several files, deep

@@ -33,7 +33,7 @@ class Linked:
     def to_dict(self) -> dict:
         f = self.finding
         return {"rule": f.rule, "leak": f.leak, "title": f.title, "level": f.level, "line": f.line,
-                "column": f.column, "message": f.message, "fix": f.fix, "evidence": self.evidence,
+                "column": f.column, "step": f.step, "message": f.message, "fix": f.fix, "evidence": self.evidence,
                 "data_leaks": list(self.data_leaks), "note": self.note}
 
 
