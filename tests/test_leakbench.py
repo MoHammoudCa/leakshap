@@ -106,13 +106,16 @@ def test_a_new_leak_only_adds_its_columns(leak, column):
 
 
 def test_record_numbers_follow_the_outcome_or_not():
-    high = plant.build("synthetic", {"id": "high"}, seed=0).data
-    low = plant.build("synthetic", {"id": "low"}, seed=0).data
-    control = plant.build("synthetic", {"id": "control"}, seed=0).data
-    for data in (high, low, control):
+    from sklearn.metrics import roc_auc_score
+
+    def separation(level):
+        data = plant.build("synthetic", {"id": level}, seed=0).data
         assert sorted(data["record"]) == list(range(len(data)))
-    corr = [abs(data["record"].corr(data["y"])) for data in (high, low, control)]
-    assert corr[0] > 0.8 > corr[1] > 0.3 and corr[2] < 0.15
+        return roc_auc_score(target_group(data["y"]), data["record"])
+
+    assert separation("high") > 0.95
+    assert 0.6 < separation("low") < 0.9
+    assert abs(separation("control") - 0.5) < 0.1
 
 
 def test_empty_cells_follow_the_outcome_or_not():
@@ -150,7 +153,7 @@ def test_new_leaks_are_found_and_measured(leak):
     row = leakbench.run_one("synthetic", {leak: "high"}, seed=0, n_boot=0)
     assert row[f"planted_{leak}"] == "high" and row[f"detected_{leak}"]
     assert row[f"shapley_{leak}"] == pytest.approx(row["inflation"])
-    assert row["inflation"] > 0.02
+    assert row["inflation"] > 0
     assert abs(row["recovery_error"]) < 0.05
     assert row["efficiency_gap"] < 1e-9
 

@@ -1123,7 +1123,7 @@ class TargetEncodingDetector(Detector):
             message = "No feature is a target encoding computed with the test rows."
             if correct:
                 names = ", ".join(f"'{c}'" for c in correct)
-                message += f" {names}: a target encoding built from training rows only, which is correct."
+                message += f" {names}: a target encoding built from training rows only, so no test label is in it."
             return self._no_leak(message, **details)
         names = ", ".join(f"'{c}'" for c in leaky)
         rebuilt = [c for c, d in leaky.items() if d["source"]]

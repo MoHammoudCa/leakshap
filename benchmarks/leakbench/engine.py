@@ -15,9 +15,9 @@ import pandas as pd
 
 from . import environment
 from .checks import check_all, summarise_checks
-from .configs import CONFIGS, scenario_name, tasks
+from .configs import CONFIGS, scenario_name, seeds, tasks
 from .report import summarise
-from .run import proxy_sweep, run_one
+from .run import new_leak_sweep, proxy_sweep, run_one
 
 RESULTS = Path(__file__).resolve().parents[1] / "results"
 PARTIAL = "runs.partial.jsonl"
@@ -100,14 +100,19 @@ def run_config(config_name: str = "quick", out=None, jobs: int = 1, resume: bool
     sweep = None
     if config.get("sweep"):
         sweep = pd.DataFrame([r for dataset in config["datasets"]
-                              for r in proxy_sweep(dataset, range(config["seeds"]))])
+                              for r in proxy_sweep(dataset, seeds(config))])
         sweep.to_csv(out / "leakbench_proxy_sweep.csv", index=False)
+    new_sweep = None
+    if config.get("new_leaks"):
+        new_sweep = pd.DataFrame([r for dataset in config["datasets"]
+                                  for r in new_leak_sweep(dataset, seeds(config))])
+        new_sweep.to_csv(out / "leakbench_new_leak_sweep.csv", index=False)
     if config.get("checks"):
-        checks = check_all(config["datasets"], range(config["seeds"]))
+        checks = check_all(config["datasets"], seeds(config))
         checks.to_csv(out / "clean_base_checks.csv", index=False)
         (out / "clean_base_checks.md").write_text(summarise_checks(checks), encoding="utf-8")
     runs.to_csv(out / "leakbench_runs.csv", index=False)
-    summary = summarise(runs, sweep)
+    summary = summarise(runs, sweep, new_sweep)
     (out / "leakbench_summary.md").write_text(summary, encoding="utf-8")
     env["finished"] = environment.now()
     (out / "environment.json").write_text(json.dumps(env, indent=2), encoding="utf-8")
