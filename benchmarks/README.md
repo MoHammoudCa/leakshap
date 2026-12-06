@@ -260,3 +260,47 @@ leakage taxonomy against each tool (`compare/taxonomy.py`), the tool comparison,
 the detection, oversampling and recovery figures, and the architecture diagram (from `docs/images/architecture.svg`,
 where `rsvg-convert` is installed). Nothing in that folder is edited by hand; rebuild it after a new paper run.
 `results/paper/paper_assets/README.md` lists each file and its source.
+
+# Script checks next to the other script tools
+
+`run_script_compare.py` runs the script check (`leakdeflator.script`) and six other tools that read Python
+code for leaks on the same scripts. None of them is run; they only read.
+
+| Tool | Version | Counts as "found" |
+| --- | --- | --- |
+| mlguard-lint | 0.1.1 | severity "critical" |
+| waldean | 0.6.0 | its flags (its candidates count as "possible") |
+| leaklens | 1.3.0 | every finding of its preprocessing analyser |
+| demyst | 0.1.0a2 | severity "critical" |
+| reproguard | 0.5.2 | severity "critical" or "high" |
+| ml-code-smell-detector | 0.1.2 | its "Data Leakage Checker" |
+
+```bash
+bash benchmarks/compare/setup/script_tools.sh                      # the six tools and Yang et al.'s files
+export LEAKBENCH_SCRIPT_TOOLS=~/leakbench-tools/script
+python benchmarks/run_script_compare.py --yang ~/leakbench-tools/script/yang
+```
+
+**Scripts.**
+- The 84 development scripts (`compare/script_cases.py`). The rules were written against them, so
+  LeakDeflator's row there shows coverage, not accuracy.
+- The paper's generated scripts (26 of the 28; the copied-rows pair is a leak in the data).
+- Yang et al.'s 38 test files, real notebooks with the leaks their own tests expect. This is the outside set.
+
+**Rules, fixed before the run** (`compare/script_tools.py`):
+- Each tool's finding is mapped to every rule of ours it could reasonably mean, from the tool's documentation.
+- Each tool's strongest level counts as "found", everything weaker as "possible".
+- Findings that are not about leakage (no `random_state`, no `stratify`, metric advice) are left out.
+- dslinter did not build and scicode-lint needs a GPU; they are described in the plan from their documentation.
+
+**Results** (`results/script_checks/`, run 6 December 2026, rules frozen at `5c80af3`):
+- **Development scripts:** LeakDeflator names 48 of 48 certain leaks and flags no clean script at "found".
+  mlguard-lint names 20, waldean 12, leaklens 11.
+  - At "possible", LeakDeflator also raises a group or time question on 29 of the 32 clean scripts. Those
+    scripts set a group-like and a time-like column aside before a random split, and code cannot settle that.
+- **The paper's scripts:** LeakDeflator 11 of 11, mlguard-lint and leaklens 8, waldean 6. No tool flags a
+  clean script at "found".
+- **Yang et al.'s files:** LeakDeflator names 15 of 27 preprocessing leaks (1 false alarm on 5 clean files)
+  and 3 of 4 overlap leaks (none on 2). mlguard-lint and waldean name 17 of 27. On real notebooks
+  LeakDeflator is level with the other tools, not ahead.
+  - `results/script_checks/first_run_notes.md` lists the 12 misses with their causes.

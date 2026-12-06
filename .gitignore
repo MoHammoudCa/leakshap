@@ -14,7 +14,9 @@ htmlcov/
 .idea/
 .vscode/
 
-# Outputs of the examples and of every benchmark run except the paper's (results/paper is committed)
+# Outputs of the examples and of every benchmark run except the paper's and the script comparison's
 examples/*/output/
 benchmarks/results/*
 !benchmarks/results/paper/
+!benchmarks/results/script_checks/
+benchmarks/results/script_checks/work/

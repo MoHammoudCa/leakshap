@@ -128,6 +128,13 @@
 - `python -m leakdeflator.script train.py` checks a script on its own.
 - 84 test scripts for the script checks (`benchmarks/compare/script_cases.py`): each leak as a leaky script,
   a clean twin and clean scripts written in unusual ways, all of them run by the tests.
+- The script check next to six other script tools (`benchmarks/run_script_compare.py`; mlguard-lint,
+  waldean, leaklens, demyst, reproguard, ml-code-smell-detector, installed by
+  `benchmarks/compare/setup/script_tools.sh`), on the 84 test scripts, the paper's scripts and the 38 test
+  files of Yang et al.'s tool. First run, rules frozen beforehand (`benchmarks/results/script_checks/`):
+  every leak named on our own and the paper's scripts; on Yang et al.'s real notebooks 15 of 27
+  preprocessing leaks and 3 of 4 overlap leaks, level with the best of the other tools (17 of 27) and not
+  ahead. `first_run_notes.md` gives the cause of every miss.
 - Three more leak checks, each with its own finding, its own fix and its own share of the inflation:
   - **ID leakage** (`id_leakage`). A feature column that looks like a record number (nearly every value
     different, whole numbers or text) is scored alone. It is flagged when it predicts the target (AUC 0.60
