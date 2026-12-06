@@ -10,6 +10,7 @@ from leakdeflator.core.detectors import ColumnDropDetector, suggest_group_column
 from leakdeflator.core.errors import InputError
 from leakdeflator.core.evaluate import METRICS
 from leakdeflator.core.game import ORDER
+from leakdeflator.core.sensitivity import effect_sentence
 from leakdeflator.io.loaders import read_table
 
 NONE = "(none)"
@@ -214,7 +215,11 @@ def script_rows(audit: Audit) -> list[tuple[str, str, str, str]]:
         found = linked.finding
         where = audit.script_places.get(str(found.line), f"line {found.line}")
         status = "Yes" if found.level == "found" else "Possible"
-        rows.append((f"Script: {found.title}", status, where, f"{found.message} {found.fix} ({linked.evidence})"))
+        message = f"{found.message} {found.fix} ({linked.evidence})"
+        effect = audit._effect_of.get((found.rule, found.step)) if found.level == "found" else None
+        if effect is not None:
+            message += " " + effect_sentence(effect.to_dict())
+        rows.append((f"Script: {found.title}", status, where, message))
     if audit.sources.get("script") and not rows:
         rows.append(("Script", "No", "", "No leak was found in the code."))
     return rows
