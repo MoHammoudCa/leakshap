@@ -113,6 +113,20 @@ def test_a_step_with_no_stand_in_is_not_measured():
     assert effect.to_dict()["measured"] is False
 
 
+def test_a_reduction_is_measured_with_pca():
+    effect = step_effect(noise_state(), "binary", AUC, rule="S1", step="TruncatedSVD", model="linear", n_boot=20)
+    assert effect.measured and effect.family == "reduce"
+    assert effect.stand_in == "PCA keeping 10 of 300 components"
+
+
+def test_folds_need_enough_rows_of_every_class():
+    data = noise(n=100, p=5)
+    data["y"] = [1, 1, 1] + [0] * 97
+    state = AuditState(data, "y", np.arange(80), np.arange(80, 100))
+    effect = step_effect(state, "binary", AUC, rule="S3", step="StandardScaler", model="linear")
+    assert not effect.measured and "fewer than 5" in effect.reason
+
+
 def test_it_works_for_regression():
     rng = np.random.default_rng(2)
     data = pd.DataFrame(rng.normal(size=(160, 200)), columns=[f"f{i}" for i in range(200)])
@@ -172,6 +186,16 @@ def test_findings_that_cannot_be_measured_get_no_effect(files):
 def test_measuring_can_be_switched_off(files):
     audit, result = run(files, "select.py", n_boot=0, measure_script=False)
     assert audit.script_effects == [] and all("effect" not in f for f in result.script["findings"])
+
+
+def test_a_measurement_that_breaks_does_not_stop_the_audit(files, monkeypatch):
+    def broken(*args, **options):
+        raise ValueError("no luck")
+
+    monkeypatch.setattr("leakdeflator.core.audit.step_effect", broken)
+    _, result = run(files, "select.py", n_boot=0)
+    (found,) = [f for f in result.script["findings"] if f["rule"] == "S2"]
+    assert found["effect"]["measured"] is False and "no luck" in found["effect"]["reason"]
 
 
 def test_with_a_predictions_file_it_says_why_it_was_not_measured(files):
