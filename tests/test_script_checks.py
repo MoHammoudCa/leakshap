@@ -7,12 +7,13 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "benchmarks"))
 
-from compare.script_cases import CASES  # noqa: E402
+from compare.script_cases import CASES, cases, example_data  # noqa: E402
 
 from leakdeflator.core.errors import InputError  # noqa: E402
-from leakdeflator.script import LEAKS, check, check_text, read  # noqa: E402
+from leakdeflator import Audit  # noqa: E402
+from leakdeflator.script import LEAKS, check, check_text, link, only_in_the_data, read  # noqa: E402
 
-BUILT = set(LEAKS)       # the rules that exist so far; the scripts of the others must at least be read without a fault
+BUILT = set(LEAKS)
 
 
 def case_id(case) -> str:
@@ -23,7 +24,17 @@ def found(text: str) -> list:
     return [f for f in check_text(text, strict=True) if f.level == "found"]
 
 
-@pytest.mark.parametrize("case", [c for c in CASES if c.leaky and c.rule in BUILT], ids=case_id)
+COLUMNS = ["record_id", "f0", "f1", "f2", "f3", "f4", "f5", "city", "entity", "time", "y"]
+
+
+@pytest.mark.parametrize("case", [c for c in CASES if c.leaky and c.level == "possible"], ids=case_id)
+def test_what_code_alone_cannot_settle_is_possible_not_found(case):
+    findings = check_text(case.text, columns=COLUMNS, target="y", strict=True)
+    assert [f.level for f in findings if f.rule == case.rule] == ["possible"]
+    assert not [f for f in findings if f.level == "found"]
+
+
+@pytest.mark.parametrize("case", [c for c in CASES if c.leaky and c.rule in BUILT and c.level == "found"], ids=case_id)
 def test_leaky_script_is_found(case):
     findings = found(case.text)
     assert case.rule in {f.rule for f in findings}
@@ -39,9 +50,8 @@ def test_clean_script_is_left_alone(case):
     assert found(case.text) == []
 
 
-@pytest.mark.parametrize("case", [c for c in CASES if c.leaky and c.rule not in BUILT], ids=case_id)
-def test_scripts_of_later_rules_are_read_without_a_fault(case):
-    assert all(f.rule in BUILT for f in check_text(case.text, strict=True))
+def test_all_sixteen_rules_exist():
+    assert BUILT == {f"S{i}" for i in range(1, 17)}
 
 
 SCALED_EARLY = '''import pandas as pd
@@ -124,7 +134,8 @@ print(model.score(test_df[["a", "b"]], test_df["y"]))
 '''
     assert [(f.rule, f.line) for f in check_text(by_mask, strict=True)] == [("S1", 5)]
 
-    by_position = by_mask.replace('df[df["year"] < 2020]', "df.iloc[:800]").replace('df[df["year"] >= 2020]', "df.iloc[800:]")
+    by_position = by_mask.replace('df[df["year"] < 2020]', "df.iloc[:800]").replace(
+        'df[df["year"] >= 2020]', "df.iloc[800:]")
     assert [(f.rule, f.line) for f in check_text(by_position, strict=True)] == [("S1", 5)]
 
     by_sample = by_mask.replace('df[df["year"] < 2020]', "df.sample(frac=0.8, random_state=0)").replace(
@@ -146,3 +157,97 @@ print(model.score(scaler.transform(test[features]), test["y"]))
     together = script.format(fit_on="pd.concat([train, test])[features]")
     assert [(f.rule, f.line) for f in check_text(together, strict=True)] == [("S1", 7)]
     assert check_text(script.format(fit_on="train[features]"), strict=True) == []
+
+
+# ---- what the audit knows about the data file
+
+def test_the_data_columns_show_an_identifier_or_the_target_left_in():
+    kept = '''import pandas as pd
+from sklearn.ensemble import RandomForestClassifier
+from sklearn.model_selection import train_test_split
+df = pd.read_csv("patients.csv")
+labels = df["outcome"].to_numpy()
+train, test, labels_train, labels_test = train_test_split(df, labels, random_state=0)
+forest = RandomForestClassifier().fit(train, labels_train)
+print(forest.score(test, labels_test))
+'''
+    assert [f.rule for f in check_text(kept, strict=True)] == ["S14"]       # the code shows where the target comes from
+    with_columns = check_text(kept, columns=["patient_id", "age", "outcome"], target="outcome", strict=True)
+    assert {(f.rule, f.level, f.column) for f in with_columns} == {("S14", "found", "outcome"),
+                                                                    ("S15", "possible", "patient_id")}
+    removed = kept.replace('df = pd.read_csv("patients.csv")',
+                           'df = pd.read_csv("patients.csv")\ny_all = df.pop("outcome")\ndel df["patient_id"]').replace(
+        'labels = df["outcome"].to_numpy()', "labels = y_all.to_numpy()")
+    after = check_text(removed, columns=["patient_id", "age", "outcome"], target="outcome", strict=True)
+    # both are out of the features now; what is left is the question whether a patient has several rows
+    assert [(f.rule, f.level, f.column) for f in after] == [("S12", "possible", "patient_id")]
+
+
+# ---- code findings joined with the data audit
+
+def audit_of(data, seed=0):
+    import numpy as np
+    data = data.copy()
+    data["split"] = np.where(np.random.default_rng(seed).uniform(size=len(data)) < 0.75, "train", "test")
+    audit = Audit.from_files(data, split="split", target="y", seed=0)
+    audit.detect()
+    return audit
+
+
+def one(rule, name):
+    (case,) = [c for c in cases(rule) if c.name == name]
+    return [f for f in check_text(case.text, columns=COLUMNS, target="y", strict=True) if f.rule == rule]
+
+
+def test_a_leak_only_the_code_shows_is_marked_so():
+    audit = audit_of(example_data())
+    (linked,) = link(one("S1", "scaler_fit_transform"), audit)
+    assert linked.evidence == "code only" and linked.finding.level == "found"
+    assert "looks the same" in linked.note
+
+
+def test_the_data_settles_whether_a_column_is_a_group():
+    suspicion = one("S12", "group_column_dropped_then_random_split")
+    assert [f.level for f in suspicion] == ["possible"]
+
+    data = example_data()                       # five rows per entity, split at random: on both sides
+    (linked,) = link(suspicion, audit_of(data))
+    assert linked.finding.level == "found" and linked.evidence == "code and data"
+    assert "values of 'entity' have rows on both sides" in linked.note
+
+    data["entity"] = range(len(data))           # one row per entity: nothing to keep together
+    assert link(suspicion, audit_of(data)) == []
+
+
+def test_code_and_data_agree_on_a_target_encoding():
+    import numpy as np
+    data = example_data(n=900)
+    data["city"] = [f"c{k}" for k in np.random.default_rng(3).integers(0, 250, len(data))]   # few rows per city
+    data["city_rate"] = data.groupby("city")["y"].transform("mean")
+    audit = audit_of(data)
+    assert audit.findings["target_encoding"].detected
+
+    (linked,) = link(one("S7", "groupby_transform"), audit)
+    assert linked.evidence == "code and data" and linked.data_leaks == ("target_encoding",)
+    assert "target_encoding" in only_in_the_data([], audit)                    # with no script line, the data stands alone
+    assert "target_encoding" not in only_in_the_data([linked.finding], audit)
+
+    before_encoding = audit_of(example_data())                                  # the file as it was before that step
+    (linked,) = link(one("S7", "groupby_transform"), before_encoding)
+    assert linked.evidence == "code, not seen in the data" and linked.finding.level == "found"
+
+
+def test_an_identifier_kept_as_a_feature_is_found_when_the_data_agrees():
+    suspicion = one("S15", "record_id_kept")
+    assert [(f.level, f.column) for f in suspicion] == [("possible", "record_id")]
+
+    data = example_data()
+    (linked,) = link(suspicion, audit_of(data))          # numbered at random: stays a suspicion
+    assert linked.finding.level == "possible" and linked.evidence == "code, not seen in the data"
+
+    data = data.sort_values("y").assign(record_id=range(len(data)))
+    data = data.sample(frac=1, random_state=0).reset_index(drop=True)
+    audit = audit_of(data)                               # numbered in the order of the outcome
+    assert audit.findings["id_leakage"].details["flagged"] == ["record_id"]
+    (linked,) = link(suspicion, audit)
+    assert linked.finding.level == "found" and linked.data_leaks == ("id_leakage",)
