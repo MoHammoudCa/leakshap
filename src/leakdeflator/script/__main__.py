@@ -19,6 +19,10 @@ def main(argv=None) -> int:
     except LeakDeflatorError as error:
         print(f"Error: {error}", file=sys.stderr)
         return 2
+    if source.skipped:
+        cells = ", ".join(str(cell) for cell in source.skipped)
+        print(f"Not valid Python, skipped: cell {cells}." if len(source.skipped) == 1
+              else f"Not valid Python, skipped: cells {cells}.")
     if not findings:
         print(f"{source.name}: no leak found in the code.")
         return 0

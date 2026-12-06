@@ -253,7 +253,7 @@ def summarise(runs: pd.DataFrame, tools: list[str]) -> str:
         lines += ["## The notebooks Yang et al. labelled by hand", "",
                   "The second outside set, fixed before the reader was changed. Hit: a labelled leak is named. "
                   "False alarm: a leak is named where the label says none. "
-                  f"{unreadable} notebooks did not parse as Python after conversion and count as nothing named for every tool.", ""]
+                  f"Notebooks that could not be converted to Python, counted as nothing named for every tool: {unreadable}.", ""]
         for level, suffix in (("Found level", ""), ("Found or possible", "_any")):
             lines += [f"{level}:", "",
                       "| Tool | Preprocessing: hits | false alarms | Overlap: hits | false alarms "

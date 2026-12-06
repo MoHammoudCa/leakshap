@@ -41,6 +41,10 @@ TITLES = {
     "S15": "An ID column kept as a feature",
     "S16": "Rows copied or augmented before the split",
 }
+# steps that learn only which categories exist: fitting them on all rows rarely moves a score
+NAMES_ONLY = {"LabelEncoder", "OrdinalEncoder", "OneHotEncoder", "LabelBinarizer", "MultiLabelBinarizer"}
+NAMES_ONLY_NOTE = (" It learns only the names of the categories, so the score is rarely affected; a category "
+                   "that occurs only in the test rows is the exception.")
 MEASURED = ("S1", "S2", "S3")     # the leaks an audit can run both ways (core/sensitivity.py)
 BY_KIND = {"preprocess": "S1", "select": "S2", "resample": "S4", "stat": "S6", "target_encode": "S7", "copy": "S16"}
 FIXES = {
@@ -117,8 +121,9 @@ def apply(flow: Flow) -> list[ScriptFinding]:
         if learned in seen:
             return
         seen.add(learned)
-        report(rule, learned.line, f"{describe(learned)}, {after}.",
-               step=learned.name if rule in MEASURED else None)
+        names_only = learned.kind == "preprocess" and learned.name in NAMES_ONLY
+        report(rule, learned.line, f"{describe(learned)}, {after}." + (NAMES_ONLY_NOTE if names_only else ""),
+               "possible" if names_only else "found", step=learned.name if rule in MEASURED else None)
 
     def learned_in(event: Event) -> list[Learned]:
         return sorted((item for item in event.value.learned if item.kind in BY_KIND), key=lambda item: item.line)
@@ -246,6 +251,13 @@ def chosen_on_test(flow: Flow, held_out: list[Event], report) -> None:
         if event.kind == "fit" and any(v.data() and v.role == TEST for v in event.detail.get("eval_set", [])):
             report("S11", event.line, "The test rows are given to the model as eval_set, so they decide when "
                                       "training stops.")
+        watched = event.kind == "fit" and any(v.data() and v.role == TEST and not v.fold
+                                              for v in event.detail.get("validation_data", []))
+        if watched:
+            report("S11", event.line, "The test rows are given to the model as validation_data, so they are "
+                                      "scored after every round of training. With early stopping or a "
+                                      "checkpoint on that score, they decide which model is kept.",
+                   "found" if event.detail.get("callbacks") else "possible")
     outside_loops = [e for e in on_test if not e.loops and e.estimator is not None]
     if len({id(e.estimator.final()) for e in outside_loops}) > 1 and not any(e.loops for e in on_test):
         report("S11", outside_loops[1].line, "More than one model is scored on the same test rows. If the best one "

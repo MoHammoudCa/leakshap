@@ -3,6 +3,8 @@
 ## [Unreleased]
 
 ### Changed
+- Script check: `LabelEncoder`, `OrdinalEncoder`, `OneHotEncoder` and the label binarizers fitted before
+  the split are a possible leak (S1), no longer a found one. They learn only which categories exist.
 - The README's benchmark section gives LeakBench's 10-dataset results and the tool comparison, and links to
   the user guide and the examples. The LeakageDetector setup notes explain the Windows install and how to tell
   a failed run from a clean result.
@@ -156,6 +158,12 @@
   (`second_run_notes.md`): the reader changes raise the 38 test files from 15 to 24 of 27 preprocessing
   leaks, but on the fresh notebooks the old and the new reader give the same counts (12 of 20 preprocessing,
   4 of 8 overlap, 5 of 32 multi-test leaks). Yang et al.'s own analysis names more on all three.
+- A notebook is read around a cell that is not Python (another language, shell commands, half-written
+  code); the summary, `report.json` (`script.skipped_cells`), the reviewer report and the command line say
+  which cells were skipped. A `.py` file with a syntax error is refused as before.
+- The script check sees more scoring: `model.evaluate()`, predictions compared with the true values by
+  hand, and test rows given to `fit` as `validation_data` (S11: possible, and found when callbacks can
+  stop or keep a model on that score). `keras.datasets.*.load_data()` gives training and test parts.
 - Three more leak checks, each with its own finding, its own fix and its own share of the inflation:
   - **ID leakage** (`id_leakage`). A feature column that looks like a record number (nearly every value
     different, whole numbers or text) is scored alone. It is flagged when it predicts the target (AUC 0.60

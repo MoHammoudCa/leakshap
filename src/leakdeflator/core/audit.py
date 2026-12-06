@@ -388,13 +388,26 @@ class AuditResult:
         return json_safe(result)
 
 
+def skipped_sentence(cells: list) -> str:
+    """Which notebook cells were not read, in one sentence (empty when all were)."""
+    if not cells:
+        return ""
+    if len(cells) == 1:
+        return f"Cell {cells[0]} is not valid Python and was skipped."
+    listed = ", ".join(str(c) for c in cells[:-1]) + f" and {cells[-1]}"
+    return f"Cells {listed} are not valid Python and were skipped."
+
+
 def script_summary(script: dict) -> str:
     """One line per leak read from the script, for the text summary."""
     findings = script["findings"]
+    skipped = skipped_sentence(script.get("skipped_cells", []))
     if not findings:
-        return f"Script {script['file']}: no leak found in the code."
+        return f"Script {script['file']}: no leak found in the code." + (f"\n  {skipped}" if skipped else "")
     lines = [f"Script {script['file']}: {sum(f['level'] == 'found' for f in findings)} found, "
              f"{sum(f['level'] == 'possible' for f in findings)} possible."]
+    if skipped:
+        lines.append(f"  {skipped}")
     for f in findings:
         mark = "!" if f["level"] == "found" else "?"
         lines.append(f"  {mark} {script['where'].get(str(f['line']), 'line ' + str(f['line']))}: {f['title']} "
@@ -424,6 +437,7 @@ class Audit:
         self.script_findings = []        # leaks read from the user's script, joined with the data findings
         self.script_only_in_data = []    # data leaks that no line of the script explains
         self.script_places = {}          # line -> "line 12" or "cell 3, line 2"
+        self.script_skipped = []         # notebook cells that are not valid Python and were not read
         self.script_effects = []         # what the S1 to S3 leaks of the script did to the score
         self._effect_of = {}             # (rule, step) -> StepEffect
 
@@ -573,6 +587,7 @@ class Audit:
         self.script_findings = link(found, self)
         self.script_only_in_data = only_in_the_data(found, self)
         self.script_places = {str(f.finding.line): source.where(f.finding.line) for f in self.script_findings}
+        self.script_skipped = list(source.skipped)
         self.script_effects, self._effect_of = [], {}
         return self.script_findings
 
@@ -620,6 +635,7 @@ class Audit:
         return {"file": Path(self.sources["script"]).name,
                 "findings": findings,
                 "where": dict(self.script_places),
+                "skipped_cells": list(self.script_skipped),
                 "only_in_the_data": list(self.script_only_in_data)}
 
     def confirm_proxies(self, columns) -> None:

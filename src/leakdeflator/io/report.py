@@ -134,6 +134,10 @@ def review_content(audit, copied: bool = False) -> dict:
                  "yes" if f["level"] == "found" else "possible", f["evidence"], f"{f['message']} {f['fix']}"]
                 for f in script["findings"]]
         paragraphs = [f"{script['file']} was read for leaks that only the code shows. It was not run."]
+        if script.get("skipped_cells"):
+            from leakdeflator.core.audit import skipped_sentence
+
+            paragraphs.append(skipped_sentence(script["skipped_cells"]))
         if not rows:
             paragraphs.append("No leak was found in the code.")
         if script["only_in_the_data"]:

@@ -422,3 +422,145 @@ print(LogisticRegression().fit(X_train, y_train).score(X_test, y_test))
     findings = check_text(text, strict=True)
     assert {f.rule for f in findings if f.level == "found"} == {"S1"}
     assert not [f for f in findings if f.rule == "S13"]       # row[1:] did not count as a cut by position
+
+
+# ---- a notebook with a cell that is not Python, and steps that learn only the names of categories
+
+def write_notebook(path, cells) -> None:
+    path.write_text(json.dumps({"cells": [{"cell_type": "code", "source": c} for c in cells], "nbformat": 4}))
+
+
+LEAKY_CELLS = ["import pandas as pd\nfrom sklearn.linear_model import LogisticRegression\n"
+               "from sklearn.model_selection import train_test_split\nfrom sklearn.preprocessing import StandardScaler\n"
+               "data = pd.read_csv('data.csv')\nX, y = data.drop(columns=['y']), data['y']",
+               "X = StandardScaler().fit_transform(X)\nX_train, X_test, y_train, y_test = train_test_split(X, y)",
+               "print(LogisticRegression().fit(X_train, y_train).score(X_test, y_test))"]
+
+
+def test_a_cell_that_is_not_python_is_skipped_and_the_rest_is_read(tmp_path):
+    notebook = tmp_path / "work.ipynb"
+    write_notebook(notebook, [LEAKY_CELLS[0], "%%bash\nls -la | head", LEAKY_CELLS[1], "df.head(\n", LEAKY_CELLS[2]])
+    source = read(notebook)
+    assert source.skipped == [2, 4]
+    (found,) = check(notebook)
+    assert found.rule == "S1" and source.where(found.line) == "cell 3, line 1"     # the numbering stays the notebook's
+
+
+def test_a_cell_that_was_pasted_with_an_indent_is_still_read(tmp_path):
+    notebook = tmp_path / "work.ipynb"
+    indented = "\n".join("    " + line for line in LEAKY_CELLS[1].splitlines())
+    write_notebook(notebook, [LEAKY_CELLS[0], indented, LEAKY_CELLS[2]])
+    assert read(notebook).skipped == []
+    assert [f.rule for f in check(notebook)] == ["S1"]
+
+
+def test_a_notebook_with_no_readable_cell_is_an_error(tmp_path):
+    notebook = tmp_path / "work.ipynb"
+    write_notebook(notebook, ["this is ! not python", "neither ( is this"])
+    with pytest.raises(InputError, match="No code cell"):
+        read(notebook)
+
+
+def test_a_python_file_with_an_error_is_still_refused(tmp_path):
+    script = tmp_path / "work.py"
+    script.write_text("x = (1,\n")
+    with pytest.raises(InputError, match="not valid Python"):
+        check(script)
+
+
+def test_an_audit_says_which_cells_it_skipped(tmp_path):
+    data = example_data()
+    data["split"] = ["train"] * 450 + ["test"] * 150
+    data.to_csv(tmp_path / "data.csv", index=False)
+    write_notebook(tmp_path / "work.ipynb", [LEAKY_CELLS[0], "!pip install something\nthis line is not python",
+                                             LEAKY_CELLS[1], LEAKY_CELLS[2]])
+    audit = Audit.from_files(tmp_path / "data.csv", split="split", target="y", script=tmp_path / "work.ipynb")
+    audit.detect()
+    result = audit.quantify(n_boot=0, n_repeats=0, measure_script=False)
+    assert result.script["skipped_cells"] == [2]
+    assert "Cell 2 is not valid Python and was skipped." in result.summary()
+    assert any(f["rule"] == "S1" for f in result.script["findings"])
+
+
+ENCODED = """
+import pandas as pd
+from sklearn.linear_model import LogisticRegression
+from sklearn.model_selection import train_test_split
+from sklearn.preprocessing import {encoder}
+data = pd.read_csv("data.csv")
+data["city"] = {encoder}().fit_transform(data[["city"]])
+X_train, X_test, y_train, y_test = train_test_split(data.drop(columns=["y"]), data["y"])
+print(LogisticRegression().fit(X_train, y_train).score(X_test, y_test))
+"""
+
+
+@pytest.mark.parametrize("encoder", ["LabelEncoder", "OrdinalEncoder", "OneHotEncoder"])
+def test_a_step_that_learns_only_category_names_is_possible_not_found(encoder):
+    (found,) = [f for f in check_text(ENCODED.format(encoder=encoder), strict=True) if f.rule == "S1"]
+    assert found.level == "possible"
+    assert "only the names of the categories" in found.message
+
+
+def test_a_scaler_is_still_found():
+    (found,) = [f for f in check_text(ENCODED.format(encoder="StandardScaler"), strict=True) if f.rule == "S1"]
+    assert found.level == "found"
+
+
+# ---- scoring the reader did not see: networks, and accuracy worked out by hand
+
+NETWORK = """
+from keras.callbacks import EarlyStopping
+from keras.datasets import mnist
+from keras.layers import Dense
+from keras.models import Sequential
+(x_train, y_train), (x_test, y_test) = mnist.load_data()
+model = Sequential()
+model.add(Dense(10, activation="softmax"))
+model.compile(optimizer="adam", loss="sparse_categorical_crossentropy", metrics=["accuracy"])
+model.fit(x_train, y_train, epochs=20, validation_data=(x_test, y_test){callbacks})
+print(model.evaluate(x_test, y_test))
+"""
+
+
+def test_test_rows_given_to_a_network_as_validation_data():
+    (watched,) = [f for f in check_text(NETWORK.format(callbacks=""), strict=True) if f.rule == "S11"]
+    assert watched.level == "possible" and "validation_data" in watched.message
+    stopping = NETWORK.format(callbacks=", callbacks=[EarlyStopping(patience=2)]")
+    (decides,) = [f for f in check_text(stopping, strict=True) if f.rule == "S11"]
+    assert decides.level == "found" and decides.line == watched.line
+
+
+def test_a_validation_part_of_the_training_rows_is_fine_for_a_network():
+    text = NETWORK.format(callbacks="").replace("validation_data=(x_test, y_test)", "validation_split=0.2")
+    assert not [f for f in check_text(text, strict=True) if f.rule == "S11"]
+
+
+def test_accuracy_worked_out_by_hand_is_a_score():
+    text = """
+import numpy as np
+import pandas as pd
+from sklearn.neighbors import KNeighborsClassifier
+from sklearn.model_selection import train_test_split
+data = pd.read_csv("data.csv")
+X_train, X_test, y_train, y_test = train_test_split(data.drop(columns=["y"]), data["y"])
+best = 0
+for k in range(1, 30):
+    predicted = KNeighborsClassifier(n_neighbors=k).fit(X_train, y_train).predict(X_test)
+    accuracy = np.mean(predicted == y_test)
+    best = max(best, accuracy)
+print(best)
+"""
+    assert rules_found(text) == {"S11"}
+
+
+def test_a_single_score_worked_out_by_hand_is_no_leak():
+    text = """
+import pandas as pd
+from sklearn.neighbors import KNeighborsClassifier
+from sklearn.model_selection import train_test_split
+data = pd.read_csv("data.csv")
+X_train, X_test, y_train, y_test = train_test_split(data.drop(columns=["y"]), data["y"])
+predicted = KNeighborsClassifier().fit(X_train, y_train).predict(X_test)
+print((predicted == y_test).mean())
+"""
+    assert check_text(text, strict=True) == []

@@ -176,7 +176,7 @@ can also be checked on its own, with no data: `python -m leakdeflator.script tra
 
 | Rule | Leak in the code |
 | --- | --- |
-| S1 | A scaler, imputer, encoder or PCA fitted before the split |
+| S1 | A scaler, imputer, vectorizer or PCA fitted before the split (an encoder that learns only category names: possible) |
 | S2 | Feature selection before the split |
 | S3 | Preprocessing fitted once, then cross-validation |
 | S4 | Oversampling or undersampling before the split, or outside the cross-validation pipeline |
@@ -224,7 +224,8 @@ interval:
 Script findings are reported, not fixed: the fix is in your code, and LeakDeflator does not change it. They
 take no share of the inflation. Pipelines, cross-validation helpers, fold loops, helper functions in the same
 file and hand-made splits (by mask, by position, by date) are followed. Code spread over several files, deep
-learning data loaders and R scripts are not.
+learning data loaders and R scripts are not. In a notebook, a cell that is not Python (shell commands,
+another language, half-written code) is skipped, and the result says which cells were.
 
 ## Benchmark
 
