@@ -335,15 +335,16 @@ def test_a_feature_the_target_follows_is_not_an_encoding(kind, seed):
 
 
 def test_an_encoding_with_few_distinct_values_is_found():
-    # Categories of three or four rows and a rare outcome: the averages are 0, 1/4, 1/3, 1/2 and little else.
+    # Categories of three to five rows and a rare outcome: the averages are 0, 1/5, 1/4, 1/3, 1/2 and little else.
     rng = np.random.default_rng(1)
-    category = pd.Series(rng.permutation(np.concatenate([np.repeat(np.arange(80), 3), np.repeat(np.arange(80, 150), 4)])))
+    sizes = np.repeat([3, 4, 5], 50)
+    category = pd.Series(rng.permutation(np.repeat(np.arange(len(sizes)), sizes)))
     n = len(category)
     data = pd.DataFrame(rng.normal(size=(n, 4)), columns=list("abcd"))
     data["y"] = (rng.uniform(size=n) < 0.16).astype(int)
     split = np.where(rng.uniform(size=n) < 0.75, "train", "test")
     data["rate"] = data["y"].groupby(category).transform("mean")
-    assert data["rate"].nunique() <= 8
+    assert data["rate"].nunique() <= 11             # the first rule asked for ten groups besides 0 and 1
     finding = TargetEncodingDetector().detect(state_of(data, split))
     assert finding.details["flagged"] == ["rate"]
 
@@ -362,3 +363,16 @@ def test_an_encoding_is_not_read_as_repeated_measurements():
         findings = {f.leak_type: f for f in audit.detect()}
         assert not findings["hidden_groups"].detected
         assert findings["target_encoding"].detected == (rows == "all")
+
+
+def test_one_large_group_cannot_carry_the_match():
+    # A count that is 0 for most rows (an edge pixel) and a 0/1 target: the zeros "match" their
+    # group mean within the whole-number step, and no other value does.
+    rng = np.random.default_rng(2)
+    n = 1500
+    data = pd.DataFrame(rng.normal(size=(n, 3)), columns=list("abc"))
+    data["pixel"] = np.where(rng.uniform(size=n) < 0.96, 0, rng.integers(1, 17, n))
+    data["y"] = rng.integers(0, 10, n)
+    split = np.where(rng.uniform(size=n) < 0.75, "train", "test")
+    finding = TargetEncodingDetector().detect(state_of(data, split))
+    assert not finding.detected and finding.details["built_correctly"] == []

@@ -323,6 +323,10 @@ class HiddenGroupDetector(GroupLeakageDetector):
         self.min_groups = min_groups
         self.max_candidates = max_candidates
         self.max_rows = max_rows
+        # Columns left out when rows are compared. The audit puts target encodings here: rows of one
+        # category share the encoded value because it was computed from the category, not because the
+        # same entity was measured twice.
+        self.ignore: frozenset = frozenset()
         self._cache = {}
 
     @staticmethod
@@ -399,12 +403,12 @@ class HiddenGroupDetector(GroupLeakageDetector):
 
     def search(self, state: AuditState) -> dict | None:
         """Find the best hidden ID: its columns, lift and number of groups (or None)."""
-        cache_key = (id(state.data), state.seed)
+        cache_key = (id(state.data), state.seed, self.ignore)
         if cache_key in self._cache:
             return self._cache[cache_key]
 
         candidates = self._candidates(state)
-        others = [c for c in state.feature_columns if c not in candidates]
+        others = [c for c in state.feature_columns if c not in candidates and c not in self.ignore]
         numeric = state.data[others].select_dtypes(include="number")
         if not candidates or numeric.shape[1] == 0:
             self._cache[cache_key] = None
@@ -1008,6 +1012,16 @@ class TargetEncodingDetector(Detector):
     compared, so a plain copy of the target (a proxy) is not taken for an encoding. The
     comparison allows for the precision the file was saved with.
 
+    A feature the target simply follows (last year's count, a calibrated risk score) also
+    matches its group means, but it matches them with or without the test rows. So three
+    things are asked: the all-rows means reproduce at least `min_match` of the rows; at
+    least `min_groups` groups are reproduced, so one large group cannot carry the match;
+    and of those groups, the training-rows means reproduce fewer than `max_other_match`,
+    so the test labels must have changed the column. That last share is counted in groups
+    because averages of a 0/1 target are simple fractions, and a large group can equal its
+    training mean by coincidence. The same rule, turned round, recognises an encoding
+    built correctly.
+
     The fix rebuilds the column from training rows: test rows get their category's
     training mean, training rows an out-of-fold value. That needs the category column,
     which is searched among the other columns. When the file no longer has it, the
@@ -1021,8 +1035,10 @@ class TargetEncodingDetector(Detector):
     kind = "feature_fix"
     supports_filter = False
 
-    def __init__(self, min_match: float = 0.95, min_groups: int = 10, n_folds: int = 5) -> None:
+    def __init__(self, min_match: float = 0.95, max_other_match: float = 0.5, min_groups: int = 5,
+                 n_folds: int = 5) -> None:
         self.min_match = min_match
+        self.max_other_match = max_other_match
         self.min_groups = min_groups
         self.n_folds = n_folds
         self.columns: dict | None = None
@@ -1061,16 +1077,22 @@ class TargetEncodingDetector(Detector):
         if varies.sum() < self.min_groups:
             return None
 
-        all_mean, _ = self.group_means(codes, t, rows, n)
+        all_mean, counts = self.group_means(codes, t, rows, n)
         train_mean, train_count = self.group_means(codes, t, train, n)
-        compared = rows[varies[codes[rows]]]
-        g = codes[compared]
-        match_all = np.abs(f[compared] - all_mean[g]) <= tol
         prior = t[train].mean()
         with np.errstate(invalid="ignore"):
-            match_train = (train_count[g] > 0) & (np.abs(f[compared] - train_mean[g]) <= tol)
-        match_train |= np.abs(f[compared] - prior) <= tol
-        return {"match_all_rows": float(match_all.mean()), "match_training_rows": float(match_train.mean()),
+            by_all = varies & (np.abs(uniques - all_mean) <= tol)
+            by_train = varies & (((train_count > 0) & (np.abs(uniques - train_mean) <= tol))
+                                 | (np.abs(uniques - prior) <= tol))
+        size = counts[varies].sum()
+
+        def among(matched: np.ndarray, other: np.ndarray) -> float:
+            return float(other[matched].mean()) if matched.any() else 1.0
+
+        return {"match_all_rows": float(counts[by_all].sum() / size),
+                "match_training_rows": float(counts[by_train].sum() / size),
+                "groups_matching_all_rows": int(by_all.sum()), "groups_matching_training_rows": int(by_train.sum()),
+                "training_match_among_all": among(by_all, by_train), "all_match_among_training": among(by_train, by_all),
                 "n_groups": int(n)}
 
     def source_column(self, col: str, f: np.ndarray, t: np.ndarray, state: AuditState, tol: float) -> str | None:
@@ -1105,12 +1127,16 @@ class TargetEncodingDetector(Detector):
                 result = self.fingerprint(f, t, state, tol)
                 if result is None:
                     continue
-                if result["match_all_rows"] >= self.min_match and result["match_all_rows"] > result["match_training_rows"]:
+                if (result["match_all_rows"] >= self.min_match
+                        and result["groups_matching_all_rows"] >= self.min_groups
+                        and result["training_match_among_all"] < self.max_other_match):
                     result["encodes"] = encoded_class
                     result["source"] = self.source_column(col, f, t, state, tol)
                     leaky[col] = result
                     break
-                if result["match_training_rows"] >= self.min_match and result["match_training_rows"] > result["match_all_rows"]:
+                if (result["match_training_rows"] >= self.min_match
+                        and result["groups_matching_training_rows"] >= self.min_groups
+                        and result["all_match_among_training"] < self.max_other_match):
                     correct.append(col)
                     break
         return leaky, correct

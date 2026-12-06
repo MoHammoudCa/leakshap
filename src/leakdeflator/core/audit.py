@@ -484,10 +484,16 @@ class Audit:
         # A column gets one explanation. These run in order, and each leaves out the columns
         # an earlier one claimed: an encoding, then an identifier, then emptiness, then a proxy.
         # In reviewer-filter they are flagged for the side check; they cannot join the game there.
-        detectors += [TargetEncodingDetector(), IdLeakageDetector(confirmed=[]),
+        encoding = TargetEncodingDetector()
+        detectors += [encoding, IdLeakageDetector(confirmed=[]),
                       MissingnessProxyDetector(confirmed=[]), TargetProxyDetector(confirmed=[])]
         for detector in detectors:
             detector.task = self.task
+
+        # The encoding check runs first: an encoded column is the same for every row of a category,
+        # and the hidden-group check must not read that as one entity measured several times.
+        encoded = encoding.detect(self.state)
+        derived = frozenset(encoded.details["flagged"]) | frozenset(encoded.details["built_correctly"])
 
         self.detectors = {d.leak_type: d for d in detectors}
         self.findings = {}
@@ -495,7 +501,9 @@ class Audit:
         for detector in detectors:
             if isinstance(detector, ColumnDropDetector):
                 detector.exclude = frozenset(claimed)
-            finding = detector.detect(self.state)
+            if isinstance(detector, HiddenGroupDetector):
+                detector.ignore = derived
+            finding = encoded if detector is encoding else detector.detect(self.state)
             self.findings[detector.leak_type] = finding
             if detector.leak_type in COLUMN_LEAKS:
                 claimed.update(finding.details["flagged"])
