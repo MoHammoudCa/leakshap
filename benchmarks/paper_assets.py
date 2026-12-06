@@ -8,6 +8,7 @@ Nothing here is edited by hand: when the final paper run replaces the results, t
 
 | Asset | Content | Source |
 | --- | --- | --- |
+| F1 | architecture (from docs/images/architecture.svg) | drawn by hand |
 | T1 | leakage taxonomy x tools | comparison/comparison_runs.csv + documented capabilities |
 | T2 | detection by each tool on planted data and generated scripts | comparison/comparison_runs.csv |
 | T3 | LeakBench detection and recovery of the true inflation | leakbench_runs.csv |
@@ -18,6 +19,8 @@ Nothing here is edited by hand: when the final paper run replaces the results, t
 from __future__ import annotations
 
 import argparse
+import shutil
+import subprocess
 import sys
 from pathlib import Path
 
@@ -247,6 +250,19 @@ def figure_recovery(results: Path, out: Path) -> list[Path]:
     return paths
 
 
+def figure_architecture(out: Path) -> list[Path]:
+    """The architecture diagram is drawn by hand as SVG (docs/images/architecture.svg); here it is converted for
+    the manuscript when rsvg-convert is installed."""
+    svg = HERE.parent / "docs" / "images" / "architecture.svg"
+    tool = shutil.which("rsvg-convert")
+    if tool is None or not svg.exists():
+        return []
+    paths = [out / "F1_architecture.pdf", out / "F1_architecture.png"]
+    subprocess.run([tool, "-f", "pdf", "-o", str(paths[0]), str(svg)], check=True)
+    subprocess.run([tool, "-w", "2020", "-o", str(paths[1]), str(svg)], check=True)
+    return paths
+
+
 # --------------------------------------------------------------------------------------------- build
 INDEX = """# Paper assets
 
@@ -255,6 +271,8 @@ rebuild them after a new paper run.
 
 | File | Content | Source |
 | --- | --- | --- |
+| F1_architecture (.pdf, .png) | How LeakDeflator works, from inputs to the report (built only where rsvg-convert is installed) | docs/images/architecture.svg |
+| F2 (in docs/images/) | Screenshots of the desktop window on the Parkinson's example | docs/make_screenshots.py |
 | T1_taxonomy (.md, .tex) | Kapoor & Narayanan's leakage types, plus test-set reuse, against each tool | comparison/comparison_runs.csv and the tools' documentation |
 | T2_comparison (.md, .tex) | Detection by each tool on planted data and generated scripts; false alarms | comparison/comparison_runs.csv |
 | T3_leakbench (.md, .tex) | LeakBench detection, and recovery of the true inflation with interval coverage | leakbench_runs.csv |
@@ -280,6 +298,7 @@ def build(results: Path, out: Path) -> list[Path]:
             path = out / f"{stem}{suffix}"
             path.write_text(text, encoding="utf-8")
             written.append(path)
+    written += figure_architecture(out)
     written += figure_detection(results, out)
     written += figure_oversampling(results, out)
     written += figure_recovery(results, out)
