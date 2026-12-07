@@ -3,6 +3,12 @@
 ## [Unreleased]
 
 ### Changed
+- Target proxy check, numeric targets: a feature that scores at least 0.50 on its own is compared with the
+  full model even when the full model is below the 0.80 gate, and is flagged for review when all the
+  features together do no better than it does alone (`alone_min`; `None` switches it off). This finds a
+  proxy behind a weak honest model. On Parkinson's, development seeds 0 to 9, the planted proxy is found
+  in 30 of 30 runs with one (13 before), no genuine column is flagged, and diabetes is unchanged.
+  Classification is untouched. The value 0.50 is provisional until the other regression datasets are checked.
 - Script check: `LabelEncoder`, `OrdinalEncoder`, `OneHotEncoder` and the label binarizers fitted before
   the split are a possible leak (S1), no longer a found one. They learn only which categories exist.
 - The README's benchmark section gives LeakBench's 10-dataset results and the tool comparison, and links to
@@ -136,6 +142,10 @@
   or `PCA` stand in for the script's step, and a step with no stand-in is reported as not measured. With the
   default tree model the result says that scaling cannot show. `quantify(measure_script=False)` skips it.
   Script findings for S1 to S3 now carry the name of the step (`ScriptFinding.step`).
+- LeakBench: `leakbench_summary.md` reports runs where every planted leak was found apart from runs with a
+  miss (on the paper run: 738 runs at a median error of 0.002 and 93.5% coverage, 142 runs at 0.046 and
+  34.5%), with one definition shared with the paper tables. Every run also records how many planted rows
+  each row check found and what a planted proxy scores alone, with the other features and without it.
 - `python -m leakdeflator.script train.py` checks a script on its own.
 - 84 test scripts for the script checks (`benchmarks/compare/script_cases.py`): each leak as a leaky script,
   a clean twin and clean scripts written in unusual ways, all of them run by the tests.
