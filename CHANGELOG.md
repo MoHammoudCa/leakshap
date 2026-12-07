@@ -6,9 +6,11 @@
 - Target proxy check, numeric targets: a feature that scores at least 0.50 on its own is compared with the
   full model even when the full model is below the 0.80 gate, and is flagged for review when all the
   features together do no better than it does alone (`alone_min`; `None` switches it off). This finds a
-  proxy behind a weak honest model. On Parkinson's, development seeds 0 to 9, the planted proxy is found
-  in 30 of 30 runs with one (13 before), no genuine column is flagged, and diabetes is unchanged.
-  Classification is untouched. The value 0.50 is provisional until the other regression datasets are checked.
+  proxy behind a weak honest model. On the development seeds 0 to 9 the planted strong proxy is found in
+  30 of 30 runs on Parkinson's (13 before) and 18 of 20 on Appliances (5 before); Abalone gains its two
+  misses, Bike and diabetes are unchanged, Bike's natural proxies are still flagged, and no genuine column
+  is flagged on any of the five regression datasets. Classification is untouched. These are development
+  results; the judged run is still to come.
 - Script check: `LabelEncoder`, `OrdinalEncoder`, `OneHotEncoder` and the label binarizers fitted before
   the split are a possible leak (S1), no longer a found one. They learn only which categories exist.
 - The README's benchmark section gives LeakBench's 10-dataset results and the tool comparison, and links to
