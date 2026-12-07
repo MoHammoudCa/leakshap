@@ -3,6 +3,20 @@
 ## [Unreleased]
 
 ### Changed
+- Near-copy check: the bar is 0.10 of the usual distance between training rows when the data has at least
+  six numeric features, and stays at 0.05 with fewer. At 0.05 the check found 10% of the copies LeakBench
+  plants in Abalone and 17% in Bike, because noise of 1% of each feature's spread is a larger share of the
+  usual distance when there are few features. On the development seeds 0 to 9 the new bar finds 83% and 97%,
+  the median recovery error on the near-copy scenario goes from 0.085 to 0.025 on Abalone and from 0.030 to
+  0.000 on Bike, Parkinson's goes from 97.5% to all of them, the other six datasets were already complete,
+  and no ordinary row is newly flagged in the clean or the near-copy runs. Six features is where simulated
+  data with nothing planted stopped being flagged at 0.10 (0 to 1% of datasets with five features, up to
+  38% with three). `Audit.detect(near_ratio=...)` and `NearDuplicateDetector(ratio=...)` still take a bar
+  by hand; left out, the audit settles the bar once on the data as given, keeps it in `settings`, and
+  `reproduce.py` passes it, so audits saved before this change are still repeated at 0.05. With one or two
+  numeric features a finding now says that unrelated rows are often this close by chance. These are
+  development results on stand-in copies of the UCI files; the judged run is still to come, and HAR was
+  not checked.
 - Target proxy check, numeric targets: a feature that scores at least 0.50 on its own is compared with the
   full model even when the full model is below the 0.80 gate, and is flagged for review when all the
   features together do no better than it does alone (`alone_min`; `None` switches it off). This finds a
