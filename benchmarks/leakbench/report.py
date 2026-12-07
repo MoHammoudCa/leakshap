@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import pandas as pd
 
-from .run import LEAK_NAMES, NEW_LEAK_LEVELS, NEW_LEAK_NAMES, PROXY_NOISE
+from .run import LEAK_NAMES, NEAR_NOISE_LEVELS, NEW_LEAK_LEVELS, NEW_LEAK_NAMES, PROXY_NOISE
 
 CONTROLS = {"id": "record numbers in random order", "missing": "cells emptied at random",
             "tenc": "an encoding computed from training rows only"}
@@ -154,6 +154,26 @@ def new_leak_tables(runs: pd.DataFrame, sweep: pd.DataFrame | None) -> list[str]
     return lines
 
 
+def near_sweep_table(sweep: pd.DataFrame | None) -> list[str]:
+    """The share of planted near copies found at each noise level, rows pooled over the seeds."""
+    if sweep is None or not len(sweep):
+        return []
+    levels = [level for level in NEAR_NOISE_LEVELS if level in set(sweep["noise"])]
+    totals = sweep.groupby(["dataset", "noise"], sort=False)[["planted", "found"]].sum()
+    share = (totals["found"] / totals["planted"]).unstack()
+    lines = ["", "## Near copies found as their noise grows", "",
+             "Noise as a share of each numeric feature's spread. The share of planted copies found, over all "
+             "seeds.", "",
+             "| Dataset | " + " | ".join(str(level) for level in levels) + " |", "| --- |" + " --- |" * len(levels)]
+    lines += [f"| {dataset} | " + " | ".join(f"{r[level]:.0%}" for level in levels) + " |"
+              for dataset, r in share.iterrows()]
+    other = int(sweep["other"].sum())
+    runs = int((sweep["other"] > 0).sum())
+    lines += ["", f"{other} ordinary row{'' if other == 1 else 's'} flagged as a near copy, in {runs} of "
+                  f"{len(sweep)} sweep runs."]
+    return lines
+
+
 def interaction_table(runs: pd.DataFrame) -> list[str]:
     """True vs estimated interaction between the natural leak and a planted one.
 
@@ -186,7 +206,8 @@ def interaction_table(runs: pd.DataFrame) -> list[str]:
     return lines
 
 
-def summarise(runs: pd.DataFrame, sweep: pd.DataFrame | None = None, new_sweep: pd.DataFrame | None = None) -> str:
+def summarise(runs: pd.DataFrame, sweep: pd.DataFrame | None = None, new_sweep: pd.DataFrame | None = None,
+              near_sweep: pd.DataFrame | None = None) -> str:
     if "variant" not in runs.columns:
         runs = runs.assign(variant="clean")
     all_runs = runs
@@ -261,5 +282,6 @@ def summarise(runs: pd.DataFrame, sweep: pd.DataFrame | None = None, new_sweep: 
         table = sweep.groupby(["dataset", "noise"])["detected"].mean().unstack()
         for dataset, r in table.iterrows():
             lines.append(f"| {dataset} | " + " | ".join(f"{v:.0%}" for v in r) + " |")
+    lines += near_sweep_table(near_sweep)
     lines += ["", f"Median run time {all_runs['seconds'].median():.1f} s, at most {all_runs['model_fits'].max()} model fits per audit."]
     return "\n".join(lines)

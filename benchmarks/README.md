@@ -127,6 +127,10 @@ matches are enough to pass its threshold. This is separate from the new checks a
 - **Order dependence.** For every order of applying the fixes one at a time, each leak's credit is recorded. The
   largest change, as a share of the total inflation, shows how much a one-at-a-time report depends on the order.
 - **Proxy sensitivity.** How often a planted proxy is found as its noise grows.
+- **Near-copy sensitivity.** A configuration with `near_sweep` set plants the same near copies at six
+  noise levels, from 0.5% to 10% of each feature's spread (the scenarios use 1%), and records the planted
+  rows found and the ordinary rows flagged at each (`leakbench_near_sweep.csv`, and a table in the
+  summary). The paper configuration does not have it, so its results folder is unchanged.
 
 Results: `results/paper/leakbench_summary.md`, every run in `leakbench_runs.csv`, the proxy sweep in
 `leakbench_proxy_sweep.csv`, the clean-base checks in `clean_base_checks.md` and `.csv`, and `environment.json`.

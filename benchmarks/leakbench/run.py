@@ -180,6 +180,28 @@ def proxy_sweep(dataset: str, seeds) -> list[dict]:
     return rows
 
 
+# The planted near copies have noise of 1% of each feature's spread. The sweep goes from half of that to
+# ten times as much. The levels were set before any sweep was run.
+NEAR_NOISE_LEVELS = [0.005, 0.01, 0.02, 0.03, 0.05, 0.1]
+
+
+def near_sweep(dataset: str, seeds) -> list[dict]:
+    """Planted near copies found and ordinary rows flagged as the copies' noise grows (detection only)."""
+    rows = []
+    for noise in NEAR_NOISE_LEVELS:
+        for seed in seeds:
+            built = build(dataset, {"near": "high"}, seed, near_noise=noise)
+            audit = Audit.from_files(built.data, split=built.split, target=TARGET, group_col=built.group_col,
+                                     time_col=built.time_col, seed=seed, task=built.task)
+            finding = {f.leak_type: f for f in audit.detect()}["near_duplicates"]
+            planted = set(built.planted_rows["near"])
+            flagged = {int(r) for r in finding.details.get("test_rows", [])}
+            rows.append({"dataset": dataset, "noise": noise, "seed": seed, "planted": len(planted),
+                         "found": len(flagged & planted), "other": len(flagged - planted),
+                         "bar": finding.details.get("ratio", np.nan)})
+    return rows
+
+
 def new_leak_sweep(dataset: str, seeds) -> list[dict]:
     """How often each new leak is flagged as it gets weaker (detection only, no re-scoring)."""
     rows = []
