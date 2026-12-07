@@ -66,6 +66,11 @@ CONFIGS = {
                   "new_leaks": True},
     "new_leaks_dev": {"datasets": NAMES, "seeds": 5, "n_boot": 200, "new_leaks": True},
     "new_leaks_quick": {"datasets": ["synthetic"], "seeds": 2, "n_boot": 50, "new_leaks": True},
+    # The near-copy bar and the regression proxy rule were set on seeds 0 to 9, the seeds of "paper".
+    # "detection" is the paper configuration on seeds 200 to 209, which no rule was set on, plus the
+    # noise sweep of the near copies.
+    "detection": {"datasets": NAMES, "first_seed": 200, "seeds": 10, "n_boot": 500, "n_repeats": 5, "sweep": True,
+                  "interactions": True, "checks": True, "near_sweep": True},
 }
 
 

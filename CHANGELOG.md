@@ -162,6 +162,15 @@
   miss (on the paper run: 738 runs at a median error of 0.002 and 93.5% coverage, 142 runs at 0.046 and
   34.5%), with one definition shared with the paper tables. Every run also records how many planted rows
   each row check found and what a planted proxy scores alone, with the other features and without it.
+- LeakBench: a noise sweep of the planted near copies (`near_sweep`, `leakbench_near_sweep.csv`, a table in
+  the summary). The same copies are planted at six noise levels from 0.5% to 10% of each feature's spread,
+  and the planted rows found and ordinary rows flagged are counted at each. On the development seeds 0 to 9
+  every copy is found at 0.5%; at the 1% the scenarios use, all but Abalone (83%) and Bike (97%); at 2%
+  Abalone and Bike fall to 10% and 17%; at 5% between 0% and 79% depending on the dataset; at 10% none. The
+  only ordinary row flagged is one Abalone row that the old bar flagged too.
+- LeakBench: the configuration `detection`, the paper configuration on seeds 200 to 209 plus the noise
+  sweep. The near-copy bar and the regression proxy rule were set on seeds 0 to 9; this is where they are
+  judged. Not run yet: it needs the official UCI files.
 - `python -m leakdeflator.script train.py` checks a script on its own.
 - 84 test scripts for the script checks (`benchmarks/compare/script_cases.py`): each leak as a leaky script,
   a clean twin and clean scripts written in unusual ways, all of them run by the tests.

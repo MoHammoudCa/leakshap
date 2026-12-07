@@ -85,3 +85,18 @@ def test_the_paper_configuration_is_left_alone(tmp_path):
     assert not leakbench.CONFIGS["paper"].get("near_sweep")
     engine.run_config("tiny", out=tmp_path, echo=quiet, overrides={"seeds": 1, "n_boot": 0})
     assert not (tmp_path / "leakbench_near_sweep.csv").exists()
+
+
+def test_the_judged_configuration_is_the_paper_run_on_seeds_nothing_was_set_on():
+    """The near-copy bar and the regression proxy rule were set on seeds 0 to 9. They are judged on 200 to 209."""
+    judged, paper = leakbench.CONFIGS["detection"], leakbench.CONFIGS["paper"]
+    assert list(leakbench.configs.seeds(judged)) == list(range(200, 210))
+    assert judged["near_sweep"]
+    same = {k: v for k, v in judged.items() if k not in ("first_seed", "near_sweep")}
+    assert same == paper                                       # the same datasets, scenarios and settings
+    def first_seed_scenarios(config):
+        first = leakbench.configs.seeds(config)[0]
+        return [(dataset, leakbench.configs.scenario_name(leaks), natural)
+                for dataset, leaks, seed, natural in leakbench.tasks(config | {"datasets": ["synthetic"]}) if seed == first]
+
+    assert first_seed_scenarios(judged) == first_seed_scenarios(paper)
