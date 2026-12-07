@@ -107,3 +107,15 @@ def test_an_audit_saved_before_the_change_is_reproduced_with_its_own_bar():
 def test_the_bar_must_be_a_share(ratio):
     with pytest.raises(ValueError):
         NearDuplicateDetector(ratio=ratio)
+
+
+def test_the_bar_does_not_move_when_a_later_step_drops_a_column():
+    """Removing a proxy column leaves five features; the near-copy fix must still remove the rows it reported."""
+    state, planted = with_copies_at(0.08)
+    split = np.where(np.isin(np.arange(len(state.data)), state.train_idx), "train", "test")
+    audit = Audit.from_files(state.data, split=list(split), target="y")
+    audit.detect()
+    detector = audit.detectors["near_duplicates"]
+    fewer = AuditState(state.data.drop(columns="f5"), "y", state.train_idx, state.test_idx)
+    assert detector.ratio_for(fewer) == 0.10
+    assert NearDuplicateDetector().ratio_for(fewer) == 0.05

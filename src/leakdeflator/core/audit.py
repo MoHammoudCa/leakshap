@@ -510,9 +510,14 @@ class Audit:
         """"predictions" when a predictions file was given (no retraining), else "retrain"."""
         return "predictions" if self.predictions is not None else "retrain"
 
-    def detect(self, near_ratio: float = 0.05, temporal_gap: float = 0.0, batch_col=None,
+    def detect(self, near_ratio: float | None = None, temporal_gap: float = 0.0, batch_col=None,
                date_format: str | None = None) -> list:
         """Run every detector that applies. No model is trained here.
+
+        `near_ratio` is how close a test row must be to a training row to count as a near
+        copy, as a share of the usual distance between training rows. Left out, it is 0.10
+        with six or more numeric features and 0.05 with fewer; the one used is kept in
+        `settings`, so a saved audit is repeated with the same bar.
 
         `batch_col` (a site, plate or study column) adds a confounding check that is
         reported but not fixed. `date_format` (such as "%d/%m/%Y") says how the time
@@ -521,7 +526,11 @@ class Audit:
         """
         if batch_col is not None and batch_col not in self.state.data.columns:
             raise InputError(f"The batch column '{batch_col}' is not in the data.")
-        detectors = [ExactDuplicateDetector(), NearDuplicateDetector(ratio=near_ratio)]
+        # The bar is settled once, on the data as given. Later steps drop columns, and the
+        # near-copy fix must keep removing the rows that were reported here.
+        near = NearDuplicateDetector(ratio=near_ratio)
+        near.ratio = near.ratio_for(self.state)
+        detectors = [ExactDuplicateDetector(), near]
         if self.state.group_col:
             detectors.append(GroupLeakageDetector())
         else:
@@ -558,7 +567,7 @@ class Audit:
                 claimed.update(finding.details["flagged"])
         if batch_col is not None:
             self.findings["batch_confounding"] = batch_confounding(self.state, batch_col)
-        self.settings["near_ratio"] = near_ratio
+        self.settings["near_ratio"] = near.ratio
         self.settings["temporal_gap"] = temporal_gap
         self.settings["batch_col"] = batch_col
         self.settings["date_format"] = date_format

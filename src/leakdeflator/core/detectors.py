@@ -128,16 +128,33 @@ class NearDuplicateDetector(Detector):
     `ratio` times the median distance between neighbouring training rows.
     Numbers are standardised first, and rows are only compared with rows that have
     the same values in the text columns. Exact copies are left to ExactDuplicateDetector.
+
+    Left to itself the bar is 0.10 when there are at least six numeric features and 0.05
+    with fewer. With few features, unrelated rows land close to each other by chance: in
+    simulated data with nothing planted, 0.10 flagged a row in up to 38% of datasets with
+    three features and in none with six or more. A `ratio` given by hand is always used.
     """
 
     leak_type = "near_duplicates"
     kind = "test_filter"
 
-    def __init__(self, ratio: float = 0.05, max_reference_rows: int = 5000) -> None:
-        if not 0 < ratio < 1:
+    RATIO = 0.10           # the bar with enough numeric features
+    RATIO_FEW = 0.05       # the bar with fewer
+    MIN_FEATURES = 6       # "enough": from here on, 0.10 flagged no clean simulated dataset
+    WEAK_BELOW = 3         # with one or two features even 0.05 flags ordinary rows often
+
+    def __init__(self, ratio: float | None = None, max_reference_rows: int = 5000) -> None:
+        if ratio is not None and not 0 < ratio < 1:
             raise ValueError("ratio must be between 0 and 1.")
         self.ratio = ratio
         self.max_reference_rows = max_reference_rows
+
+    def ratio_for(self, state: AuditState) -> float:
+        """The bar used on this data: the one given, or the one that fits its number of features."""
+        if self.ratio is not None:
+            return self.ratio
+        numeric, _ = self._columns(state)
+        return self.RATIO if len(numeric) >= self.MIN_FEATURES else self.RATIO_FEW
 
     def _columns(self, state: AuditState) -> tuple[list[str], list[str]]:
         frame = state.data[state.feature_columns]
@@ -161,7 +178,7 @@ class NearDuplicateDetector(Detector):
         distances = distances[distances > 0]
         if len(distances) == 0:
             return None
-        return float(self.ratio * np.median(distances))
+        return float(self.ratio_for(state) * np.median(distances))
 
     def _scan(self, state: AuditState) -> tuple[np.ndarray, float | None, list[str]]:
         numeric, text = self._columns(state)
@@ -219,10 +236,17 @@ class NearDuplicateDetector(Detector):
         rows, threshold, numeric = self._scan(state)
         if not numeric:
             return self._no_leak("Skipped: there are no numeric feature columns to compare.")
-        details = {"test_rows": rows, "threshold": threshold, "columns": numeric, "ratio": self.ratio}
+        few = len(numeric) < self.WEAK_BELOW
+        details = {"test_rows": rows, "threshold": threshold, "columns": numeric,
+                   "ratio": self.ratio_for(state), "few_features": few}
         if len(rows) == 0:
             return self._no_leak("No test row is a near copy of a training row.", **details)
-        return self._found(rows, state, "{n} test rows ({share:.1%}) are near copies of training rows.", **details)
+        message = "{n} test rows ({share:.1%}) are near copies of training rows."
+        if few:
+            number = "one numeric feature" if len(numeric) == 1 else "two numeric features"
+            message += (f" The rows are compared on {number} only, where unrelated rows are often this close"
+                        " by chance: look at the rows before removing them.")
+        return self._found(rows, state, message, **details)
 
     def fix(self, state: AuditState) -> AuditState:
         return drop_test_rows(state, self.leaking_rows(state))
