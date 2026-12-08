@@ -28,3 +28,25 @@ def test_tk_check_matches_this_python():
         assert has_tk and tkinter
     except ImportError:
         assert not has_tk
+
+
+def test_missing_theme_library_is_only_a_note(monkeypatch, capsys):
+    import_tkinter()
+    opened = []
+    monkeypatch.setattr(entry, "missing_parts", lambda: (True, True))
+    monkeypatch.setattr(entry, "has_theme", lambda: False)
+    import leakdeflator.gui.app as app
+    monkeypatch.setattr(app, "run", lambda: opened.append(True))
+    assert entry.main() == 0
+    err = capsys.readouterr().err
+    assert opened and "sv-ttk" in err and "opens without it" in err
+
+
+def test_nothing_is_said_when_everything_is_installed(monkeypatch, capsys):
+    import_tkinter()
+    monkeypatch.setattr(entry, "missing_parts", lambda: (True, True))
+    monkeypatch.setattr(entry, "has_theme", lambda: True)
+    import leakdeflator.gui.app as app
+    monkeypatch.setattr(app, "run", lambda: None)
+    assert entry.main() == 0
+    assert capsys.readouterr().err == ""
