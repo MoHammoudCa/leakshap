@@ -5,8 +5,8 @@ the two ways LeakDeflator is used: auditing your own work, and reviewing someone
 
 | Folder | Case | Mode | What it shows | Run time |
 | --- | --- | --- | --- | --- |
-| [parkinsons](parkinsons/README.md) | Parkinson's telemonitoring (UCI): 5,875 voice recordings of 42 patients, split at random by row | Audit my own work | Group leakage (every patient on both sides) and a target proxy that hide each other: each fix alone changes R² a little, both together take it from 0.996 to below zero | about 10 s |
-| [ml_for_beginners](ml_for_beginners/README.md) | Microsoft's ML-For-Beginners cuisines lessons: SMOTE applied before the split, reported accuracy 0.80 | Review someone else's files | A review of a published number with the author's predictions, checked against the known synthetic rows: the verdict and the "no inflation" estimate are right, and the oversampling check meets its limit on 0/1 data | about 30 s |
+| [parkinsons](parkinsons/README.md) | Parkinson's telemonitoring (UCI): 5,875 voice recordings of 42 patients, split at random by row | Your own work | Group leakage (every patient on both sides) and a target proxy that hide each other: each fix alone changes R² a little, both together take it from 0.996 to below zero | about 10 s |
+| [ml_for_beginners](ml_for_beginners/README.md) | Microsoft's ML-For-Beginners cuisines lessons: SMOTE applied before the split, reported accuracy 0.80 | A review of someone else's result | A review of a published number with the author's predictions, checked against the known synthetic rows: the verdict and the "no inflation" estimate are right, and the oversampling check meets its limit on 0/1 data | about 30 s |
 
 ## Run an example
 

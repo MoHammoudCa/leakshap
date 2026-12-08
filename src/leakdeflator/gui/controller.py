@@ -568,10 +568,10 @@ def result_facts(result: AuditResult) -> list[tuple[str, str]]:
              ("Reported (paper)", head["reported"]),
              ("Reproduced from the predictions file", head["reproduced"]),
              ("Intervals", head["basis"] if result.interval is not None else "–"),
-             ("This split only", head["single"]),
+             ("This split only", _span(result.bootstrap.inflation_ci, True) if result.pooled is not None else "–"),
              ("No-skill score", head["chance"]),
              ("Corrected, without oversampling", head["without_oversampling"])]
-    return [(name, value) for name, value in facts if value != "–"]
+    return [(name, value) for name, value in facts if value not in ("–", "")]
 
 
 def share_bars(result: AuditResult) -> list[ShareBar]:

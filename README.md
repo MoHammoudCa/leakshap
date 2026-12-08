@@ -41,24 +41,27 @@ leakdeflator-gui              # or: python -m leakdeflator
 The window uses Tk, which comes with Python on Windows and macOS (python.org installers). On Linux you may
 need to add it first, for example `sudo apt install python3-tk`.
 
-The window follows the audit in three tabs:
+The window follows the audit in three steps, listed down its left side:
 
-1. **Inputs**: choose whether you audit your own work or review someone else's files (then type the
-   reported score and its metric), the data file, the split (a column or a separate file with `row_id` and
-   `split`), the target and, if you have them, the group, time, row-ID and batch columns. Add a predictions
-   file (`row_id`, `prediction`, optional `score`) to score that model without retraining.
-2. **Findings**: what each detector found. Tick the flagged target proxies you confirm are not available at
-   prediction time.
-3. **Results**: the leaky and corrected scores with 95% confidence intervals (whole patients or users are
-   resampled when there is a group column, each class is drawn separately for classification, and seed repeats
-   are pooled in; the single-split interval is BCa by default, or percentile for a number based on fewer than 10
-   patients or rows, and the pooled one is percentile), each leak's Shapley
-   share with its interval, how pairs of leaks combine, a chart, and buttons to run the preprocessing check and export
-   `report.json`, `reproduce.py`, `fixed_split.csv`, `safe_pipeline.py`, `model_info_sheet.md`,
-   `cleaned_data.csv` and `removed_rows.csv` (plus the reviewer report in a review). A review opens with the
-   reproduction verdict and the estimand.
+1. **Set up**: three questions. Where the data is, how it was split (a column, or a separate file with
+   `row_id` and `split`), and which column the model predicts, with the column that says which rows belong
+   together if there is one. A button turns the audit into a review of someone else's result (then type the
+   reported score and its metric), another adds a predictions file (`row_id`, `prediction`, optional `score`)
+   to score that model without retraining, or the script to read. The time, row-ID and batch columns and the
+   settings of the analysis are under *Advanced options*.
+2. **What we find**: one panel per leak found, with what was seen and how many rows or features it concerns.
+   The flagged columns are ticked inside the panel of the leak that flagged them: tick the ones you confirm
+   are not available at prediction time.
+3. **The answer**: the inflation in one sentence, then the leaky and corrected scores with 95% confidence
+   intervals (whole patients or users are resampled when there is a group column, each class is drawn
+   separately for classification, and seed repeats are pooled in; the single-split interval is BCa by
+   default, or percentile for a number based on fewer than 10 patients or rows, and the pooled one is
+   percentile), one bar per leak with its Shapley share and interval, how pairs of leaks combine, and buttons
+   to run the preprocessing check and export `report.json`, `reproduce.py`, `fixed_split.csv`,
+   `safe_pipeline.py`, `model_info_sheet.md`, `cleaned_data.csv` and `removed_rows.csv` (plus the reviewer
+   report in a review). A review opens with the reproduction verdict and the estimand.
 
-Long steps run in the background and can be cancelled. The [user guide](docs/README.md) walks through each tab
+Long steps run in the background and can be cancelled. The [user guide](docs/README.md) walks through each step
 with screenshots.
 
 ## Quick start

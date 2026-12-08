@@ -41,9 +41,10 @@ You need Python 3.10 or newer.
 
 ## Open the window
 
-In the terminal, type `leakdeflator-gui` and press Enter. The window has three tabs, used in order:
-**1. Inputs**, **2. Findings** and **3. Results**. Long steps run in the background, show their progress at the
-bottom, and can be stopped with **Cancel**.
+In the terminal, type `leakdeflator-gui` and press Enter. The window takes you through three steps, listed down
+its left side: **Set up**, **What we find** and **The answer**. A finished step gets a tick, and a click on it
+takes you back. Long steps run in the background, show their progress at the bottom, and can be stopped with
+**Cancel**.
 
 ## Prepare your files
 
@@ -57,46 +58,66 @@ bottom, and can be stopped with **Cancel**.
 
 ## Audit your own work
 
-![The Inputs tab, auditing your own work on the Parkinson's example](images/gui_inputs_own_work.png)
+![The set-up step, auditing your own work on the Parkinson's example](images/gui_inputs_own_work.png)
 
-1. On the **Inputs** tab, keep **Audit my own work** selected.
-2. Click **Browse…** next to *Data file* and choose your data. The columns are read in a moment.
-3. Choose the split: **Column in the data file** (pick the column) or **Separate split file** (browse to it).
-4. Choose the **Target**: the column the model predicts.
-5. If your rows belong to people, patients, users or machines, choose that column as the **Group / entity ID**.
-   **Suggest group columns** proposes candidates. If rows have a date, choose the **Time column**.
-   Without a group column, LeakDeflator searches for a hidden one itself.
-6. Leave the **Options** as they are unless you have a reason to change them.
-7. Click **Detect leaks**.
+The first step asks three questions. Each number turns into a tick once it is answered, and the panel on the
+right repeats your answers.
 
-![The Findings tab: group leakage and a target proxy found](images/gui_findings.png)
+1. **Where is your data?** Click **Choose file** and pick your data. The columns are read in a moment.
+2. **How was it split into training and test rows?** Choose **In a column of the data** and pick the column, or
+   **In a separate file** and pick the file.
+3. **Which column does the model predict?** Choose it under *The model predicts*. If your rows belong to people,
+   patients, users or machines, choose that column under *Rows belong to*; **Suggest it for me** proposes
+   candidates. Without it, LeakDeflator searches for a hidden one itself.
+4. If you have the model's predictions or the script that made the result, click **Add predictions or the
+   script**. A time column, a row-ID column and the settings of the analysis are under **Advanced options**;
+   leave them as they are unless you have a reason to change them.
+5. Click **Look for leaks**.
 
-The **Findings** tab lists what each check found, in red when it found a leak. Some features are flagged as
-possible **target proxies**: columns that predict the target almost on their own. Only you can tell whether such
-a column would really be available when the model is used, so LeakDeflator never removes one by itself.
-**Tick a flagged column only if it would not be available at prediction time.** Then click
-**Quantify inflation**.
+![The second step: group leakage and a target proxy found](images/gui_findings.png)
 
-![The Results tab: scores, each leak's share and how the leaks combine](images/gui_results.png)
+**What we find** has one panel for each leak that was found, with a sentence on what was seen and how many
+test rows or features it concerns. The checks that found nothing are named in one line under the panels;
+**What each check said** opens their messages. Nothing has been measured at this point.
+
+Some leaks flag columns that only you can judge: a **target proxy** predicts the target almost on its own, a
+record number should say nothing about the target, and a column's empty cells can give the answer away.
+LeakDeflator never removes such a column by itself. Each one has a tick box under **Your call**, inside the
+panel of the leak that flagged it. **Tick a flagged column only if it would not be available, or would not
+look the same, when the model is used.** The panel on the right says how many leaks will be fixed with your
+ticks. Then click **Measure the inflation**.
+
+If you added a script, what was read in it has a panel of its own: those findings are reported and, where
+possible, measured apart; they are not among the fixes.
+
+![The third step: the inflation, the three scores and each leak's share](images/gui_results.png)
+
+**The answer** opens with the inflation in one sentence. [Read the results](#read-the-results) explains each
+number on it.
 
 ## Review someone else's files
 
 Use this when you are checking a score that someone else reported, for example as a reviewer of a paper.
 
-![The Inputs tab in reviewer mode, with the reported score and its metric](images/gui_inputs_review.png)
+![The set-up step in a review, with the reported score and its metric](images/gui_inputs_review.png)
 
-1. Choose **Review someone else's files**.
+1. Click **I am reviewing someone else's result**.
 2. Type the **Reported score** as it is written (for example `0.97` or `97%`) and choose its **Reported metric**
-   (for example `accuracy`, `auc` or `r2`).
-3. Choose the files they shared, as above. If they shared their **predictions**, add them: LeakDeflator then
-   checks their own model's predictions without retraining anything.
-4. Click **Detect leaks**, confirm any target proxies, and click **Quantify inflation**.
+   (for example `accuracy`, `roc_auc` or `r2`).
+3. Answer the three questions with the files they shared, as above. If they shared their **predictions**, add
+   them with **Add predictions or the script**: LeakDeflator then checks their own model's predictions without
+   retraining anything.
+4. Click **Look for leaks**, make your call on any flagged column, and click **Measure the inflation**.
 
-The **Results** tab then opens with a verdict:
+**The answer** then opens with a verdict in a coloured box:
 
 - **consistent** (green): the reported number fits the score the shared files give;
 - **could not be reproduced** (red): it does not, and everything below is about the files you were given,
   not about the paper's number.
+
+When you have their predictions, nothing is retrained, so leaving a column out cannot be tried on their model.
+A column you tick is then checked with a stand-in model, and the result has a panel of its own, outside the
+shares.
 
 What the corrected score describes depends on what you have:
 
@@ -109,28 +130,31 @@ What the corrected score describes depends on what you have:
 
 ## Read the results
 
-| Item | What it means |
+| On the page | What it means |
 | --- | --- |
-| Leaky score | the score with the leaks still in |
-| Corrected score | the score after every fix |
-| Inflation | leaky minus corrected: how much the leaks added. Near 0 means the leaks did not change the score. |
-| 95% interval | the range the number would likely fall in if the data were drawn again. An interval that includes 0 means the inflation may be zero. |
-| Shapley share | each leak's part of the inflation; the shares add up to the inflation |
-| Fixed alone | the change when only this leak is fixed |
-| Left unfixed | the change when every other leak is fixed but this one is left in |
-| Interaction | how two leaks combine. A large value means they hide or strengthen each other, so fixing one alone tells you little. |
+| Looked like | the score with the leaks still in |
+| Really is (in a review: With the leaks fixed) | the score after every fix |
+| Difference | the inflation: how much the leaks added. Near 0 means the leaks did not change the score. |
+| The range under a number | its 95% interval: where the number would likely fall if the data were drawn again. An interval that includes 0 means the inflation may be zero. |
+| The bar of a leak | its part of the inflation (its Shapley share); the shares add up to the inflation. The longest bar is the leak that matters most. |
+| Fixed on its own | the change when only this leak is fixed |
+| Added when the others are already fixed | the change this fix still makes after every other leak is fixed |
+| How the leaks combine | the interaction of two leaks. A large value means they hide or strengthen each other, so fixing one alone tells you little. |
 | No-skill score | what a model that learned nothing would score, for comparison |
 
-When a number rests on fewer than 10 independent units (for example 9 patients), its interval is less exact,
-and the summary says so.
+When a number rests on fewer than 10 independent units (for example 9 patients), its interval is less exact.
+The panel **Before you quote these numbers** says so, along with anything else to keep in mind.
 
-**Preprocessing check** estimates how much scaling or feature selection fitted on all the data could have
-added. Such steps happen in code and leave no trace in the files, so this is a separate estimate, not part of
-the shares.
+**Check the preprocessing** estimates how much scaling or feature selection fitted on all the data could have
+added. Such steps happen in code and leave no trace in the files, so this is a separate estimate with a panel
+of its own, not part of the shares.
+
+**Copy the summary** puts the result on the clipboard as plain text; **Show the summary as plain text** shows
+the same text on the page. **Start another audit** clears the window after asking.
 
 ## Save the results
 
-**Export report…** writes a folder with:
+**Export the report** writes a folder with:
 
 | File | Use |
 | --- | --- |
@@ -143,7 +167,7 @@ the shares.
 | `safe_pipeline.py`, `model_info_sheet.md` | a starting point for a leak-free pipeline, and a checklist for reporting it |
 | `environment.txt` | the software versions used |
 
-Tick **Copy the input files into the report folder** to keep the inputs with the report.
+Tick **Include the input files** to keep a copy of the inputs with the report.
 
 ## What each leak means
 
@@ -161,7 +185,7 @@ Tick **Copy the input files into the report folder** to keep the inputs with the
 
 LeakDeflator reads data and split files, not code. So it does not see:
 
-- preprocessing or feature selection fitted on all the data (the *Preprocessing check* only estimates its
+- preprocessing or feature selection fitted on all the data (*Check the preprocessing* only estimates its
   possible effect);
 - a test set used again and again to choose between models;
 - a test set that does not represent the real population (sampling bias).

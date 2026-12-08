@@ -3,18 +3,32 @@
 ## [Unreleased]
 
 ### Changed
-- The desktop window is being redesigned (work in progress on the branch `window-redesign`: the set-up step
-  is done; "What we find" and "The answer" still show their old content inside the new frame). The three steps
-  are down a side bar, with a tick on finished ones and a short note of what each holds. The set-up step asks
-  three plain questions (where the data is, how it was split, which column the model predicts), ticks each
-  once it is answered, and repeats the answers in a panel on the right. A review of someone else's result,
-  a predictions file or a script, and the advanced options (time, row ID and batch columns, date format,
-  metric, model, bootstrap and seeds) are each one click away. Every control of the old form is still
-  there and the audit built from it is unchanged. The window draws its own rounded panels and buttons; the
-  boxes to type in use the Sun Valley theme through `sv-ttk`, which joins matplotlib in the `gui` extra.
-  Without `sv-ttk` the window still opens, with plainer boxes, and says in one line how to get the full look.
-  The window opens at 1180x800 (minimum 980x680) and its set-up column scrolls when it is taller than the
-  window. Seen so far on Python 3.12 with Tk 9 on Linux only.
+- The desktop window has a new design. The three steps (set up, what we find, the answer) are down a side
+  bar, with a tick on finished ones and a short note of what each holds.
+  - Set up asks three plain questions (where the data is, how it was split, which column the model
+    predicts), ticks each once it is answered, and repeats the answers in a panel on the right. A review of
+    someone else's result, a predictions file or a script, and the advanced options (time, row ID and batch
+    columns, date format, metric, model, bootstrap and seeds) are each one click away.
+  - What we find shows one panel per leak found, with what was seen and how many test rows or features it
+    concerns, in place of the table. The columns that wait for the user's word are ticked inside the panel of
+    the leak that flagged them, under a question worded for that kind of leak. Script findings and input
+    warnings have panels of their own. The checks that found nothing are named in one line, and what each
+    said is one click away. A panel on the right says what measuring will do with the columns ticked so far.
+  - The answer opens with the inflation in one sentence, then the leaky score, the corrected score and
+    their difference with 95% intervals, then one bar per leak with its Shapley share, its interval and what
+    the fix does alone and last. A review opens with whether the published score was reproduced. The
+    stand-in check of ticked columns, the script's measured steps, the warnings and the preprocessing check
+    each have a panel. Export, copy, the preprocessing check and the tick box for the input files are on the
+    right, and "Start another audit" clears the window after asking.
+
+  Every control of the old window is still there, and the audit, the summary text and the exported files are
+  unchanged. The window draws its own rounded panels, buttons and bars; the boxes to type in use the Sun
+  Valley theme through `sv-ttk`, which is new in the `gui` extra. Without `sv-ttk` the window still opens,
+  with plainer boxes, and says in one line how to get the full look. The bars replace the matplotlib chart,
+  so the window no longer imports matplotlib and no longer mentions it at start-up; matplotlib is still
+  listed in the `gui` extra for now. The window opens at 1180x800 (minimum 980x680) and each step scrolls
+  when it is taller than the window. The user guide, the README and the screenshots follow the new window.
+  Tested on Python 3.12 with Tk 9 on Linux only.
 - Near-copy check: the bar is 0.10 of the usual distance between training rows when the data has at least
   six numeric features, and stays at 0.05 with fewer. At 0.05 the check found 10% of the copies LeakBench
   plants in Abalone and 17% in Bike, because noise of 1% of each feature's spread is a larger share of the
