@@ -1,7 +1,8 @@
 """The window's look.
 
-With sv-ttk installed the window uses the Sun Valley theme. Without it the window must still open, in a
-built-in theme with the same style names, so the layout code never has to ask which one is in use.
+The window draws its own panels and buttons; the boxes the user types in are ttk widgets. With sv-ttk installed
+those use the Sun Valley theme. Without it the window must still open, in a built-in theme, looking nearly the
+same.
 """
 import sys
 from pathlib import Path
@@ -16,9 +17,6 @@ from tkinter import font as tkfont  # noqa: E402
 from tkinter import ttk  # noqa: E402
 
 from leakdeflator.gui import theme  # noqa: E402
-
-OUR_STYLES = ("Card.TFrame", "Accent.TButton", "Toggle.TButton", "Head.TLabel", "Title.TLabel", "Field.TLabel",
-              "Hint.TLabel", "Found.TLabel", "Clean.TLabel")
 
 
 @pytest.fixture
@@ -47,30 +45,34 @@ def test_without_it_the_window_falls_back_to_a_built_in_theme(root, no_sun_valle
 
 
 @pytest.mark.parametrize("with_library", [True, False])
-def test_every_style_the_layout_uses_exists_in_both_looks(root, monkeypatch, with_library):
+def test_both_looks_have_the_same_fonts_and_page_colour(root, monkeypatch, with_library):
     if with_library:
         pytest.importorskip("sv_ttk")
     else:
         monkeypatch.setitem(sys.modules, "sv_ttk", None)
     theme.apply(root)
+    names = set(tkfont.names(root))
+    assert set(theme.FONTS) | {"LDLink"} <= names
     style = ttk.Style(root)
-    for name in OUR_STYLES:
-        widget = {"TFrame": ttk.Frame, "TButton": ttk.Button, "TLabel": ttk.Label}[name.split(".")[-1]]
+    assert style.lookup("TFrame", "background") == theme.BACKGROUND
+    assert style.lookup("TLabel", "background") == theme.BACKGROUND
+    assert style.lookup("Panel.TFrame", "background") == theme.PANEL
+    assert root.cget("background") == theme.BACKGROUND
+    for name in ("Panel.TFrame", "Panel.TLabel", "Hint.TLabel", "Head.TLabel"):
+        widget = ttk.Frame if name.endswith("TFrame") else ttk.Label
         widget(root, style=name)                          # an unknown layout raises TclError
-    assert style.lookup("Hint.TLabel", "foreground") == theme.HINT
-    assert style.lookup("Found.TLabel", "foreground") == theme.FOUND_TEXT
-    assert style.lookup("Found.TLabel", "background") == theme.FOUND_FILL
 
 
 def test_the_text_uses_a_font_this_computer_has(root):
-    """The theme asks for 'Segoe UI Variable'. Where it is missing, Tk falls back to an ugly default."""
-    pytest.importorskip("sv_ttk")
+    """Tk's own default is hard to read, and the theme asks for a font that exists on Windows 11 only."""
     theme.apply(root)
-    families = set(tkfont.families(root))
     family = theme.font_family(root)
-    assert family in families
-    for name in ("SunValleyBodyFont", "SunValleyBodyStrongFont", "SunValleyCaptionFont", "SunValleySubtitleFont"):
-        assert tkfont.nametofont(name, root=root).actual("family") == tkfont.Font(root=root, family=family).actual("family")
+    assert family in set(tkfont.families(root))
+    wanted = tkfont.Font(root=root, family=family).actual("family")
+    for name in theme.FONTS:
+        assert tkfont.nametofont(name, root=root).actual("family") == wanted
+    if theme.has_sun_valley():
+        assert tkfont.nametofont("SunValleyBodyFont", root=root).actual("family") == wanted
 
 
 def test_the_first_font_of_the_list_that_exists_wins():
@@ -111,29 +113,7 @@ def test_the_theme_library_is_installed_with_the_window():
     assert '"sv-ttk>=2.6"' in gui and '"matplotlib>=3.7"' in gui
 
 
-# ---- the clean look: a dark title bar, a white page without boxes, a quiet status strip
-
-@pytest.mark.parametrize("with_library", [True, False])
-def test_the_page_is_white_and_the_bars_have_their_own_colours(root, monkeypatch, with_library):
-    if with_library:
-        pytest.importorskip("sv_ttk")
-    else:
-        monkeypatch.setitem(sys.modules, "sv_ttk", None)
-    theme.apply(root)
-    style = ttk.Style(root)
-    assert theme.BACKGROUND == "#ffffff"
-    assert style.lookup("TFrame", "background") == theme.BACKGROUND
-    assert style.lookup("TLabel", "background") == theme.BACKGROUND
-    assert style.lookup("Bar.TFrame", "background") == theme.BAR
-    assert style.lookup("Bar.TLabel", "background") == theme.BAR
-    assert style.lookup("Bar.TLabel", "foreground") == "#ffffff"
-    assert style.lookup("Status.TFrame", "background") == theme.STATUS_FILL
-    assert style.lookup("Status.TLabel", "background") == theme.STATUS_FILL
-    for name in ("BarHint.TLabel", "Section.TLabel", "Title.TLabel"):
-        ttk.Label(root, style=name)
-
-
-def test_every_step_opens_with_a_title_and_one_line_of_explanation():
+def test_every_step_opens_with_a_title_and_one_line_under_it():
     from leakdeflator.gui.app import App
 
     window = start_window(App)
@@ -141,26 +121,27 @@ def test_every_step_opens_with_a_title_and_one_line_of_explanation():
         window.withdraw()
         assert set(window.page_titles) == {"inputs", "findings", "results"}
         for name, (title, line) in window.page_titles.items():
-            assert title.cget("style") == "Title.TLabel" and title.cget("text"), name
-            assert line.cget("style") == "Hint.TLabel", name
-        assert window.tagline == "How much did leakage inflate the score?"
+            assert str(title.cget("font")) == "LDTitle" and title.cget("text"), name
+            assert str(line.cget("font")) == "LDLead" and line.cget("foreground") == theme.HINT, name
+        assert window.page_titles["inputs"][0].cget("text") == "What should we check?"
     finally:
         window.destroy()
 
 
 def test_the_theme_does_not_paint_over_our_colours():
-    """sv-ttk recolours every existing widget once, when the window is first idle. If our labels exist by
-    then, each gets the theme's grey and black written into it and its own style no longer counts."""
+    """sv-ttk recolours every existing widget each time Tk announces a theme change. Left alone, that writes
+    the theme's grey and black into our labels and canvases."""
     pytest.importorskip("sv_ttk")
     from leakdeflator.gui.app import App
 
     window = start_window(App)
     try:
         window.withdraw()
-        window.update()                                   # the moment the theme does its recolouring
+        window.update()                                   # the moment the theme would do its recolouring
         title, line = window.page_titles["inputs"]
-        for label in (title, line):
-            assert str(label.cget("background")) == "" and str(label.cget("foreground")) == ""
+        assert title.cget("foreground") == theme.INK and title.cget("background") == theme.BACKGROUND
+        assert line.cget("foreground") == theme.HINT
         assert window.header.cget("background") == theme.BACKGROUND
+        assert window.detect_button.cget("background") == theme.BACKGROUND
     finally:
         window.destroy()
