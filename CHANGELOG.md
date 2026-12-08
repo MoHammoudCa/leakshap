@@ -111,6 +111,8 @@
   coverage import numpy early. The source is now the folder `src/leakshap/core` in pyproject.toml, CI and README.
 
 ### Added
+- `ROADMAP.md`: the shared task list of the project (what is done, what comes next in order, the working
+  rules, the fixed decisions and the known limits), linked from the README.
 - **Script checks** (`leakdeflator.script`): LeakDeflator reads the script or notebook that produced a
   result for the leaks that leave no trace in the data. The code is parsed with Python's `ast` module, never
   run, and there is no new dependency. 16 rules (S1 to S16): preprocessing, feature selection, resampling,

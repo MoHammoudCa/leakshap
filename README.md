@@ -9,6 +9,9 @@ LeakDeflator audits a dataset and its train/test split for data leakage. It fixe
 **New here?** The [user guide](docs/README.md) explains everything in the desktop window, with screenshots, for
 people who do not program. The [examples](examples/README.md) are two real cases with their results.
 
+**Working on the project?** Start with the [roadmap](ROADMAP.md): what is done, what comes next, and how the
+authors work.
+
 ## Installation
 
 ```bash
