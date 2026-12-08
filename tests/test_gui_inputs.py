@@ -77,3 +77,12 @@ def test_each_step_has_its_own_buttons_in_the_footer(app):
     app.show_step("findings")
     assert shown(app.actions["findings"]) and not shown(app.actions["inputs"])
     assert app.quantify_button.cget("style") == "Accent.TButton"
+
+
+def test_the_progress_bar_is_shown_only_while_something_runs(app, tmp_path):
+    assert not shown(app.progress_bar)
+    app.data_path.set(str(_write_case(tmp_path)))
+    app._load_columns()
+    assert app.busy and shown(app.progress_bar)
+    wait(app)
+    assert not shown(app.progress_bar)

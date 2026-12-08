@@ -146,3 +146,21 @@ def test_every_step_opens_with_a_title_and_one_line_of_explanation():
         assert window.tagline == "How much did leakage inflate the score?"
     finally:
         window.destroy()
+
+
+def test_the_theme_does_not_paint_over_our_colours():
+    """sv-ttk recolours every existing widget once, when the window is first idle. If our labels exist by
+    then, each gets the theme's grey and black written into it and its own style no longer counts."""
+    pytest.importorskip("sv_ttk")
+    from leakdeflator.gui.app import App
+
+    window = start_window(App)
+    try:
+        window.withdraw()
+        window.update()                                   # the moment the theme does its recolouring
+        title, line = window.page_titles["inputs"]
+        for label in (title, line):
+            assert str(label.cget("background")) == "" and str(label.cget("foreground")) == ""
+        assert window.header.cget("background") == theme.BACKGROUND
+    finally:
+        window.destroy()

@@ -22,7 +22,15 @@ DATA_TYPES = [("Data files", "*.csv *.tsv *.txt *.data *.dat *.xlsx *.xls *.parq
 SCRIPT_TYPES = [("Python scripts and notebooks", "*.py *.ipynb"), ("All files", "*.*")]
 PAD = 6
 EDGE = 24      # space between the window's edge and its content
-CARD = 18      # space inside a card
+GAP = 26       # space between two groups of fields
+PAGE_TITLES = {
+    "inputs": ("Set up the audit", "Choose the data and its train/test split, then say which column the model "
+                                   "predicts. Everything runs on this computer."),
+    "findings": ("What the checks found", "No model has been trained yet. Tick the flagged features to drop, then "
+                                          "quantify the inflation."),
+    "results": ("How much leakage inflated the score", "The score with the leaks, the score once they are fixed, "
+                                                       "and what each leak accounts for."),
+}
 POLL_MS = 100
 PROXY_TITLE = ("Flagged features: tick those to drop (a value not known at prediction time, a record number, "
                "or a column whose empty cells give the answer away)")
@@ -110,22 +118,38 @@ class App(tk.Tk):
 
         self._make_status_bar()  # packed first so it keeps its space when the window is short
 
-        top = ttk.Frame(self, padding=(EDGE, 12))
-        top.pack(fill="x")
-        ttk.Label(top, text="LeakDeflator", style="Head.TLabel").pack(side="left")
-        self.header = StepHeader(top, on_select=self.show_step)
-        self.header.pack(side="left", expand=True)
+        # The title bar: the tool's name and the question it answers.
+        self.tagline = "How much did leakage inflate the score?"
+        bar = ttk.Frame(self, style="Bar.TFrame", padding=(EDGE, 11))
+        bar.pack(fill="x")
+        ttk.Label(bar, text="LeakDeflator", style="Bar.TLabel").pack(side="left")
+        ttk.Label(bar, text=self.tagline, style="BarHint.TLabel").pack(side="left", padx=(20, 0))
+
+        tabs = ttk.Frame(self, padding=(EDGE, 0))
+        tabs.pack(fill="x")
+        self.header = StepHeader(tabs, on_select=self.show_step)
+        self.header.pack(side="left")
         ttk.Separator(self).pack(fill="x")
 
-        # The three pages share one place; only the current step is on screen.
+        # The three pages share one place; only the current step is on screen. Each opens with a title
+        # and one line that says what the step is for.
         stack = ttk.Frame(self)
         stack.pack(fill="both", expand=True)
         stack.columnconfigure(0, weight=1)
         stack.rowconfigure(0, weight=1)
-        self.pages = {name: ttk.Frame(stack, padding=(EDGE, 16)) for name in ("inputs", "findings", "results")}
+        self.pages, self.page_titles, bodies = {}, {}, {}
+        for name, (title, line) in PAGE_TITLES.items():
+            page = ttk.Frame(stack, padding=(EDGE, 20, EDGE, 8))
+            head = ttk.Label(page, text=title, style="Title.TLabel")
+            head.pack(anchor="w")
+            hint = ttk.Label(page, text=line, style="Hint.TLabel")
+            hint.pack(anchor="w", pady=(4, 18))
+            bodies[name] = ttk.Frame(page)
+            bodies[name].pack(fill="both", expand=True)
+            self.pages[name], self.page_titles[name] = page, (head, hint)
         self.actions = {name: ttk.Frame(self.action_bar) for name in self.pages}   # each step's buttons
         self.backs = {name: ttk.Frame(self.back_bar) for name in self.pages}        # and its way back
-        self.inputs_tab, self.findings_tab, self.results_tab = self.pages.values()
+        self.inputs_tab, self.findings_tab, self.results_tab = bodies.values()
         self.reachable = {"inputs"}
         self.step = "inputs"
 
@@ -152,10 +176,10 @@ class App(tk.Tk):
         self.header.set(name, self.reachable)
 
     def _card(self, parent, title: str | None = None) -> ttk.Frame:
-        """A bordered box for one group of fields."""
-        card = ttk.Frame(parent, style="Card.TFrame", padding=CARD)
+        """One group of fields under a heading. No box: the groups are set apart by space."""
+        card = ttk.Frame(parent)
         if title:
-            ttk.Label(card, text=title, style="Head.TLabel").pack(anchor="w", pady=(0, 10))
+            ttk.Label(card, text=title, style="Section.TLabel").pack(anchor="w", pady=(0, 8))
         return card
 
     def _file_field(self, parent, text, var, command, hint: str = ""):
@@ -177,12 +201,12 @@ class App(tk.Tk):
         page.columnconfigure(0, weight=3, uniform="inputs")
         page.columnconfigure(1, weight=2, uniform="inputs")
         left, right = ttk.Frame(page), ttk.Frame(page)
-        left.grid(row=0, column=0, sticky="new", padx=(0, 10))
-        right.grid(row=0, column=1, sticky="new", padx=(10, 0))
+        left.grid(row=0, column=0, sticky="new", padx=(0, 24))
+        right.grid(row=0, column=1, sticky="new", padx=(24, 0))
 
         # -- what is being audited
         purpose = self._card(left, "What are you auditing?")
-        purpose.pack(fill="x", pady=(0, 16))
+        purpose.pack(fill="x", pady=(0, GAP))
         choice = ttk.Frame(purpose)
         choice.pack(anchor="w")
         ttk.Radiobutton(choice, text="My own work", value="own", variable=self.review_mode, style="Toggle.TButton",
@@ -250,7 +274,7 @@ class App(tk.Tk):
 
         # -- the columns
         columns = self._card(right, "Columns")
-        columns.pack(fill="x", pady=(0, 16))
+        columns.pack(fill="x", pady=(0, GAP))
         grid = ttk.Frame(columns)
         grid.pack(fill="x")
         grid.columnconfigure((0, 1), weight=1, uniform="columns")
@@ -284,7 +308,7 @@ class App(tk.Tk):
         head.pack(fill="x")
         text = ttk.Frame(head)
         text.pack(side="left", fill="x", expand=True)
-        ttk.Label(text, text="Advanced options", style="Field.TLabel").pack(anchor="w")
+        ttk.Label(text, text="Advanced options", style="Section.TLabel").pack(anchor="w")
         ttk.Label(text, textvariable=self.advanced_summary, style="Hint.TLabel", wraplength=330,
                   justify="left").pack(anchor="w", pady=(2, 0))
         self.advanced_button = ttk.Button(head, text="Show", command=self.toggle_advanced)
@@ -341,7 +365,6 @@ class App(tk.Tk):
         tab = self.findings_tab
         tab.columnconfigure(0, weight=1)
         tab.rowconfigure(1, weight=1)
-        ttk.Label(tab, text="What the detectors found", style="Head.TLabel").grid(row=0, column=0, sticky="w")
 
         frame = ttk.Frame(tab)
         frame.grid(row=1, column=0, sticky="nsew", pady=PAD)
@@ -453,20 +476,21 @@ class App(tk.Tk):
         self.canvas.get_tk_widget().pack(fill="both", expand=True)
 
     def _make_status_bar(self) -> None:
-        """The footer: the way back and what is happening on the left, Cancel and the step's buttons on the right."""
-        bar = ttk.Frame(self, padding=(EDGE, 12))
+        """The foot of the window: the step's buttons, and under them a quiet strip with what is happening."""
+        strip = ttk.Frame(self, style="Status.TFrame", padding=(EDGE, 7))
+        strip.pack(fill="x", side="bottom")
+        self.progress_bar = ttk.Progressbar(strip, variable=self.progress, maximum=1.0, length=160)
+        # shown only while something runs: an idle bar is one more line on the page
+        ttk.Label(strip, textvariable=self.status, style="Status.TLabel").pack(side="left", fill="x", expand=True)
+
+        bar = ttk.Frame(self, padding=(EDGE, 10))
         bar.pack(fill="x", side="bottom")
-        ttk.Separator(self).pack(fill="x", side="bottom")
         self.back_bar = ttk.Frame(bar)
         self.back_bar.pack(side="left")
         self.action_bar = ttk.Frame(bar)
         self.action_bar.pack(side="right")
         self.cancel_button = ttk.Button(bar, text="Cancel", command=self._cancel, state="disabled")
         self.cancel_button.pack(side="right", padx=(0, 8))
-        self.progress_bar = ttk.Progressbar(bar, variable=self.progress, maximum=1.0, length=140)
-        self.progress_bar.pack(side="left", padx=(0, 10))
-        # packed last: when the window is narrow it is the status line that gives way, not a button
-        ttk.Label(bar, textvariable=self.status, style="Hint.TLabel").pack(side="left", fill="x", expand=True)
 
     # ---------------------------------------------------------------- browsing
     def _browse_data(self) -> None:
@@ -794,6 +818,7 @@ class App(tk.Tk):
         self._set_controls("disabled")
         self.cancel_button.configure(state="normal" if cancellable else "disabled")
         self.status.set(message)
+        self.progress_bar.pack(side="right")
         if cancellable:
             self.progress_bar.configure(mode="determinate")
             self.progress.set(0.0)
@@ -860,6 +885,7 @@ class App(tk.Tk):
         self.progress_bar.stop()
         self.progress_bar.configure(mode="determinate")
         self.progress.set(0.0)
+        self.progress_bar.pack_forget()
         self.cancel_button.configure(state="disabled")
         self._set_controls("normal")
 

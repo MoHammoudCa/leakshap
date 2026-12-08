@@ -10,8 +10,12 @@ import sys
 from tkinter import font as tkfont
 from tkinter import ttk
 
-BACKGROUND = "#fafafa"
+BACKGROUND = "#ffffff"        # the page is white, with few boxes; groups are set apart by space
 BORDER = "#e0e0e0"
+BAR = "#1f2a3c"               # the title bar
+BAR_HINT = "#c5cedb"          # the quieter text on it
+STATUS_FILL = "#f1f3f5"       # the strip at the bottom
+LOCKED = "#a0a7b0"            # a step that cannot be opened yet
 TEXT = "#1b1b1b"
 HINT = "#5f5f5f"
 ACCENT = "#005fb8"
@@ -30,7 +34,7 @@ FAMILIES = {
 }
 # name: (size in pixels, weight). Sizes are negative for Tk, which then reads them as pixels.
 FONTS = {"LDCaption": (12, "normal"), "LDBody": (14, "normal"), "LDStrong": (14, "bold"),
-         "LDHead": (16, "bold"), "LDTitle": (20, "bold"), "LDNumber": (28, "bold")}
+         "LDSection": (15, "bold"), "LDHead": (17, "bold"), "LDTitle": (23, "bold"), "LDNumber": (28, "bold")}
 SUN_VALLEY_FONTS = ("SunValleyCaptionFont", "SunValleyBodyFont", "SunValleyBodyStrongFont",
                     "SunValleyBodyLargeFont", "SunValleySubtitleFont", "SunValleyTitleFont",
                     "SunValleyTitleLargeFont", "SunValleyDisplayFont")
@@ -95,6 +99,19 @@ def _plain(root, style: ttk.Style) -> None:
 
 def _our_styles(style: ttk.Style) -> None:
     """Styles of our own, the same in both looks."""
+    # A white page. The theme's own grey is so close to white that its rounded corners still blend in.
+    style.master.tk_setPalette(background=BACKGROUND, foreground=TEXT, highlightColor=ACCENT,
+                               selectBackground=ACCENT, selectForeground="#ffffff")
+    style.master.configure(background=BACKGROUND)
+    style.configure(".", background=BACKGROUND)
+    for name in ("TFrame", "TLabel", "TRadiobutton", "TCheckbutton", "TLabelframe", "TLabelframe.Label"):
+        style.configure(name, background=BACKGROUND)
+    style.configure("Bar.TFrame", background=BAR)
+    style.configure("Bar.TLabel", background=BAR, foreground="#ffffff", font="LDHead")
+    style.configure("BarHint.TLabel", background=BAR, foreground=BAR_HINT, font="LDBody")
+    style.configure("Status.TFrame", background=STATUS_FILL)
+    style.configure("Status.TLabel", background=STATUS_FILL, foreground=HINT, font="LDBody")
+    style.configure("Section.TLabel", font="LDSection")
     style.configure("Head.TLabel", font="LDHead")
     style.configure("Title.TLabel", font="LDTitle")
     style.configure("Big.TLabel", font="LDHead")
@@ -117,6 +134,12 @@ def apply(root) -> str:
         import sv_ttk
 
         sv_ttk.set_theme("light", root)
+        # sv-ttk recolours every existing widget each time Tk announces a theme change, and Tk announces
+        # one after every style setting. That writes the theme's grey and black into each label, so our own
+        # styles (the title bar, the hints, the status strip) would be painted over. Let it run once now,
+        # while no widget of ours exists, then switch it off: the colours are set below, once.
+        root.update_idletasks()
+        root.unbind_class(root.winfo_class(), "<<ThemeChanged>>")
         for name in SUN_VALLEY_FONTS:
             font = tkfont.nametofont(name, root=root)
             weight = "bold" if "Semibold" in font.cget("family") or font.cget("weight") == "bold" else "normal"
