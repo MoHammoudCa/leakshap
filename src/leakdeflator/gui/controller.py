@@ -583,8 +583,11 @@ def share_bars(result: AuditResult) -> list[ShareBar]:
         missing = math.isnan(value)
         part = 0.0 if missing or not total else abs(value) / total
         kind = "lowers" if not missing and value < 0 else ("main" if position == 0 else "other")
-        note = (f"Fixed on its own: {fmt(result.game.alone.get(name), True)}. Added when the others are already "
-                f"fixed: {fmt(result.game.leave_one_out.get(name), True)}.")
+        if len(result.shapley) == 1:             # alone and last are the same thing, and both are the share
+            note = "The only leak that was fixed, so the whole difference is its own."
+        else:
+            note = (f"Fixed on its own: {fmt(result.game.alone.get(name), True)}. Added when the others are "
+                    f"already fixed: {fmt(result.game.leave_one_out.get(name), True)}.")
         bars.append(ShareBar(label(name), fmt(value, True), _span(boot.shapley_ci.get(name), True) if boot else "",
                              part, kind, note))
     return bars

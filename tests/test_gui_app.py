@@ -122,6 +122,8 @@ def test_window_reviews_someone_elses_files(app, tmp_path, monkeypatch):
     assert app.verdict_text.get().startswith("The reported roc_auc 0.71")
     assert app.estimand_text.get().startswith("Estimand: reviewer-filter")
     assert dict(app.facts)["Reported (paper)"] == "0.71 (roc_auc)"
+    (bar,) = app.share_bars                                 # one leak: nothing to compare "alone" with "last"
+    assert bar.name == "Exact duplicates" and bar.part == 1.0 and bar.note.startswith("The only leak")
     assert "Target proxies (leak), stand-in model" in app.summary.get("1.0", "end")
     assert app.proxy_text.get().startswith("Target proxies (leak), stand-in model")
     assert app.verdict_panel.winfo_manager() and app.proxy_panel.winfo_manager()
