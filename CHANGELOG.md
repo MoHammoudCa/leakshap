@@ -3,6 +3,15 @@
 ## [Unreleased]
 
 ### Changed
+- The desktop window has a new look (work in progress on the branch `window-redesign`; the Findings and
+  Results steps still have their old layout). It uses the Sun Valley theme through `sv-ttk`, which joins
+  matplotlib in the `gui` extra. Without `sv-ttk` the window still opens, in a built-in theme with the same
+  colours, and says in one line how to get the full look. A header shows the three steps (Inputs, Findings,
+  Results) in place of the tabs, with a tick on finished steps. The Inputs step is laid out as cards; the
+  reported score is asked for in a review only, only the split field that applies is shown, and the six
+  options, the batch column and the date format are folded under "Advanced options". Every control is still
+  there and the numbers are unchanged. The window opens at 1180x800 (minimum 980x680). Seen so far on
+  Python 3.12 with Tk 9 on Linux only.
 - Near-copy check: the bar is 0.10 of the usual distance between training rows when the data has at least
   six numeric features, and stays at 0.05 with fewer. At 0.05 the check found 10% of the copies LeakBench
   plants in Abalone and 17% in Bike, because noise of 1% of each feature's spread is a larger share of the
