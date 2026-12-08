@@ -1,7 +1,7 @@
 """The LeakDeflator desktop interface: audit a dataset and its split without writing code.
 
 Start it with `python -m leakdeflator` or the `leakdeflator-gui` command.
-The window has three tabs that follow the audit: inputs, findings, results.
+The window has three steps that follow the audit: inputs, findings, results.
 Long steps run in a background thread so the window stays responsive and can be cancelled.
 """
 from __future__ import annotations
@@ -16,10 +16,12 @@ from tkinter import filedialog, messagebox, ttk
 from leakdeflator.core.errors import AuditCancelled, InputError, LeakDeflatorError
 from leakdeflator.gui import controller as ctl
 from leakdeflator.gui import theme
+from leakdeflator.gui.widgets import StepHeader
 
 DATA_TYPES = [("Data files", "*.csv *.tsv *.txt *.data *.dat *.xlsx *.xls *.parquet"), ("All files", "*.*")]
 SCRIPT_TYPES = [("Python scripts and notebooks", "*.py *.ipynb"), ("All files", "*.*")]
 PAD = 6
+EDGE = 24      # space between the window's edge and its content
 POLL_MS = 100
 PROXY_TITLE = ("Flagged features: tick those to drop (a value not known at prediction time, a record number, "
                "or a column whose empty cells give the answer away)")
@@ -104,20 +106,39 @@ class App(tk.Tk):
         self.look = theme.apply(self)   # "sun-valley", or "plain" where sv-ttk is not installed
 
         self._make_status_bar()  # packed first so it keeps its space when the window is short
-        self.notebook = ttk.Notebook(self)
-        self.notebook.pack(fill="both", expand=True, padx=PAD, pady=PAD)
-        self.inputs_tab = ttk.Frame(self.notebook, padding=PAD)
-        self.findings_tab = ttk.Frame(self.notebook, padding=PAD)
-        self.results_tab = ttk.Frame(self.notebook, padding=PAD)
-        self.notebook.add(self.inputs_tab, text="1. Inputs")
-        self.notebook.add(self.findings_tab, text="2. Findings")
-        self.notebook.add(self.results_tab, text="3. Results")
-        self.notebook.tab(1, state="disabled")
-        self.notebook.tab(2, state="disabled")
+
+        top = ttk.Frame(self, padding=(EDGE, 12))
+        top.pack(fill="x")
+        ttk.Label(top, text="LeakDeflator", style="Head.TLabel").pack(side="left")
+        self.header = StepHeader(top, on_select=self.show_step)
+        self.header.pack(side="left", expand=True)
+        ttk.Separator(self).pack(fill="x")
+
+        # The three pages share one place; only the current step is on screen.
+        stack = ttk.Frame(self)
+        stack.pack(fill="both", expand=True)
+        stack.columnconfigure(0, weight=1)
+        stack.rowconfigure(0, weight=1)
+        self.pages = {name: ttk.Frame(stack, padding=(EDGE, 16)) for name in ("inputs", "findings", "results")}
+        self.inputs_tab, self.findings_tab, self.results_tab = self.pages.values()
+        self.reachable = {"inputs"}
+        self.step = "inputs"
 
         self._make_inputs()
         self._make_findings()
         self._make_results()
+        self.show_step("inputs")
+
+    def show_step(self, name: str) -> None:
+        """Put a step on screen, if its content exists."""
+        if name not in self.reachable:
+            return
+        for other, page in self.pages.items():
+            if other != name:
+                page.grid_remove()
+        self.pages[name].grid(row=0, column=0, sticky="nsew")
+        self.step = name
+        self.header.set(name, self.reachable)
 
     def _file_row(self, parent, row, text, var, command):
         ttk.Label(parent, text=text).grid(row=row, column=0, sticky="w", padx=PAD, pady=3)
@@ -253,7 +274,7 @@ class App(tk.Tk):
         buttons = ttk.Frame(tab)
         buttons.grid(row=4, column=0, sticky="ew")
         ttk.Button(buttons, text="←  Back to inputs",
-                   command=lambda: self.notebook.select(self.inputs_tab)).pack(side="left")
+                   command=lambda: self.show_step("inputs")).pack(side="left")
         self.quantify_button = ttk.Button(buttons, text="Quantify inflation  →", command=self._quantify)
         self.quantify_button.pack(side="right")
 
@@ -319,7 +340,7 @@ class App(tk.Tk):
         buttons = ttk.Frame(tab)
         buttons.grid(row=5, column=0, columnspan=2, sticky="ew")
         ttk.Button(buttons, text="←  Back to findings",
-                   command=lambda: self.notebook.select(self.findings_tab)).pack(side="left")
+                   command=lambda: self.show_step("findings")).pack(side="left")
         self.export_button = ttk.Button(buttons, text="Export report…", command=self._export)
         self.export_button.pack(side="right")
         ttk.Checkbutton(buttons, text="Copy the input files into the report folder",
@@ -341,8 +362,9 @@ class App(tk.Tk):
         self.canvas.get_tk_widget().pack(fill="both", expand=True)
 
     def _make_status_bar(self) -> None:
-        bar = ttk.Frame(self, padding=(PAD, 0, PAD, PAD))
+        bar = ttk.Frame(self, padding=(EDGE, 10))
         bar.pack(fill="x", side="bottom")
+        ttk.Separator(self).pack(fill="x", side="bottom")
         self.progress_bar = ttk.Progressbar(bar, variable=self.progress, maximum=1.0, length=220)
         self.progress_bar.pack(side="left")
         ttk.Label(bar, textvariable=self.status).pack(side="left", padx=PAD)
@@ -484,7 +506,7 @@ class App(tk.Tk):
     def _detected(self, value) -> None:
         self.audit, findings = value
         self.result = None
-        self.notebook.tab(2, state="disabled")
+        self.reachable.discard("results")
         self.findings_tree.delete(*self.findings_tree.get_children())
         for row in ctl.finding_rows(findings):
             tag = "found" if row[1] == "Yes" else ""
@@ -513,8 +535,8 @@ class App(tk.Tk):
         for warning in self.audit.warnings:
             self.findings_tree.insert("", "end", values=("Input warning", "", "", warning))
         self._update_fixes()
-        self.notebook.tab(1, state="normal")
-        self.notebook.select(self.findings_tab)
+        self.reachable.add("findings")
+        self.show_step("findings")
         self.status.set("Detection finished. Tick the flagged features to drop, then quantify the inflation.")
 
     def confirmed_proxies(self) -> list[str]:
@@ -582,8 +604,8 @@ class App(tk.Tk):
         self._draw_chart(result)
         self._set_summary(self._result_summary())
         self.sensitivity_button.configure(state="normal" if result.mode == "retrain" else "disabled")
-        self.notebook.tab(2, state="normal")
-        self.notebook.select(self.results_tab)
+        self.reachable.add("results")
+        self.show_step("results")
         self.status.set("Done. Export the report to save the numbers and a script that reproduces them.")
 
     def _draw_chart(self, result) -> None:
