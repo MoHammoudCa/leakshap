@@ -376,3 +376,29 @@ def test_one_large_group_cannot_carry_the_match():
     split = np.where(rng.uniform(size=n) < 0.75, "train", "test")
     finding = TargetEncodingDetector().detect(state_of(data, split))
     assert not finding.detected and finding.details["built_correctly"] == []
+
+
+# order of the fixes inside a coalition (review of WP7, 8 December 2026)
+
+def test_a_column_is_rebuilt_from_the_training_rows_left_after_the_training_filters():
+    """The oversampling fix removes synthetic training rows; a target encoding rebuilt in the same coalition must
+    be learned from the rows that remain, not from the synthetic ones."""
+    from leakdeflator.core.game import ORDER, Player, base_state
+
+    data, split, _ = base()
+    state0 = state_of(data, split)
+    removed = state0.train_idx[:200]
+    seen = {}
+
+    def drop_synthetic(state):
+        return state.with_split(np.setdiff1d(state.train_idx, removed), state.test_idx)
+
+    def rebuild(state):
+        seen["train"] = state.train_idx.copy()
+        return state
+
+    players = sorted([Player("oversampling", "train_filter", drop_synthetic),
+                      Player("target_encoding", "feature_fix", rebuild)], key=lambda p: ORDER.index(p.name))
+    final = base_state(state0, players)
+    assert not np.isin(removed, seen["train"]).any()
+    assert not np.isin(removed, final.train_idx).any()
