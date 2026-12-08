@@ -128,16 +128,33 @@ class NearDuplicateDetector(Detector):
     `ratio` times the median distance between neighbouring training rows.
     Numbers are standardised first, and rows are only compared with rows that have
     the same values in the text columns. Exact copies are left to ExactDuplicateDetector.
+
+    Left to itself the bar is 0.10 when there are at least six numeric features and 0.05
+    with fewer. With few features, unrelated rows land close to each other by chance: in
+    simulated data with nothing planted, 0.10 flagged a row in up to 38% of datasets with
+    three features and in none with six or more. A `ratio` given by hand is always used.
     """
 
     leak_type = "near_duplicates"
     kind = "test_filter"
 
-    def __init__(self, ratio: float = 0.05, max_reference_rows: int = 5000) -> None:
-        if not 0 < ratio < 1:
+    RATIO = 0.10           # the bar with enough numeric features
+    RATIO_FEW = 0.05       # the bar with fewer
+    MIN_FEATURES = 6       # "enough": from here on, 0.10 flagged no clean simulated dataset
+    WEAK_BELOW = 3         # with one or two features even 0.05 flags ordinary rows often
+
+    def __init__(self, ratio: float | None = None, max_reference_rows: int = 5000) -> None:
+        if ratio is not None and not 0 < ratio < 1:
             raise ValueError("ratio must be between 0 and 1.")
         self.ratio = ratio
         self.max_reference_rows = max_reference_rows
+
+    def ratio_for(self, state: AuditState) -> float:
+        """The bar used on this data: the one given, or the one that fits its number of features."""
+        if self.ratio is not None:
+            return self.ratio
+        numeric, _ = self._columns(state)
+        return self.RATIO if len(numeric) >= self.MIN_FEATURES else self.RATIO_FEW
 
     def _columns(self, state: AuditState) -> tuple[list[str], list[str]]:
         frame = state.data[state.feature_columns]
@@ -161,7 +178,7 @@ class NearDuplicateDetector(Detector):
         distances = distances[distances > 0]
         if len(distances) == 0:
             return None
-        return float(self.ratio * np.median(distances))
+        return float(self.ratio_for(state) * np.median(distances))
 
     def _scan(self, state: AuditState) -> tuple[np.ndarray, float | None, list[str]]:
         numeric, text = self._columns(state)
@@ -219,10 +236,17 @@ class NearDuplicateDetector(Detector):
         rows, threshold, numeric = self._scan(state)
         if not numeric:
             return self._no_leak("Skipped: there are no numeric feature columns to compare.")
-        details = {"test_rows": rows, "threshold": threshold, "columns": numeric, "ratio": self.ratio}
+        few = len(numeric) < self.WEAK_BELOW
+        details = {"test_rows": rows, "threshold": threshold, "columns": numeric,
+                   "ratio": self.ratio_for(state), "few_features": few}
         if len(rows) == 0:
             return self._no_leak("No test row is a near copy of a training row.", **details)
-        return self._found(rows, state, "{n} test rows ({share:.1%}) are near copies of training rows.", **details)
+        message = "{n} test rows ({share:.1%}) are near copies of training rows."
+        if few:
+            number = "one numeric feature" if len(numeric) == 1 else "two numeric features"
+            message += (f" The rows are compared on {number} only, where unrelated rows are often this close"
+                        " by chance: look at the rows before removing them.")
+        return self._found(rows, state, message, **details)
 
     def fix(self, state: AuditState) -> AuditState:
         return drop_test_rows(state, self.leaking_rows(state))
@@ -732,6 +756,13 @@ class TargetProxyDetector(ColumnDropDetector):
     skill above chance (`dominance`; skill is (AUC - 0.5) / 0.5, or the R² itself). The
     last two rules apply only when the full model scores at least `min_full`, so the best
     feature of a weak model is not flagged. The user confirms which ones to drop.
+
+    With a numeric target the last two rules also apply to a feature that scores at least
+    `alone_min` on its own, whatever the full model scores. A column that explains half of
+    the target alone is not "the best feature of a weak model", and when all the other
+    features add next to nothing to it, it looks like a noisy copy of the target. This
+    finds a proxy behind a weak honest model, where the full model never reaches
+    `min_full`. `alone_min=None` switches it off.
     With many features, a quick rank-based screen picks the `max_tree_features` most
     suspicious ones for the tree check.
     """
@@ -749,7 +780,10 @@ class TargetProxyDetector(ColumnDropDetector):
         max_rows: int = 20000,
         check_full_model: bool = True,
         max_tree_features: int = 50,
+        alone_min: float | None = 0.50,
     ) -> None:
+        if alone_min is not None and not 0 < alone_min <= 1:
+            raise ValueError("alone_min must be between 0 and 1 (or None to switch the rule off).")
         self.auc_threshold = auc_threshold
         self.r2_threshold = r2_threshold
         self.relative = relative
@@ -759,6 +793,7 @@ class TargetProxyDetector(ColumnDropDetector):
         self.max_rows = max_rows
         self.check_full_model = check_full_model
         self.max_tree_features = max_tree_features
+        self.alone_min = alone_min
 
     @staticmethod
     def quick_score(x: np.ndarray, y: np.ndarray, task: str) -> float:
@@ -782,7 +817,7 @@ class TargetProxyDetector(ColumnDropDetector):
         check = alone_check(state, self, self.max_rows)
         if check is None:
             return {"scores": {}, "full": None, "flagged": [], "metric": None, "screened_out": [],
-                    "top_features": {}}
+                    "top_features": {}, "strong_alone": []}
         rows, y, task, seed = check.rows, check.y, check.task, check.seed
         scoring, cv, groups = check.scoring, check.cv, check.groups
         threshold = self.r2_threshold if task == "regression" else self.auc_threshold
@@ -804,17 +839,22 @@ class TargetProxyDetector(ColumnDropDetector):
             model = build_pipeline(X, task, seed=seed)
             full = float(np.mean(cross_val_score(model, X, y, groups=groups, cv=cv, scoring=scoring)))
 
-        flagged = []
+        flagged, strong_alone = [], []
         strong_model = full is not None and full >= self.min_full
         for col, score in per_feature.items():
-            near_full = strong_model and score >= self.relative * full
-            dominant = strong_model and skill(score, task) >= self.dominance * skill(full, task)
+            # regression: a column that explains this much alone is compared with the full model too
+            alone = (task == "regression" and full is not None and self.alone_min is not None
+                     and score >= self.alone_min)
+            near_full = (strong_model or alone) and score >= self.relative * full
+            dominant = (strong_model or alone) and skill(score, task) >= self.dominance * skill(full, task)
             if score >= threshold or near_full or dominant:
                 flagged.append(col)
+                if score < threshold and not strong_model:
+                    strong_alone.append(col)
         screened_out = [col for col in encoded if col not in per_feature]
         top = sorted(per_feature.items(), key=lambda item: -item[1])[:3]
         return {"scores": per_feature, "full": full, "flagged": flagged, "metric": scoring,
-                "screened_out": screened_out, "top_features": dict(top)}
+                "screened_out": screened_out, "top_features": dict(top), "strong_alone": strong_alone}
 
     def detect(self, state: AuditState) -> Finding:
         result = self.scores(state)
@@ -827,6 +867,10 @@ class TargetProxyDetector(ColumnDropDetector):
             return self._no_leak(message, **result)
         names = ", ".join(f"'{c}'" for c in flagged)
         message = f"{len(flagged)} feature(s) predict the target almost on their own: {names}. Check whether each one is available at prediction time before dropping it."
+        for col in result.get("strong_alone", []):
+            message += (f" '{col}' alone ({score_words(result['metric'], result['scores'][col])}) does as well as all "
+                        f"the features together ({score_words(result['metric'], result['full'])}): the others add "
+                        f"next to nothing to it.")
         return Finding(self.leak_type, True, len(flagged), 0.0, message, result)
 
 def score_words(scoring: str, score: float) -> str:

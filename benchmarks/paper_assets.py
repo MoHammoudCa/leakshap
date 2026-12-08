@@ -32,6 +32,7 @@ if str(HERE) not in sys.path:
 
 from compare import taxonomy  # noqa: E402
 from compare.matrix import NAMES, TOOLS  # noqa: E402
+from leakbench.report import every_leak_found  # noqa: E402
 from leakbench.run import LEAK_NAMES  # noqa: E402
 
 # One style for every figure: the validated categorical pair (blue, orange), text inks and a recessive grid.
@@ -84,7 +85,7 @@ def _leakbench(results: Path) -> pd.DataFrame:
 
 
 def _all_detected(runs: pd.DataFrame) -> pd.Series:
-    return runs.apply(lambda r: all(bool(r[f"detected_{s}"]) for s in LEAK_NAMES if r[f"planted_{s}"] != ""), axis=1)
+    return every_leak_found(runs)           # one definition, shared with leakbench_summary.md
 
 
 # --------------------------------------------------------------------------------------------- tables

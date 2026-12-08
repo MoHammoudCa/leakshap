@@ -8,8 +8,9 @@ from .datasets import load
 from .engine import run_config
 from .plant import STRENGTH, build, smote
 from .report import summarise
-from .run import LEAK_NAMES, NEW_LEAK_NAMES, PROXY_NOISE, new_leak_sweep, order_spread, proxy_sweep, run_one
+from .run import (LEAK_NAMES, NEAR_NOISE_LEVELS, NEW_LEAK_NAMES, PROXY_NOISE, near_sweep, new_leak_sweep, order_spread,
+                  proxy_sweep, run_one)
 
-__all__ = ["CONFIGS", "LEAK_NAMES", "NEW_LEAK_NAMES", "PROXY_NOISE", "STRENGTH", "build", "configs", "load",
-           "new_leak_scenarios", "new_leak_sweep", "order_spread", "proxy_sweep", "run_config", "run_one", "scenarios",
-           "smote", "summarise", "tasks"]
+__all__ = ["CONFIGS", "LEAK_NAMES", "NEAR_NOISE_LEVELS", "NEW_LEAK_NAMES", "PROXY_NOISE", "STRENGTH", "build", "configs",
+           "load", "near_sweep", "new_leak_scenarios", "new_leak_sweep", "order_spread", "proxy_sweep", "run_config",
+           "run_one", "scenarios", "smote", "summarise", "tasks"]

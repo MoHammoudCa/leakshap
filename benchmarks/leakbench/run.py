@@ -100,12 +100,60 @@ def run_one(dataset: str, leaks: dict, seed: int, n_boot: int, natural: bool = F
         row[f"caught_by_{short}"] = next((leak for leak, cols in by_check.items() if column in cols), "")
         row[f"other_flags_{short}"] = len([c for c in by_check[name] if c != column])
         row[f"shapley_{short}"] = game.shapley.get(name, 0.0)
+    row.update(planted_row_counts(built, findings))
+    row.update(planted_proxy_scores(audit, proxy) if "proxy" in leaks else
+               {"proxy_alone": np.nan, "proxy_full": np.nan, "proxy_without": np.nan})
     row["detected_natural"] = [c for c in built.proxies if c != "proxy" and c in flagged] if natural else []
     row["detected_natural"] = ",".join(row["detected_natural"])
     row["review_flags"] = len([c for c in flagged if c not in built.proxies])
     for (a, b), value in game.interactions.items():
         row[f"interaction_{a}|{b}"] = value
     return row
+
+
+# The checks that flag rows, and where each one lists them in its finding.
+ROW_CHECKS = {"dup": "test_rows", "near": "test_rows", "smote": "synthetic_rows"}
+
+
+def planted_row_counts(built, findings: dict) -> dict:
+    """For each row-level leak: rows planted, planted rows its own check found, other rows that check flagged."""
+    counts = {}
+    for short, key in ROW_CHECKS.items():
+        planted = set(built.planted_rows.get(short, []))
+        finding = findings.get(LEAK_NAMES[short])
+        flagged = set(np.asarray(finding.details.get(key, []), dtype=int).tolist()) if finding else set()
+        counts[f"rows_planted_{short}"] = len(planted)
+        counts[f"rows_found_{short}"] = len(planted & flagged)
+        counts[f"rows_other_{short}"] = len(flagged - planted)
+    return counts
+
+
+def planted_proxy_scores(audit, finding) -> dict:
+    """What the planted proxy scores alone, what all features score together, and what they score without it.
+
+    The first two are the proxy check's own numbers. The third is measured the same way (same rows, folds
+    and model), so the three can be compared.
+    """
+    from sklearn.model_selection import cross_val_score
+
+    from leakdeflator.core.detectors import TargetProxyDetector, alone_check
+    from leakdeflator.core.evaluate import build_pipeline, prepare_features
+
+    details = finding.details if finding else {}
+    scores = {"proxy_alone": details.get("scores", {}).get("proxy", np.nan),
+              "proxy_full": details.get("full") if details.get("full") is not None else np.nan,
+              "proxy_without": np.nan}
+    state = audit.state
+    detector = TargetProxyDetector()
+    detector.task = audit.task
+    check = alone_check(state, detector)
+    others = [c for c in state.feature_columns if c != "proxy"]
+    if check is not None and others:
+        X = prepare_features(state.data[others].iloc[check.rows])
+        model = build_pipeline(X, check.task, seed=check.seed)
+        scores["proxy_without"] = float(np.mean(cross_val_score(model, X, check.y, groups=check.groups, cv=check.cv,
+                                                              scoring=check.scoring)))
+    return scores
 
 
 PROXY_NOISE = [0.2, 0.3, 0.4, 0.6, 0.8, 1.0, 1.5]
@@ -129,6 +177,28 @@ def proxy_sweep(dataset: str, seeds) -> list[dict]:
             rows.append({"dataset": dataset, "noise": noise, "seed": seed,
                          "detected": "proxy" in flagged, "proxy_score": score})
     STRENGTH["proxy"].pop("sweep", None)
+    return rows
+
+
+# The planted near copies have noise of 1% of each feature's spread. The sweep goes from half of that to
+# ten times as much. The levels were set before any sweep was run.
+NEAR_NOISE_LEVELS = [0.005, 0.01, 0.02, 0.03, 0.05, 0.1]
+
+
+def near_sweep(dataset: str, seeds) -> list[dict]:
+    """Planted near copies found and ordinary rows flagged as the copies' noise grows (detection only)."""
+    rows = []
+    for noise in NEAR_NOISE_LEVELS:
+        for seed in seeds:
+            built = build(dataset, {"near": "high"}, seed, near_noise=noise)
+            audit = Audit.from_files(built.data, split=built.split, target=TARGET, group_col=built.group_col,
+                                     time_col=built.time_col, seed=seed, task=built.task)
+            finding = {f.leak_type: f for f in audit.detect()}["near_duplicates"]
+            planted = set(built.planted_rows["near"])
+            flagged = {int(r) for r in finding.details.get("test_rows", [])}
+            rows.append({"dataset": dataset, "noise": noise, "seed": seed, "planted": len(planted),
+                         "found": len(flagged & planted), "other": len(flagged - planted),
+                         "bar": finding.details.get("ratio", np.nan)})
     return rows
 
 

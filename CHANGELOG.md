@@ -3,6 +3,27 @@
 ## [Unreleased]
 
 ### Changed
+- Near-copy check: the bar is 0.10 of the usual distance between training rows when the data has at least
+  six numeric features, and stays at 0.05 with fewer. At 0.05 the check found 10% of the copies LeakBench
+  plants in Abalone and 17% in Bike, because noise of 1% of each feature's spread is a larger share of the
+  usual distance when there are few features. On the development seeds 0 to 9 the new bar finds 83% and 97%,
+  the median recovery error on the near-copy scenario goes from 0.085 to 0.025 on Abalone and from 0.030 to
+  0.000 on Bike, Parkinson's goes from 97.5% to all of them, the other six datasets were already complete,
+  and no ordinary row is newly flagged in the clean or the near-copy runs. Six features is where simulated
+  data with nothing planted stopped being flagged at 0.10 (0 to 1% of datasets with five features, up to
+  38% with three). `Audit.detect(near_ratio=...)` and `NearDuplicateDetector(ratio=...)` still take a bar
+  by hand; left out, the audit settles the bar once on the data as given, keeps it in `settings`, and
+  `reproduce.py` passes it, so audits saved before this change are still repeated at 0.05. With one or two
+  numeric features a finding now says that unrelated rows are often this close by chance. These are
+  development results on stand-in copies of the UCI files; the judged run (below) confirms them.
+- Target proxy check, numeric targets: a feature that scores at least 0.50 on its own is compared with the
+  full model even when the full model is below the 0.80 gate, and is flagged for review when all the
+  features together do no better than it does alone (`alone_min`; `None` switches it off). This finds a
+  proxy behind a weak honest model. On the development seeds 0 to 9 the planted strong proxy is found in
+  30 of 30 runs on Parkinson's (13 before) and 18 of 20 on Appliances (5 before); Abalone gains its two
+  misses, Bike and diabetes are unchanged, Bike's natural proxies are still flagged, and no genuine column
+  is flagged on any of the five regression datasets. Classification is untouched. These are development
+  results; the judged run (below) confirms them.
 - Script check: `LabelEncoder`, `OrdinalEncoder`, `OneHotEncoder` and the label binarizers fitted before
   the split are a possible leak (S1), no longer a found one. They learn only which categories exist.
 - The README's benchmark section gives LeakBench's 10-dataset results and the tool comparison, and links to
@@ -142,6 +163,28 @@
   or `PCA` stand in for the script's step, and a step with no stand-in is reported as not measured. With the
   default tree model the result says that scaling cannot show. `quantify(measure_script=False)` skips it.
   Script findings for S1 to S3 now carry the name of the step (`ScriptFinding.step`).
+- LeakBench: `leakbench_summary.md` reports runs where every planted leak was found apart from runs with a
+  miss (on the paper run: 738 runs at a median error of 0.002 and 93.5% coverage, 142 runs at 0.046 and
+  34.5%), with one definition shared with the paper tables. Every run also records how many planted rows
+  each row check found and what a planted proxy scores alone, with the other features and without it.
+- LeakBench: a noise sweep of the planted near copies (`near_sweep`, `leakbench_near_sweep.csv`, a table in
+  the summary). The same copies are planted at six noise levels from 0.5% to 10% of each feature's spread,
+  and the planted rows found and ordinary rows flagged are counted at each. On the development seeds 0 to 9
+  every copy is found at 0.5%; at the 1% the scenarios use, all but Abalone (83%) and Bike (97%); at 2%
+  Abalone and Bike fall to 10% and 17%; at 5% between 0% and 79% depending on the dataset; at 10% none. The
+  only ordinary row flagged is one Abalone row that the old bar flagged too.
+- LeakBench: the configuration `detection`, the paper configuration on seeds 200 to 209 plus the noise
+  sweep. The near-copy bar and the regression proxy rule were set on seeds 0 to 9; this is where they are
+  judged.
+- The judged LeakBench run of the detection improvements (`benchmarks/results/detection/`: seeds 200 to 209,
+  which no rule was set on, all ten datasets, 1,040 audits, run on 8 December 2026 at commit `7be85b4`).
+  Planted strong proxies in regression found on Parkinson's 30 of 30 and Appliances 18 of 20 (13 of 30 and 5 of
+  20 in the paper run with the old rule), Abalone 30 of 30, Bike 20 of 20, diabetes 30 of 30; target proxies
+  78% overall (70% in the paper run). Every planted near copy found; outside SMOTE scenarios, near copies
+  flagged in 0.3% of runs, as in the paper run. At 1% noise, Abalone 81% and Bike 95% of planted copies found;
+  at 2%, 6% and 17%. Runs where every planted leak was found: median error 0.002, interval coverage 97.2%;
+  all runs with a planted leak: 89.4%. Oversampling 81% (86% in the paper run; the difference is HAR and
+  digits, 2 runs and 1 run, and the oversampling check did not change).
 - The judged LeakBench run of the three new checks (`benchmarks/results/new_leaks/`: seeds 100 to 109, the
   four built-in datasets, 560 audits). Every strong leak is found (ID leakage 80 of 80, and 40 of 40 through
   the proxy check when copies make the ID repeat; missingness 120 of 120; target encoding 120 of 120). Weak
