@@ -1,15 +1,18 @@
-"""Small parts of the window that Tkinter does not have ready-made."""
+"""The parts of the window that Tkinter does not have ready-made: rounded panels and buttons, the steps in the
+side bar, tick marks, links and a page that scrolls. Each is drawn on a canvas in the colours of `theme.py`."""
 from __future__ import annotations
 
 import tkinter as tk
+from tkinter import font as tkfont
+from tkinter import ttk
 
 from leakdeflator.gui import theme
 
-STEPS = (("inputs", "Inputs"), ("findings", "Findings"), ("results", "Results"))
+STEPS = (("inputs", "Set up"), ("findings", "What we find"), ("results", "The answer"))
 
 
 def step_states(current: str, reachable) -> dict[str, str]:
-    """What the header shows for each step.
+    """What the side bar shows for each step.
 
     "current" is the step on screen, "done" a reachable step before it, "open" a reachable step after it
     (the user went back), and "locked" a step whose content does not exist yet.
@@ -27,22 +30,150 @@ def step_states(current: str, reachable) -> dict[str, str]:
     return states
 
 
-class StepHeader(tk.Canvas):
-    """The three steps as a row of flat tabs. A click on a finished or open step calls `on_select(name)`.
+def rounded(canvas: tk.Canvas, x0, y0, x1, y1, radius, **options) -> int:
+    """A rectangle with rounded corners, as one smooth polygon."""
+    r = max(0, min(radius, (x1 - x0) / 2, (y1 - y0) / 2))
+    points = [x0 + r, y0, x1 - r, y0, x1, y0, x1, y0 + r, x1, y1 - r, x1, y1, x1 - r, y1, x0 + r, y1, x0, y1,
+              x0, y1 - r, x0, y0 + r, x0, y0]
+    return canvas.create_polygon(points, smooth=True, splinesteps=24, **options)
 
-    The current step is in the accent colour with a line under it; a locked step is grey.
+
+def draw_tick(canvas: tk.Canvas, x, y, size, colour="#ffffff", **options) -> int:
+    """A tick inside the square at (x, y) of side `size`."""
+    middle = y + size / 2
+    return canvas.create_line(x + size * 0.28, middle + 1, x + size * 0.44, middle + size * 0.17,
+                              x + size * 0.72, middle - size * 0.16, fill=colour, width=max(2, size / 12),
+                              capstyle="round", joinstyle="round", **options)
+
+
+def background_of(widget) -> str:
+    """The colour behind a widget, so a canvas drawn on it blends in."""
+    try:
+        return widget.cget("background")
+    except tk.TclError:                      # a ttk frame: its colour is the page's
+        return theme.BACKGROUND
+
+
+class Panel(tk.Canvas):
+    """A rounded box. Put its content in `.body`; the panel grows to the height of what is inside."""
+
+    def __init__(self, master, fill=theme.PANEL, radius=14, padding=22, width=0) -> None:
+        super().__init__(master, highlightthickness=0, background=background_of(master), height=10,
+                         width=width or 10)
+        self.fill, self.radius, self.padding = fill, radius, padding
+        self.body = tk.Frame(self, background=fill)
+        self.window = self.create_window(padding, padding, window=self.body, anchor="nw")
+        self.body.bind("<Configure>", self._fit)
+        self.bind("<Configure>", self._draw)
+        # A canvas does not lay out a window that lies outside its visible part, and a new panel is only a
+        # few pixels high: the first fit cannot wait for the body to be shown.
+        self.after_idle(self._fit)
+
+    def _fit(self, _event=None) -> None:
+        if self.winfo_exists():
+            self.body.update_idletasks()
+            wanted = self.body.winfo_reqheight() + 2 * self.padding
+            if int(self.cget("height")) != wanted:
+                self.configure(height=wanted)
+
+    def _draw(self, event) -> None:
+        self.delete("shape")
+        rounded(self, 0, 0, event.width, event.height, self.radius, fill=self.fill, outline="", tags="shape")
+        self.tag_lower("shape")
+        self.itemconfigure(self.window, width=max(1, event.width - 2 * self.padding))
+        self.after_idle(self._fit)           # a new width can wrap the text onto more lines
+
+
+class PillButton(tk.Canvas):
+    """A rounded button. `kind` is "primary" (filled, the step's main action), "outline" or "toggle" (an
+    outline button that stays filled while `selected`). It answers `configure(state=...)`, `cget("state")`
+    and `invoke()` like a ttk button, so the rest of the window need not know it is drawn by hand."""
+
+    def __init__(self, master, text, command=None, kind="outline", height=44, pad=18, font=None) -> None:
+        self.font = tkfont.nametofont(font or ("LDButton" if kind == "primary" else "LDBody"), root=master)
+        super().__init__(master, highlightthickness=0, background=background_of(master), height=height,
+                         width=self.font.measure(text) + 2 * pad, takefocus=1)
+        self.kind, self.text, self.command, self.pad = kind, text, command, pad
+        self.state, self.selected, self.hover = "normal", False, False
+        self.bind("<Configure>", lambda _e: self._draw())
+        self.bind("<Enter>", lambda _e: self._hover(True))
+        self.bind("<Leave>", lambda _e: self._hover(False))
+        self.bind("<Button-1>", lambda _e: self.invoke())
+        self.bind("<Return>", lambda _e: self.invoke())
+        self.bind("<space>", lambda _e: self.invoke())
+        self.bind("<FocusIn>", lambda _e: self._draw())
+        self.bind("<FocusOut>", lambda _e: self._draw())
+
+    # the few options of a ttk button that the window uses
+    def configure(self, cnf=None, **options):
+        options = {**(cnf or {}), **options}
+        redraw = False
+        for name in ("state", "text", "command", "selected"):
+            if name in options:
+                setattr(self, name, str(options.pop(name)) if name == "state" else options.pop(name))
+                redraw = True
+        if redraw:
+            super().configure(width=self.font.measure(self.text) + 2 * self.pad)
+            self._draw()
+        return super().configure(**options) if options else None
+
+    config = configure
+
+    def cget(self, key):
+        return getattr(self, key) if key in ("state", "text", "kind", "selected") else super().cget(key)
+
+    def invoke(self) -> None:
+        if self.state == "normal" and self.command is not None:
+            self.command()
+
+    def _hover(self, inside: bool) -> None:
+        self.hover = inside and self.state == "normal"
+        super().configure(cursor="hand2" if self.hover else "")
+        self._draw()
+
+    def _colours(self) -> tuple[str, str, str]:
+        """Fill, outline and text."""
+        off = self.state != "normal"
+        if self.kind == "primary":
+            fill = theme.ACCENT_FADED if off else (theme.ACCENT_DARK if self.hover else theme.ACCENT)
+            return fill, fill, "#ffffff"
+        if self.kind == "toggle" and self.selected:
+            return theme.ACCENT_SOFT, theme.ACCENT, theme.ACCENT_DARK
+        return ("#eef2f3" if self.hover else theme.PANEL), theme.LINE, (theme.LOCKED if off else theme.INK)
+
+    def _draw(self) -> None:
+        self.delete("all")
+        width, height = self.winfo_width(), self.winfo_height()
+        if width < 4:
+            width, height = int(self.cget("width")), int(self.cget("height"))
+        fill, outline, ink = self._colours()
+        if self.focus_displayof() is self and self.state == "normal":       # a ring for keyboard users
+            rounded(self, 0, 0, width - 1, height - 1, 12, fill="", outline=theme.ACCENT_SOFT, width=3)
+        rounded(self, 2, 2, width - 3, height - 3, 10, fill=fill, outline=outline)
+        self.create_text(width / 2, height / 2, text=self.text, font=self.font, fill=ink)
+
+
+class SideSteps(tk.Canvas):
+    """The three steps down the side. A click on a finished or open step calls `on_select(name)`.
+
+    The current step has a ring, a finished one a tick, and one that cannot be opened yet is grey. Under each
+    name is a short note: "Now", or what the step holds ("2 files"), or "Next".
     """
 
-    HEIGHT, SPACE, RULE = 44, 30, 3
+    ROW, DOT = 60, 14
 
     def __init__(self, master, on_select) -> None:
-        super().__init__(master, width=10, height=self.HEIGHT, highlightthickness=0, background=theme.BACKGROUND)
+        super().__init__(master, width=170, height=self.ROW * len(STEPS), highlightthickness=0,
+                         background=background_of(master))
         self.on_select = on_select
+        self.notes: dict[str, str] = {}
         self.states = step_states("inputs", {"inputs"})
         self._draw()
 
-    def set(self, current: str, reachable) -> None:
+    def set(self, current: str, reachable, notes: dict | None = None) -> None:
         self.states = step_states(current, reachable)
+        if notes is not None:
+            self.notes = dict(notes)
         self._draw()
 
     def click(self, name: str) -> None:
@@ -51,21 +182,162 @@ class StepHeader(tk.Canvas):
 
     def _draw(self) -> None:
         self.delete("all")
-        left = 0
-        for number, (name, title) in enumerate(STEPS, start=1):
+        dot = self.DOT
+        for position, (name, title) in enumerate(STEPS):
             state = self.states[name]
+            top = 8 + position * self.ROW
             tag = f"step-{name}"
-            ink = {"current": theme.ACCENT, "locked": theme.LOCKED}.get(state, theme.TEXT)
-            font = "LDStrong" if state == "current" else "LDBody"
-            item = self.create_text(left, self.HEIGHT / 2, text=f"{number}  {title}", anchor="w", fill=ink,
-                                    font=font, tags=tag)
-            x0, _, x1, _ = self.bbox(item)
-            if state == "current":
-                self.create_rectangle(x0 - 6, self.HEIGHT - self.RULE, x1 + 6, self.HEIGHT, fill=theme.ACCENT,
-                                      outline="")
-            self.tag_bind(tag, "<Button-1>", lambda _event, step=name: self.click(step))
             reachable = state in ("done", "open")
+            if position < len(STEPS) - 1:
+                self.create_line(11, top + dot, 11, top + self.ROW, width=2,
+                                 fill=theme.ACCENT if state == "done" else "#d5dcdf")
+            if state == "current":
+                self.create_oval(0, top - 4, 22, top + dot + 4, fill=theme.ACCENT_SOFT, outline="", tags=tag)
+                self.create_oval(4, top, 4 + dot, top + dot, fill=theme.ACCENT, outline=theme.ACCENT, tags=tag)
+            elif state == "done":
+                self.create_oval(3, top - 1, 19, top + 15, fill=theme.ACCENT, outline=theme.ACCENT, tags=tag)
+                draw_tick(self, 3, top - 1, 16, tags=tag)
+            else:
+                self.create_oval(5, top + 1, 17, top + 13, width=2, tags=tag,
+                                 outline=theme.ACCENT if state == "open" else theme.LOCKED)
+            ink = theme.INK if state != "locked" else theme.HINT
+            self.create_text(30, top - 3, text=title, anchor="nw", fill=ink, tags=tag,
+                             font="LDStrong" if state == "current" else "LDBody")
+            later = "Last" if position == len(STEPS) - 1 else "Next"
+            note = "Now" if state == "current" else (self.notes.get(name) or ("Done" if reachable else later))
+            self.create_text(30, top + 15, text=note, anchor="nw", fill=theme.HINT, font="LDCaption", tags=tag)
+            self.tag_bind(tag, "<Button-1>", lambda _event, step=name: self.click(step))
             self.tag_bind(tag, "<Enter>", lambda _event, hand=reachable: self.configure(cursor="hand2" if hand else ""))
             self.tag_bind(tag, "<Leave>", lambda _event: self.configure(cursor=""))
-            left = x1 + self.SPACE
-        self.configure(width=max(10, left - self.SPACE + 8))
+
+
+class Mark(tk.Canvas):
+    """The round mark in front of a question: its number, or a tick once it is answered."""
+
+    SIZE = 30
+
+    def __init__(self, master, number: int) -> None:
+        super().__init__(master, width=self.SIZE + 2, height=self.SIZE + 2, highlightthickness=0,
+                         background=background_of(master))
+        self.number, self.done = number, False
+        self._draw()
+
+    def set(self, done: bool) -> None:
+        if done != self.done:
+            self.done = done
+            self._draw()
+
+    def _draw(self) -> None:
+        self.delete("all")
+        size = self.SIZE
+        if self.done:
+            self.create_oval(1, 1, size, size, fill=theme.ACCENT, outline=theme.ACCENT)
+            draw_tick(self, 1, 1, size - 1)
+        else:
+            self.create_oval(2, 2, size - 1, size - 1, outline=theme.ACCENT, width=2)
+            self.create_text(size / 2 + 1, size / 2 + 1, text=str(self.number), font="LDStrong", fill=theme.ACCENT_DARK)
+
+
+class CheckBox(tk.Canvas):
+    """A tick box in the window's own colour, tied to a `tk.BooleanVar` (the theme's own box is always blue)."""
+
+    BOX = 20
+
+    def __init__(self, master, text, variable: tk.BooleanVar, command=None) -> None:
+        self.font = tkfont.nametofont("LDStrong", root=master)
+        super().__init__(master, highlightthickness=0, background=background_of(master), height=self.BOX + 4,
+                         width=self.BOX + 14 + self.font.measure(text), takefocus=1, cursor="hand2")
+        self.text, self.variable, self.command = text, variable, command
+        self.bind("<Button-1>", lambda _e: self.toggle())
+        self.bind("<space>", lambda _e: self.toggle())
+        self._trace = variable.trace_add("write", lambda *_: self._draw())
+        self.bind("<Destroy>", lambda _e: self._forget())
+        self._draw()
+
+    def _forget(self) -> None:
+        try:
+            self.variable.trace_remove("write", self._trace)
+        except tk.TclError:
+            pass
+
+    def cget(self, key):
+        return self.text if key == "text" else super().cget(key)
+
+    def toggle(self) -> None:
+        self.variable.set(not self.variable.get())
+        if self.command is not None:
+            self.command()
+
+    def _draw(self) -> None:
+        if not self.winfo_exists():
+            return
+        self.delete("all")
+        box = self.BOX
+        if self.variable.get():
+            rounded(self, 1, 2, box + 1, box + 2, 5, fill=theme.ACCENT, outline=theme.ACCENT)
+            draw_tick(self, 1, 2, box)
+        else:
+            rounded(self, 2, 3, box, box + 1, 5, fill=theme.PANEL, outline="#8b979e", width=2)
+        self.create_text(box + 12, box / 2 + 2, text=self.text, anchor="w", font=self.font, fill=theme.INK)
+
+
+class Link(tk.Label):
+    """Underlined text that runs `command` on a click. `configure(state="disabled")` greys it out."""
+
+    def __init__(self, master, text, command) -> None:
+        super().__init__(master, text=text, font="LDLink", foreground=theme.ACCENT, cursor="hand2",
+                         background=background_of(master), disabledforeground=theme.LOCKED,
+                         activeforeground=theme.ACCENT_DARK, takefocus=1)
+        self.command = command
+        self.bind("<Button-1>", lambda _e: self.invoke())
+        self.bind("<Return>", lambda _e: self.invoke())
+
+    def invoke(self) -> None:
+        if str(self.cget("state")) != "disabled":
+            self.command()
+
+
+class ScrollFrame(tk.Frame):
+    """A column that scrolls when it is taller than the window. Put the content in `.body`."""
+
+    def __init__(self, master) -> None:
+        super().__init__(master, background=background_of(master))
+        self.canvas = tk.Canvas(self, highlightthickness=0, background=background_of(master))
+        self.bar = ttk.Scrollbar(self, orient="vertical", command=self.canvas.yview)
+        self.canvas.configure(yscrollcommand=self.bar.set)
+        self.canvas.pack(side="left", fill="both", expand=True)
+        self.body = tk.Frame(self.canvas, background=background_of(master))
+        self.window = self.canvas.create_window(0, 0, window=self.body, anchor="nw")
+        self.body.bind("<Configure>", lambda _e: self._fit())
+        self.canvas.bind("<Configure>", self._resize)
+        for sequence, step in (("<MouseWheel>", None), ("<Button-4>", -1), ("<Button-5>", 1)):
+            self.canvas.bind_all(sequence, lambda event, s=step: self._scroll(event, s), add="+")
+
+    def _resize(self, event) -> None:
+        self.canvas.itemconfigure(self.window, width=event.width)
+        self._fit()
+
+    def _fit(self) -> None:
+        self.canvas.configure(scrollregion=(0, 0, self.body.winfo_reqwidth(), self.body.winfo_reqheight()))
+        needed = self.body.winfo_reqheight() > self.canvas.winfo_height() > 1
+        if needed and not self.bar.winfo_ismapped():
+            self.bar.pack(side="right", fill="y")
+        elif not needed and self.bar.winfo_ismapped():
+            self.bar.pack_forget()
+            self.canvas.yview_moveto(0)
+
+    def _under_pointer(self) -> bool:
+        """Whether the pointer is over this column (the wheel is heard by the whole window)."""
+        try:
+            widget = self.winfo_containing(*self.winfo_pointerxy())
+        except (tk.TclError, KeyError):
+            return False
+        while widget is not None:
+            if widget is self:
+                return True
+            widget = widget.master
+        return False
+
+    def _scroll(self, event, step) -> None:
+        if self.winfo_exists() and self.bar.winfo_ismapped() and self._under_pointer():
+            self.canvas.yview_scroll(step if step is not None else (-1 if event.delta > 0 else 1), "units")

@@ -3,17 +3,18 @@
 ## [Unreleased]
 
 ### Changed
-- The desktop window has a new look (work in progress on the branch `window-redesign`; the Findings and
-  Results steps still have their old layout). It uses the Sun Valley theme through `sv-ttk`, which joins
-  matplotlib in the `gui` extra. Without `sv-ttk` the window still opens, in a built-in theme with the same
-  colours, and says in one line how to get the full look. A dark title bar carries the tool's name and the
-  question it answers; under it the three steps (Inputs, Findings, Results) are flat tabs, the current one
-  underlined and a step without content greyed out. The page is white, without a box around every group;
-  each step opens with a title and one line of explanation, and a quiet strip at the bottom says what is
-  happening. On the Inputs step the reported score is asked for in a review only, only the split field that applies is shown, and the six
-  options, the batch column and the date format are folded under "Advanced options". Every control is still
-  there and the numbers are unchanged. The window opens at 1180x800 (minimum 980x680). Seen so far on
-  Python 3.12 with Tk 9 on Linux only.
+- The desktop window is being redesigned (work in progress on the branch `window-redesign`: the set-up step
+  is done; "What we find" and "The answer" still show their old content inside the new frame). The three steps
+  are down a side bar, with a tick on finished ones and a short note of what each holds. The set-up step asks
+  three plain questions (where the data is, how it was split, which column the model predicts), ticks each
+  once it is answered, and repeats the answers in a panel on the right. A review of someone else's result,
+  a predictions file or a script, and the advanced options (time, row ID and batch columns, date format,
+  metric, model, bootstrap and seeds) are each one click away. Every control of the old form is still
+  there and the audit built from it is unchanged. The window draws its own rounded panels and buttons; the
+  boxes to type in use the Sun Valley theme through `sv-ttk`, which joins matplotlib in the `gui` extra.
+  Without `sv-ttk` the window still opens, with plainer boxes, and says in one line how to get the full look.
+  The window opens at 1180x800 (minimum 980x680) and its set-up column scrolls when it is taller than the
+  window. Seen so far on Python 3.12 with Tk 9 on Linux only.
 - Near-copy check: the bar is 0.10 of the usual distance between training rows when the data has at least
   six numeric features, and stays at 0.05 with fewer. At 0.05 the check found 10% of the copies LeakBench
   plants in Abalone and 17% in Bike, because noise of 1% of each feature's spread is a larger share of the

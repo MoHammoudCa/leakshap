@@ -1,8 +1,9 @@
-"""The window's look.
+"""The window's look: colours, fonts and the ttk theme under them.
 
-With sv-ttk installed (it comes with `pip install "leakdeflator[gui]"`) the window uses the Sun Valley
-theme. Without it the window opens in a built-in theme with the same colours. Both looks define the same
-style names, so the layout code never asks which one is in use.
+The window draws its own panels, buttons and step marks (see `widgets.py`) in the colours below. Boxes the user
+types in or opens (entries, drop-downs) are ttk widgets. With sv-ttk installed (it comes with
+`pip install "leakdeflator[gui]"`) they use the Sun Valley theme; without it they use a built-in theme. The
+window looks nearly the same either way, and the layout code never asks which one is in use.
 """
 from __future__ import annotations
 
@@ -10,31 +11,34 @@ import sys
 from tkinter import font as tkfont
 from tkinter import ttk
 
-BACKGROUND = "#ffffff"        # the page is white, with few boxes; groups are set apart by space
-BORDER = "#e0e0e0"
-BAR = "#1f2a3c"               # the title bar
-BAR_HINT = "#c5cedb"          # the quieter text on it
-STATUS_FILL = "#f1f3f5"       # the strip at the bottom
-LOCKED = "#a0a7b0"            # a step that cannot be opened yet
-TEXT = "#1b1b1b"
-HINT = "#5f5f5f"
-ACCENT = "#005fb8"
-ACCENT_PRESSED = "#00467f"
-ACCENT_SOFT = "#e3eef9"       # a finished step
-FOUND_FILL, FOUND_TEXT = "#fde7e9", "#8f1f14"
-CLEAN_FILL, CLEAN_TEXT = "#dff6dd", "#0f6b0f"
-NOTE_FILL, NOTE_TEXT = "#fff8e6", "#6b4500"
+BACKGROUND = "#f4f6f7"        # the page
+PANEL = "#ffffff"             # a panel on it
+INK = "#16202a"               # text
+HINT = "#55636e"              # quieter text
+ACCENT = "#0f766e"            # the main button, the current step, a tick
+ACCENT_DARK = "#0b534d"       # the same, pressed or as text on a light ground
+ACCENT_SOFT = "#cfe7e4"       # the ring around the current step
+ACCENT_FADED = "#9cc5c0"      # the main button when it cannot be pressed
+LINE = "#c9d2d6"              # the outline of a quiet button or a box
+RULE = "#e4e9eb"              # a thin line between two groups
+TRACK = "#eceff1"             # the empty part of a bar
+LOCKED = "#aeb9bf"            # a step that cannot be opened yet
+INFLATION = "#b4321f"         # the number leakage added, and the bar of the largest leak
+INFLATION_SOFT = "#d9765f"    # the bars of the other leaks
+FOUND_FILL, FOUND_TEXT = "#fbe3de", "#8f2716"
+NOTE_FILL = "#f4f6f7"         # a box inside a panel
 
-# The first family the computer has is used. The theme's own choice, Segoe UI Variable, exists on
-# Windows 11 only; anywhere else Tk would fall back to a default that is hard to read.
+# The first family the computer has is used. Tk's own default is hard to read at these sizes.
 FAMILIES = {
     "win32": ["Segoe UI Variable Text", "Segoe UI Variable", "Segoe UI"],
     "darwin": [".AppleSystemUIFont", "SF Pro Text", "Helvetica Neue", "Helvetica"],
     "linux": ["Inter", "Noto Sans", "Ubuntu", "Cantarell", "DejaVu Sans", "Liberation Sans", "Helvetica", "Arial"],
 }
-# name: (size in pixels, weight). Sizes are negative for Tk, which then reads them as pixels.
-FONTS = {"LDCaption": (12, "normal"), "LDBody": (14, "normal"), "LDStrong": (14, "bold"),
-         "LDSection": (15, "bold"), "LDHead": (17, "bold"), "LDTitle": (23, "bold"), "LDNumber": (28, "bold")}
+# name: (size in pixels, weight). Tk reads a negative size as pixels.
+FONTS = {"LDCaption": (12, "normal"), "LDKicker": (12, "bold"), "LDSmall": (13, "normal"),
+         "LDBody": (14, "normal"), "LDStrong": (14, "bold"), "LDLead": (15, "normal"), "LDButton": (15, "bold"),
+         "LDQuestion": (18, "bold"), "LDWord": (18, "bold"), "LDCount": (26, "bold"), "LDTitle": (30, "bold"),
+         "LDNumber": (34, "bold")}
 SUN_VALLEY_FONTS = ("SunValleyCaptionFont", "SunValleyBodyFont", "SunValleyBodyStrongFont",
                     "SunValleyBodyLargeFont", "SunValleySubtitleFont", "SunValleyTitleFont",
                     "SunValleyTitleLargeFont", "SunValleyDisplayFont")
@@ -70,58 +74,41 @@ def _make_fonts(root, family: str) -> None:
     for name, (size, weight) in FONTS.items():
         action = "configure" if name in existing else "create"
         root.tk.call("font", action, name, "-family", family, "-size", -size, "-weight", weight)
+    action = "configure" if "LDLink" in existing else "create"
+    root.tk.call("font", action, "LDLink", "-family", family, "-size", -13, "-underline", 1)
 
 
-def _plain(root, style: ttk.Style) -> None:
-    """A built-in theme dressed in the same colours, for a computer without sv-ttk."""
+def _plain(style: ttk.Style) -> None:
+    """A built-in theme for the boxes, on a computer without sv-ttk."""
     style.theme_use("clam" if "clam" in style.theme_names() else style.theme_use())
-    root.configure(background=BACKGROUND)
-    style.configure(".", background=BACKGROUND, foreground=TEXT, font="LDBody", bordercolor=BORDER,
-                    lightcolor=BACKGROUND, darkcolor=BACKGROUND, troughcolor="#ececec", focuscolor=ACCENT)
-    style.configure("TEntry", fieldbackground="#ffffff", padding=4)
-    style.configure("TCombobox", fieldbackground="#ffffff", padding=4)
-    style.map("TCombobox", fieldbackground=[("readonly", "#ffffff"), ("disabled", "#f0f0f0")])
-    style.configure("TSpinbox", fieldbackground="#ffffff", padding=4)
-    style.configure("TButton", background="#fdfdfd", padding=(10, 5))
-    style.map("TButton", background=[("active", "#f2f2f2"), ("disabled", "#f4f4f4")],
-              foreground=[("disabled", "#9a9a9a")])
-    style.configure("Card.TFrame", background=BACKGROUND, relief="solid", borderwidth=1, bordercolor=BORDER)
-    style.configure("Accent.TButton", background=ACCENT, foreground="#ffffff", bordercolor=ACCENT,
-                    padding=(14, 6), font="LDStrong")
-    style.map("Accent.TButton", background=[("disabled", "#9ab8d6"), ("pressed", ACCENT_PRESSED), ("active", "#0a6cc9")],
-              foreground=[("disabled", "#ffffff")])
-    style.configure("Toggle.TButton", background="#fdfdfd", padding=(12, 5))
-    style.map("Toggle.TButton", background=[("selected", ACCENT), ("active", "#f2f2f2")],
-              foreground=[("selected", "#ffffff")])
-    style.configure("Treeview", fieldbackground="#ffffff", background="#ffffff")
-    style.configure("Treeview.Heading", font="LDStrong", background="#f3f3f3")
+    style.configure(".", foreground=INK, font="LDBody", bordercolor=LINE, lightcolor=PANEL, darkcolor=PANEL,
+                    troughcolor=TRACK, focuscolor=ACCENT)
+    for name in ("TEntry", "TCombobox", "TSpinbox"):
+        style.configure(name, fieldbackground=PANEL, padding=7)
+    style.map("TCombobox", fieldbackground=[("readonly", PANEL), ("disabled", "#eef1f2")])
+    style.configure("TButton", background=PANEL, padding=(12, 7))
+    style.map("TButton", background=[("active", "#eef2f3"), ("disabled", "#eef1f2")], foreground=[("disabled", LOCKED)])
+    style.configure("Treeview", fieldbackground=PANEL, background=PANEL)
+    style.configure("Treeview.Heading", font="LDStrong", background="#eef1f2")
 
 
 def _our_styles(style: ttk.Style) -> None:
-    """Styles of our own, the same in both looks."""
-    # A white page. The theme's own grey is so close to white that its rounded corners still blend in.
-    style.master.tk_setPalette(background=BACKGROUND, foreground=TEXT, highlightColor=ACCENT,
-                               selectBackground=ACCENT, selectForeground="#ffffff")
-    style.master.configure(background=BACKGROUND)
+    """What both looks share: the page colour under every ttk widget, and a few named styles."""
+    root = style.master
+    root.tk_setPalette(background=BACKGROUND, foreground=INK, highlightColor=ACCENT, selectBackground=ACCENT,
+                       selectForeground="#ffffff")
+    root.configure(background=BACKGROUND)
     style.configure(".", background=BACKGROUND)
     for name in ("TFrame", "TLabel", "TRadiobutton", "TCheckbutton", "TLabelframe", "TLabelframe.Label"):
         style.configure(name, background=BACKGROUND)
-    style.configure("Bar.TFrame", background=BAR)
-    style.configure("Bar.TLabel", background=BAR, foreground="#ffffff", font="LDHead")
-    style.configure("BarHint.TLabel", background=BAR, foreground=BAR_HINT, font="LDBody")
-    style.configure("Status.TFrame", background=STATUS_FILL)
-    style.configure("Status.TLabel", background=STATUS_FILL, foreground=HINT, font="LDBody")
-    style.configure("Section.TLabel", font="LDSection")
-    style.configure("Head.TLabel", font="LDHead")
-    style.configure("Title.TLabel", font="LDTitle")
-    style.configure("Big.TLabel", font="LDHead")
-    style.configure("Number.TLabel", font="LDNumber")
-    style.configure("Field.TLabel", font="LDStrong")
-    style.configure("Hint.TLabel", font="LDCaption", foreground=HINT)
-    style.configure("Found.TLabel", font="LDCaption", foreground=FOUND_TEXT, background=FOUND_FILL, padding=(8, 2))
-    style.configure("Clean.TLabel", font="LDCaption", foreground=CLEAN_TEXT, background=CLEAN_FILL, padding=(8, 2))
-    style.configure("Note.TLabel", foreground=NOTE_TEXT, background=NOTE_FILL, padding=(10, 6))
-    linespace = tkfont.nametofont("LDBody", root=style.master).metrics("linespace")
+    style.configure("Panel.TFrame", background=PANEL)
+    style.configure("Panel.TLabel", background=PANEL)
+    style.configure("Panel.TCheckbutton", background=PANEL)
+    style.configure("Head.TLabel", font="LDQuestion")
+    style.configure("Big.TLabel", font="LDQuestion")
+    style.configure("Hint.TLabel", font="LDSmall", foreground=HINT)
+    style.configure("TProgressbar", background=ACCENT, troughcolor=TRACK)
+    linespace = tkfont.nametofont("LDBody", root=root).metrics("linespace")
     style.configure("Treeview", rowheight=max(26, linespace + 10))
 
 
@@ -135,9 +122,9 @@ def apply(root) -> str:
 
         sv_ttk.set_theme("light", root)
         # sv-ttk recolours every existing widget each time Tk announces a theme change, and Tk announces
-        # one after every style setting. That writes the theme's grey and black into each label, so our own
-        # styles (the title bar, the hints, the status strip) would be painted over. Let it run once now,
-        # while no widget of ours exists, then switch it off: the colours are set below, once.
+        # one after every style setting. That writes the theme's grey and black into each label and would
+        # paint over our own colours. Let it run once now, while no widget of ours exists, then switch it
+        # off: the colours are set below, once.
         root.update_idletasks()
         root.unbind_class(root.winfo_class(), "<<ThemeChanged>>")
         for name in SUN_VALLEY_FONTS:
@@ -146,7 +133,7 @@ def apply(root) -> str:
             font.configure(family=family, weight=weight)
         look = "sun-valley"
     else:
-        _plain(root, style)
+        _plain(style)
         look = "plain"
     _our_styles(style)
     return look
