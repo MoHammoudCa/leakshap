@@ -1,0 +1,363 @@
+# LeakDeflator roadmap
+
+The shared task list of the LeakDeflator project: what is done, what is being worked on, and what comes next,
+in order. Both authors, and the AI assistants that help them, read this file first and keep it up to date.
+
+*Last updated: 8 December 2026, after PR #17: decisions B1–B7 agreed; A1 and A2 done.*
+
+---
+
+## First session? Start here
+
+For an author or an AI assistant who has not worked on the project before:
+
+1. `git switch main && git pull`, then `git status` (it must be clean) and `git log --oneline -3`.
+2. Read this file to the end, then the user guide (`docs/README.md`) to see what the end user sees.
+3. Install the project and run the tests (*Setting up and running*, below), then run the Parkinson's example and
+   open the desktop window once.
+4. Find the next task under *Remaining work*: the first one that is not done, whose *depends on* tasks are done,
+   and that has no one marked on it.
+5. Ask your author for the plan file of that work package. Plans live in the authors' planning folder, **not in
+   this repository**. If there is no plan yet, writing it is the first step (template below).
+
+## How to use this file
+
+- **Read it at the start of every work session**, after `git pull`.
+- **Before starting a task**, mark it `[~]` with your name and branch, and tell the other author. Work that is
+  not in this file yet is added here first, so both authors always see everything under way.
+- **Tick a task in the same pull request that finishes it**, with the pull-request number.
+- **Plans, decisions and reports stay outside the repository**, in the authors' planning folder. This file says
+  *what* and *in which order*; the plans say *how* and *why*.
+- **This repository will become public.** Write only what may be read by anyone.
+
+Status marks: `[x]` done, `[~]` in progress, `[ ]` to do, `[?]` to decide.
+
+---
+
+## The project in brief
+
+LeakDeflator audits a machine-learning result for **data leakage**. It finds the leaks in the data and the
+train/test split, fixes them in every combination and scores the model again, then splits the drop in the score
+between the leaks with **Shapley values**, with pairwise interactions and bootstrap 95% intervals. It works from
+files alone (data and split, or a predictions file), so it can audit work done in any language. A **reviewer
+mode** checks a score that someone else reported. Given the user's **script or notebook**, it also reads the
+code, without running it, for leaks that the data cannot show.
+
+**Design principle:** the end user has **no technical background**. They use the **desktop window**, and
+LeakDeflator does the whole job: detection, fixes, re-scoring and a plain-language explanation. Benchmarks and
+tool comparisons serve the paper only.
+
+**Authors:** Mahdi Farhat and Mohammad Hammoud (Lebanese American University). **Supervisor:** Dr. Seifedine
+Kadry. **Target:** a software paper in *SoftwareX*.
+
+---
+
+## Where we are
+
+`main` is at `d5c2b3f` (merge of PR #17). Open: branch `detection-improvements` (Mohammad).
+
+| Pull request | Work package | Content |
+| --- | --- | --- |
+| #1 | WP1 | Oversampling (SMOTE) detector, robust also on rounded files; its own SMOTE; robustness benchmark |
+| #2 | WP2 | BCa bootstrap intervals, stratified and whole-group resampling, one fallback rule |
+| #3, #4, #7 | WP5 | Fixes, date parsing, CI (Ubuntu and Windows × Python 3.10, 3.12, 3.14), GUI tests in CI, packaging |
+| #5 | WP3 | Reviewer mode; `cleaned_data.csv` and `removed_rows.csv` exports |
+| #6 | Rename | The package took the name LeakDeflator |
+| #8 | WP4a | LeakBench: 10 datasets, the true inflation from leak-free twins, clean-base checks, paper run |
+| #9 | WP4b | Comparison with Deepchecks, Yang et al., LeakageDetector and bioLeak on 322 cases |
+| #10 | WP6a | User guide with screenshots, second case study (ML-For-Beginners), taxonomy table, paper tables and figures from one command |
+| #11, #17 | WP7 | Three new data detectors (ID leakage, missingness proxy, target encoding); their judged LeakBench run on held-back seeds (four built-in datasets) |
+| #12–#16 | WP8 | Script checks: 16 rules (S1–S16) read a `.py` or `.ipynb` file without running it; the effect of S1–S3 on the score is measured; comparison with six script tools and Yang et al. on outside notebooks |
+
+---
+
+## Remaining work, in order
+
+*Since 8 December 2026, Mahdi (with his assistant) carries out the remaining work; Mohammad agrees with the plan
+and the decisions. Steps that need the repository owner's GitHub account say so.*
+
+The order follows one idea: **make `main` sound and agreed first, then describe it, then produce the paper's
+inputs, and freeze the code before the final run.**
+
+### Phase A: make `main` sound and organized (now)
+
+**A1. Test `main` on the 4 local setups not yet used** — Mahdi (done)
+- [x] Python 3.10 with the oldest supported libraries, 3.10 newest, 3.11 and 3.13 (8 December 2026): 684 passed,
+  10 skipped on each, core coverage 96%. With Mohammad's 3.12 and CI, `main` at `d5c2b3f` is tested everywhere.
+- *Done when:* the full suite passes on all 4, or each failure is reported with its cause.
+
+**A2. Review of WP7 and WP8 after the fact** — Mahdi
+- [x] (8 December 2026; *Review of WP7 and WP8 v1*: nothing to stop, two small *should fix* points.) #11–#16 were merged without a recorded review. Review what can change results or what users see: the
+  changes to `core/` (`audit.py`, `detectors.py`, `game.py`, `sensitivity.py`), the script check's entry points
+  and the window. Findings go to Mohammad graded *must fix / should fix / fine*.
+- [ ] Fix from the review (Mahdi, branch `fix-encoding-order`): apply a rebuilt target encoding after the
+  coalition's training-row filters (duplicates, near copies, oversampling), so it is fitted on the rows the
+  corrected evaluation trains on; with a test.
+- [x] The committed results of `results/paper/` still reproduce: the three new detectors flag nothing in 588 runs
+  over every paper scenario of all 10 datasets, and three committed rows run again are identical to 6 decimals.
+
+**A3. WP9: detection improvements** — Mahdi, taking over Mohammad's branch `detection-improvements` (12 commits,
+7 December; both authors agreed on 8 December 2026 that Mahdi finishes the remaining work)
+- [ ] Finish the branch: run the judged configuration (held-back seeds; the rules were set before it) and commit
+  its results, as #17 did for WP7. The branch adds: a proxy rule for a target proxy behind a weak regression model; near-copy bar raised to 0.10 with six or
+  more numeric features; LeakBench measures planted rows found and the planted proxy's scores; noise sweep of
+  planted near copies; a judged configuration for the new rules.
+- [ ] Pull request with Mahdi as reviewer, tests on the 5 setups, 14 checks, merge.
+- *Note:* these rules change existing detectors, so `results/paper/` will no longer match the code until the
+  final run (Phase E). That is expected; the final run regenerates everything.
+
+**A4. Add this roadmap** — Mahdi
+- [x] `ROADMAP.md` in its own small pull request (8 December 2026; brought forward while WP9 waits).
+- [ ] From then on: every pull request ticks its task here; every new task is added here before work starts.
+
+**A5. Housekeeping** — Mahdi; the budget check needs the repository owner (Mohammad), or an organization owner after E1
+- [~] Delete the merged branches on GitHub (Mahdi, 8 December 2026).
+- [ ] Check the GitHub Actions budget (one CI run on #15 did not start for a billing reason).
+
+### Phase B: decisions before more code (both authors)
+
+**Agreed by both authors on 8 December 2026 (B1–B6, as recommended).** The supervisor accepts new features such
+as the script checks, provided the paper's main claim and novelty stay its central idea: LeakDeflator measures
+how much leakage inflated a score and attributes that inflation to each leak, from files alone, through a no-code
+desktop window. No separate note to him is needed.
+
+- [x] **B1. Feature freeze after WP9.** *Agreed:* no new detectors or script rules until the paper is
+  submitted; only fixes, documents and paper inputs. *Why:* the paper needs stable code, and every change before
+  the final run must be measured again.
+- [x] **B2. The three new leaks in the paper.** *Agreed:* report them in their own LeakBench table (the
+  `new_leaks` configuration, judged seeds, all ten datasets in the final run), and add them to the tool
+  comparison in WP4c so the other tools' rates appear beside LeakDeflator's. *Alternative:* fold them into the
+  main LeakBench configuration (one table, but a different benchmark from the one already described).
+- [x] **B3. How far to take the script checks.** *Agreed:* keep them as they are and claim modestly, as
+  Mohammad's report proposes (coverage of 16 leak types, no setup, joined with the data audit, the effect of
+  three leak types measured; not better than Yang et al.'s data-flow analysis). No new rounds of fixes, and no
+  labelled notebook set before submission. *Alternative:* label about 200 notebooks from Yang et al.'s corpus
+  (about 100 each, half held back): stronger evidence, several days of work.
+- [x] **B4. `LabelEncoder`, `OrdinalEncoder`, `OneHotEncoder` fitted before the split as "possible".**
+  *Agreed:* yes. They learn which categories exist, not anything about the target; the leak is real only
+  in rare cases (a category seen only in test rows).
+- [x] **B5. The script's score measurement runs automatically inside `quantify`.** *Agreed:* keep it
+  automatic, because the end user should not need to ask for it, but show it in its own block, never mixed into
+  the Shapley shares, and state its time cost in the window's progress line.
+- [x] **B6. Which results are committed.** *Agreed:* `results/paper/`, `results/new_leaks/` and
+  `results/script_checks/` (already the case since #14–#17), each regenerated by the final run; every other
+  results folder is ignored by Git.
+- [x] **B7. The supervisor** accepts the script checks and other additions as long as the main claim and novelty
+  stay central (8 December 2026); no note needed.
+
+### Phase C: describe what is built (WP6c) — Mahdi
+
+*Depends on:* A3 and the decisions in B. *Done when:* every user-facing document and paper table matches `main`.
+- [ ] User guide (`docs/README.md`): the three new leaks in "What each leak means"; the confirmation of ID and
+  missingness columns; the "Script or notebook (optional)" field, what "found" and "possible" mean, and that
+  script findings are reported, not fixed; the new limits.
+- [ ] Screenshots retaken (`python docs/make_screenshots.py`); the architecture diagram gains the script check.
+- [ ] Taxonomy table (`benchmarks/compare/taxonomy.py`): LeakDeflator's cells for L1.2, L1.3 and test-set reuse
+  (now read from code), and for L2 (ID columns, missingness) and L1.2 (target encoding).
+- [ ] Paper assets: a table of the new leaks' judged run and a table of the script-check comparison, built by
+  `benchmarks/paper_assets.py` from their committed results.
+- [ ] README, examples and `benchmarks/README.md` checked against `main`.
+
+### Phase D: paper inputs
+
+- [ ] **D1. Manuscript skeleton** (step 6.7) — Mahdi. SoftwareX *Original Software Publication* template
+  (LaTeX), code metadata table, section headings pointing to the generated tables and figures; outside the
+  repository until acceptance. *Depends on:* nothing; can run beside C.
+- [ ] **D2. WP4c: two more tools and the strict proxy rule** — Mahdi. Plan first (*WP4c plan v1*). Run **leakr**
+  and **BORG** on the data scenarios (both take data plus a split); record **which column each tool flags as a
+  proxy** so the strict rule can be reported for every tool; add the three new leaks if B2 says so. *Code:* an
+  adapter per tool in `benchmarks/compare/tools/` (model: `bioleak.py`), the mapping in
+  `compare/categories.py` (fixed before the run), capabilities in `compare/matrix.py`, a setup script in
+  `compare/setup/`, recorded outputs in `tests/fixtures/compare/`; then remove both from `DOCUMENTATION_ONLY` in
+  `compare/taxonomy.py`. *Depends on:* A3, B2.
+- [?] **D3. A second published case** — to decide. A published notebook where a leak clearly inflates the
+  reported score, ideally one where the script check and the data audit both fire. *Depends on:* D2.
+
+### Phase E: move, final run, release, paper
+
+- [ ] **E1. R.6: move the repository** — Mahdi, with Mohammad for the transfer itself (only the repository's owner
+  can transfer it). Organization (free plan, Mahdi as owner), transfer and rename
+  to `leakdeflator`; branch `r6-repository-move`: update the address in `pyproject.toml`, `CITATION.cff`,
+  `README.md` and `docs/README.md`, remove the old-address exception from `tests/test_name.py`, search for
+  the old repository address; each author runs `git remote set-url origin …`; check Actions and CI minutes.
+  *Depends on:* nothing; best before E2 so that the final results record the final address.
+- [ ] **E2. Final paper run** — Mahdi (the UCI data files are on his computer). When all code is final:
+  `python benchmarks/run_leakbench.py --config paper --jobs N`, the `new_leaks` configuration on all ten
+  datasets, `python benchmarks/run_compare.py --config paper --jobs N`, the script comparison,
+  `python benchmarks/oversampling_robustness.py`, then `python benchmarks/paper_assets.py`. Announced first with
+  a time estimate (the paper LeakBench run and the comparison alone took about 2.7 hours on 2 cores). This
+  replaces a separate UCI run of `new_leaks`. *Depends on:* B1, C, D2.
+- [ ] **E3. WP6b: release** — both. Authors' names, emails, affiliations and ORCIDs in `pyproject.toml` and
+  `CITATION.cff` (still "YOUR NAME"); final related-work check in the week before submission; version `0.1.0` in
+  both files (with `date-released`), CHANGELOG release section; repository public; Zenodo connected **before**
+  the tag; tag `v0.1.0` and GitHub release; DOI in `README.md` and `CITATION.cff`; PyPI upload by an author with
+  their own account. *Depends on:* E1, E2.
+- [ ] **E4. Paper text and submission** — both. Written from the final numbers with every limit listed below;
+  SoftwareX: a short paper (3,000-word limit) and the open-source code (GitHub only in the code metadata
+  table). *Depends on:* E2, E3.
+
+---
+
+## How we work
+
+1. **Plan first.** Every work package starts with a plan file (template below). No code before both authors
+   agree. Changes go into a new version of the plan.
+2. **When something unplanned comes up**, pause and ask the authors with a recommendation, then continue from the
+   same point. Every decision is written back into the plan.
+3. **Tests first.** Write a step's tests, see them fail, then implement. After each step the full suite passes.
+4. **Rules set on some data are judged on other data.** Thresholds are tuned on development seeds or files and
+   reported from held-back ones; a set used to tune becomes development material.
+5. **Git flow, one branch at a time per author:** branch from an up-to-date `main`; commits; push; pull request
+   with **the other author as reviewer, and a recorded review before merging**; **14 green checks**; merge with
+   **"Create a merge commit"** and a short extended description; delete the branch; then on each computer
+   `git switch main && git pull && git branch -d <branch> && git fetch --prune`. **Never force-push `main`;
+   never rewrite published history.**
+6. **Test locally on 5 setups before every push:** Python 3.10 with the oldest supported libraries (numpy 1.24,
+   pandas 2.0, scikit-learn 1.3, scipy 1.10, matplotlib 3.7), Python 3.10 with the newest, 3.11, 3.13 and 3.14.
+   Write in the pull request which setups ran.
+7. **Long runs are announced first** (over about 5 minutes), with a time estimate based on the largest case and
+   a faster option.
+8. **Main project first.** During a work package, fix only what blocks or breaks it; write improvements down
+   here for later.
+9. **Accuracy and honesty.** Fix rules before seeing results, never tune on the numbers that are reported, and
+   report limits and negative results plainly.
+10. **Commits** have an imperative title in plain English (about 70 characters), a blank line and a short
+    paragraph on what changed and why. The author is the person who pushes. Commits and pull requests carry
+    **no AI co-author line, session link or "Generated with" footer**; AI assistance is disclosed in the paper.
+11. **Every pull request** adds a `CHANGELOG.md` entry under `[Unreleased]` (`### Added`, `### Changed` or
+    `### Fixed`, plain English for users) and pastes its test results into the description.
+12. **Stop and ask** when a test fails for a reason not understood, a change would alter the public API beyond
+    the plan, anything touches Git history, or a step needs the supervisor.
+13. **Planning files** (outside the repository) have versioned names: a new file starts at v1, a changed file is
+    saved as the next version, an older version is never overwritten. A plan has: status; purpose; what exists
+    today; design; steps with commit titles and tests; acceptance checks; time estimates; decisions with a
+    recommended option and trade-offs; risks; out of scope; what is needed from the authors.
+14. **Delivery by an AI assistant:** the assistant works on its own copy of the repository and makes
+    `git format-patch` files and a short command list, checked to give the same tree under `core.autocrlf` true
+    and false; the author applies them with `git am --3way`, checks the tree hash and pushes. An author may also
+    commit directly.
+
+**Pull request description:**
+
+```
+## <work package>: <one-line title>
+Implements <work package> of <plan file and version> (steps …; approved <date>).
+### What changed
+### Results            (if the work produces numbers)
+### Checks
+| Check | Result |
+| --- | --- |
+| Full tests, Python 3.10 oldest pins, GUI required | N passed, coverage X% |
+| … one row per local setup … | |
+```
+
+**For AI assistants:** read this file and the plan of the current work package before acting; follow the rules
+above exactly; when something here is unclear or out of date, ask your author. Never enter passwords or tokens,
+and never push, merge or publish anything unless your author asks.
+
+---
+
+## Setting up and running
+
+```bash
+git clone https://github.com/MoHammoudCa/leakshap.git leakdeflator   # until E1; then the organization's address
+cd leakdeflator
+pip install -e ".[dev,gui]"             # Python 3.10 or newer
+REQUIRE_GUI_TESTS=1 pytest --cov=src/leakdeflator/core --cov-fail-under=70 -q -rs   # Linux without a screen: xvfb-run -a first
+leakdeflator-gui                        # the desktop window the end user sees
+python examples/parkinsons/run_audit.py # a full audit on a real dataset
+python -m leakdeflator.script train.py  # the script check alone
+python benchmarks/run_leakbench.py --config quick      # about 30 seconds, synthetic data only
+python benchmarks/paper_assets.py       # every paper table and figure from the committed results
+```
+
+**The 5 local test setups** (with [uv](https://docs.astral.sh/uv/); `only-managed` gives a Python with Tk on
+Linux):
+
+```bash
+uv venv --python 3.10 --python-preference only-managed py310-oldest
+uv pip install --python py310-oldest -e ".[dev,gui]" "numpy==1.24.*" "pandas==2.0.*" "scikit-learn==1.3.*" "scipy==1.10.*" "matplotlib==3.7.*"
+uv venv --python 3.10 --python-preference only-managed py310-new && uv pip install --python py310-new -e ".[dev,gui]"
+# the same for 3.11, 3.13 and 3.14; then in each: REQUIRE_GUI_TESTS=1 python -m pytest --cov=src/leakdeflator/core --cov-fail-under=70 -q -rs
+```
+
+On a 2-core machine, run the setups one after another with `OMP_NUM_THREADS=1`: two suites at once run more than
+5 times slower.
+
+- **LeakBench data:** the six UCI data files (CC BY 4.0, never committed) in the folder named by `LEAKBENCH_DATA`;
+  their SHA-256 values are in `benchmarks/leakbench/datasets.py`.
+- **Tool comparison:** `benchmarks/compare/setup/README.md`; environment variables `LEAKBENCH_DEEPCHECKS_PYTHON`,
+  `LEAKBENCH_YANG_DIR`, `LEAKBENCH_YANG_PYTHON`, `LEAKBENCH_SOUFFLE`, `LEAKBENCH_LEAKAGEDETECTOR`,
+  `LEAKBENCH_RSCRIPT`. **Script-tool comparison:** `benchmarks/run_script_compare.py` and
+  `benchmarks/compare/setup/script_tools.sh`.
+- **CI** (`.github/workflows/tests.yml`): Ubuntu and Windows × 3.10, 3.12, 3.14, and a quick LeakBench run that
+  checks `results/paper` is untouched: 14 checks. Never fix a failing check by loosening a test without both
+  authors' agreement.
+
+---
+
+## Decisions that stay fixed
+
+Changing any of these needs both authors (and the supervisor where it changes the paper's claim).
+
+- **The paper's central claim:** LeakDeflator measures how much leakage inflated a reported score and attributes
+  that inflation to each leak, with intervals, from files alone, through a no-code desktop window. Every
+  addition (such as the script checks) supports this claim and is never presented as the main contribution.
+- **Feature freeze** (B1): after WP9, no new detectors or script rules until submission; only fixes, documents
+  and paper inputs.
+
+- **Shapley game:** each detected data leak is a player; a coalition's value is the score drop after its fixes.
+  Exact computation, pairwise interactions; the values always add up to the total inflation.
+- **Script findings** are reported, not fixed, and take no share of the inflation; the measured effect of S1–S3
+  is a separate number, computed automatically and shown in its own block (B5). Encoders that only learn the
+  categories (`LabelEncoder`, `OrdinalEncoder`, `OneHotEncoder`) fitted before the split are "possible" (B4).
+- **Committed results** (B6): `results/paper/`, `results/new_leaks/` and `results/script_checks/`, each
+  regenerated by the final run; every other results folder is ignored by Git.
+- **Intervals:** the main interval is pooled (one split plus split-to-split variation over 5 seed repeats,
+  percentile); the single-split interval (BCa) is shown beside it; a number based on fewer than 10 independent
+  units gets a percentile interval and a note.
+- **Oversampling fix:** remove every detected synthetic row and re-apply oversampling to the training rows only.
+- **Column checks ask first:** target proxies, ID columns and missingness proxies are dropped only when the user
+  confirms them; a target encoding computed with the test rows is rebuilt from training rows without asking.
+- **Preprocessing** fitted on all the data is a sensitivity analysis, outside the Shapley game.
+- **Estimands are named in every result:** own work, reviewer-filter, reviewer-surrogate.
+
+---
+
+## Results so far and known limits
+
+Details: `benchmarks/results/paper/`, `benchmarks/results/new_leaks/`, `benchmarks/results/script_checks/`.
+
+- **LeakBench** (1,040 audits, 10 datasets, before WP9): every planted exact or near duplicate, group leak and
+  temporal leak found; oversampling 86%, target proxies 70%, hidden groups 50%. When every planted leak is found,
+  the median error of the estimated inflation is 0.002 and the 95% interval contains the truth in 93.5% of runs.
+- **New leaks** (judged run, seeds 100–109, four built-in datasets, 560 audits): every strong leak found; weak
+  leaks 38 of 40 (ID), 33 of 40 (missingness), 40 of 40 (target encoding); no control or genuine column flagged.
+  The six UCI datasets are still to run (E2).
+- **Comparison with data tools** (322 cases): among the data tools, LeakDeflator finds the most leak types with
+  the fewest false alarms on clean data, and only it builds the corrected evaluation itself and splits the
+  inflation between leaks.
+- **Script checks** (99 notebooks labelled by Yang et al., judged run): preprocessing leaks 12 of 20, overlap
+  4 of 8, multi-test 5 of 32, against Yang et al.'s 15, 7 and 18; level with the other syntax-based tools,
+  with fewer overlap false alarms.
+- **Limits the paper must state:** LeakBench is the authors' own benchmark; some groups are small; mapping each
+  tool's output to a leak type uses rules fixed before the run, two of them lenient; every tool ran with default
+  settings; near copies are missed in tightly packed data; proxies are often missed in weak regression models
+  (WP9 addresses this); oversampling in 0/1 data is not assessed; the script check follows one file only, not
+  deep-learning loaders or R, and its score measurement is not yet validated against scripts run both ways;
+  two datasets have a negative clean R²; the truth uses LeakDeflator's own reference model.
+
+---
+
+## Repository layout
+
+```
+src/leakdeflator/   core/ (audit, detectors, game, evaluate, uncertainty, sensitivity, ...), io/ (loaders,
+                    report, repro), script/ (reader, flow, rules, link), gui/ (desktop window), cli.py
+benchmarks/         leakbench/ and run_leakbench.py, compare/ and run_compare.py, run_script_compare.py,
+                    oversampling_robustness.py, paper_assets.py, results/ (paper/, new_leaks/, script_checks/)
+docs/               the user guide, screenshots, architecture diagram
+examples/           parkinsons/ (own work), ml_for_beginners/ (a review)
+tests/              the test suite
+ROADMAP.md          this file
+```
