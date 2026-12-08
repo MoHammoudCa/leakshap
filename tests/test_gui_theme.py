@@ -109,3 +109,40 @@ def test_the_theme_library_is_installed_with_the_window():
     text = (Path(__file__).resolve().parents[1] / "pyproject.toml").read_text(encoding="utf-8")
     gui = next(line for line in text.splitlines() if line.startswith("gui = "))
     assert '"sv-ttk>=2.6"' in gui and '"matplotlib>=3.7"' in gui
+
+
+# ---- the clean look: a dark title bar, a white page without boxes, a quiet status strip
+
+@pytest.mark.parametrize("with_library", [True, False])
+def test_the_page_is_white_and_the_bars_have_their_own_colours(root, monkeypatch, with_library):
+    if with_library:
+        pytest.importorskip("sv_ttk")
+    else:
+        monkeypatch.setitem(sys.modules, "sv_ttk", None)
+    theme.apply(root)
+    style = ttk.Style(root)
+    assert theme.BACKGROUND == "#ffffff"
+    assert style.lookup("TFrame", "background") == theme.BACKGROUND
+    assert style.lookup("TLabel", "background") == theme.BACKGROUND
+    assert style.lookup("Bar.TFrame", "background") == theme.BAR
+    assert style.lookup("Bar.TLabel", "background") == theme.BAR
+    assert style.lookup("Bar.TLabel", "foreground") == "#ffffff"
+    assert style.lookup("Status.TFrame", "background") == theme.STATUS_FILL
+    assert style.lookup("Status.TLabel", "background") == theme.STATUS_FILL
+    for name in ("BarHint.TLabel", "Section.TLabel", "Title.TLabel"):
+        ttk.Label(root, style=name)
+
+
+def test_every_step_opens_with_a_title_and_one_line_of_explanation():
+    from leakdeflator.gui.app import App
+
+    window = start_window(App)
+    try:
+        window.withdraw()
+        assert set(window.page_titles) == {"inputs", "findings", "results"}
+        for name, (title, line) in window.page_titles.items():
+            assert title.cget("style") == "Title.TLabel" and title.cget("text"), name
+            assert line.cget("style") == "Hint.TLabel", name
+        assert window.tagline == "How much did leakage inflate the score?"
+    finally:
+        window.destroy()
