@@ -47,6 +47,12 @@ def draw_tick(canvas: tk.Canvas, x, y, size, colour="#ffffff", **options) -> int
                               capstyle="round", joinstyle="round", **options)
 
 
+def pixels(widget, option: str) -> int:
+    """A size option of a widget as a whole number. Tk 8.6 hands some of them back as an object, not as
+    text, and `int()` does not take that object."""
+    return int(float(str(widget.cget(option))))
+
+
 def background_of(widget) -> str:
     """The colour behind a widget, so a canvas drawn on it blends in."""
     try:
@@ -90,7 +96,7 @@ class Panel(tk.Canvas):
         if self.winfo_exists():
             self.body.update_idletasks()
             wanted = self.body.winfo_reqheight() + 2 * self.padding
-            if int(self.cget("height")) != wanted:
+            if pixels(self, "height") != wanted:
                 self.configure(height=wanted)
 
     def _draw(self, event) -> None:
@@ -162,7 +168,7 @@ class PillButton(tk.Canvas):
         self.delete("all")
         width, height = self.winfo_width(), self.winfo_height()
         if width < 4:
-            width, height = int(self.cget("width")), int(self.cget("height"))
+            width, height = pixels(self, "width"), pixels(self, "height")
         fill, outline, ink = self._colours()
         if self.focus_displayof() is self and self.state == "normal":       # a ring for keyboard users
             rounded(self, 0, 0, width - 1, height - 1, 12, fill="", outline=theme.ACCENT_SOFT, width=3)
@@ -357,7 +363,7 @@ class TickList(tk.Canvas):
             draw_tick(self, x, y + 3, self.TICK, colour=theme.ACCENT)
             self.create_text(x + self.TICK + 6, y + 2, text=name, anchor="nw", font=self.plain, fill=theme.HINT)
             x += wide + self.GAP
-        if int(self.cget("height")) != y + self.LINE:
+        if pixels(self, "height") != y + self.LINE:
             self.configure(height=y + self.LINE)
 
 

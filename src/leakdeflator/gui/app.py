@@ -19,7 +19,7 @@ from leakdeflator.core.errors import AuditCancelled, InputError, LeakDeflatorErr
 from leakdeflator.gui import controller as ctl
 from leakdeflator.gui import theme
 from leakdeflator.gui.widgets import (Bar, CheckBox, Link, Mark, Panel, PillButton, ScrollFrame, SideSteps, Tag,
-                                      TickList)
+                                      TickList, pixels)
 
 DATA_TYPES = [("Data files", "*.csv *.tsv *.txt *.data *.dat *.xlsx *.xls *.parquet"), ("All files", "*.*")]
 SCRIPT_TYPES = [("Python scripts and notebooks", "*.py *.ipynb"), ("All files", "*.*")]
@@ -182,7 +182,7 @@ class App(tk.Tk):
         """Keep the lines of `label` as wide as `inside`, less `margin`, whatever the window's width."""
         def fit(event) -> None:
             width = max(160, event.width - margin)
-            if label.winfo_exists() and int(label.cget("wraplength")) != width:
+            if label.winfo_exists() and pixels(label, "wraplength") != width:
                 label.configure(wraplength=width)
 
         inside.bind("<Configure>", fit, add="+")

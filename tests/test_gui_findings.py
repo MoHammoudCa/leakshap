@@ -15,7 +15,7 @@ from test_gui_app import app, wait  # noqa: E402,F401  (the window fixture and i
 from test_gui_controller import _write_case  # noqa: E402
 
 from leakdeflator.gui import controller as ctl  # noqa: E402
-from leakdeflator.gui.widgets import CheckBox, Panel, ScrollFrame  # noqa: E402
+from leakdeflator.gui.widgets import CheckBox, Panel, ScrollFrame, pixels  # noqa: E402
 
 
 def detect(app, path, target="y", group=None):
@@ -111,11 +111,28 @@ def test_long_lines_run_on_instead_of_being_cut(app, tmp_path):
     app.update()
     column = app.findings_scroll.body.winfo_width()
     lead = app.page_titles["findings"][1]
-    assert 0 < int(lead.cget("wraplength")) <= app.findings_tab.winfo_width()
+    assert 0 < pixels(lead, "wraplength") <= app.findings_tab.winfo_width()
     for card in app.finding_cards.values():
         assert card.panel.winfo_width() <= column
         assert card.panel.winfo_height() > 60                 # the panel grew to hold what is inside it
     assert not app.fixes_list.winfo_manager() or app.fixes_names.get()
+
+
+def test_a_size_is_read_as_a_number_on_old_and_new_tk():
+    """Tk 8.6 gives a label's wraplength back as an object that `int()` refuses; Tk 9 gives text."""
+    class Size:
+        def __str__(self):
+            return "250"
+
+    class Widget:
+        def __init__(self, value):
+            self.value = value
+
+        def cget(self, option):
+            return self.value
+
+    assert pixels(Widget(Size()), "wraplength") == 250
+    assert pixels(Widget("250"), "wraplength") == 250 and pixels(Widget(250), "height") == 250
 
 
 def test_a_second_run_replaces_the_panels(app, tmp_path):
