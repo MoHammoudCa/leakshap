@@ -1,0 +1,54 @@
+{
+  "config_name": "detection",
+  "config": {
+    "datasets": [
+      "breast_cancer",
+      "digits",
+      "diabetes",
+      "synthetic",
+      "parkinsons",
+      "har",
+      "bike",
+      "appliances",
+      "wine",
+      "abalone"
+    ],
+    "first_seed": 200,
+    "seeds": 10,
+    "n_boot": 500,
+    "n_repeats": 5,
+    "sweep": true,
+    "interactions": true,
+    "checks": true,
+    "near_sweep": true
+  },
+  "python": "3.13.14",
+  "platform": "Linux-6.18.44-fc-v1362-x86_64-with-glibc2.39",
+  "packages": {
+    "leakdeflator": "0.1.0.dev0",
+    "numpy": "2.5.5",
+    "pandas": "3.1.2",
+    "scikit-learn": "1.9.1",
+    "scipy": "1.18.1"
+  },
+  "git": {
+    "commit": "7be85b40e56424645e4bb5d11168fc88b9302cab",
+    "uncommitted_changes": false
+  },
+  "datasets_sha256": {
+    "breast_cancer": "bb41c127ea08fbe5d2e2547fe0e3c8a806268356f6cad70f88ad0ab862f294b6",
+    "digits": "2ae05b21e7df5a114cb922c71baa384e26df0372195a7e39d66afbe91221360b",
+    "diabetes": "b9b9f05908e308bf6e8140bd07ce8afb2f82192673909b6afca963568ddc726c",
+    "synthetic": "48aebf1cf6821163158fd5fe058cffef1d1943dd33404b1e03ecb971bdc0eed6",
+    "parkinsons": "2f82bb0ef96fa7d8d7edf4d97b89173e07c2cca7723440a64bc38918a83345df",
+    "har": "c00b803081a5c797cd5e4b83700a9810b38d53d9d84e01917e090e1fdbc81031",
+    "bike": "b70182d0d0508e9abbb79306ce5c0cec34869000f8220175ac83d11dbe845401",
+    "appliances": "2fccf354445d886e7917620b0195db1f3e3e34d5a067a93b844694a4c561255a",
+    "wine": "3ed56667f4b828242bd732d7d1dd7f2861e54432239d7fa63877014cbb0304d4",
+    "abalone": "755a6a67c5b266961a3f149ea13be2cfb6e6c727e48cee3c83bc0b4526210ee4"
+  },
+  "jobs": 2,
+  "started": "2026-12-08T14:43:24+00:00",
+  "finished": "2026-12-08T16:06:39+00:00",
+  "resumed_with": 0
+}

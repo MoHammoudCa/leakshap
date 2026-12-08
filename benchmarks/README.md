@@ -153,6 +153,24 @@ matches are enough to pass its threshold. This is separate from the new checks a
 Results: `results/paper/leakbench_summary.md`, every run in `leakbench_runs.csv`, the proxy sweep in
 `leakbench_proxy_sweep.csv`, the clean-base checks in `clean_base_checks.md` and `.csv`, and `environment.json`.
 
+**Detection improvements, judged** (`--config detection`: the paper configuration on seeds 200 to 209, which no
+rule was set on, plus the near-copy sweep; `results/detection/`, run on 8 December 2026 at commit `7be85b4`,
+83 minutes on 2 cores). The near-copy bar and the regression proxy rule were set on seeds 0 to 9, so for these
+two checks the paper configuration's seeds are development material and this run is the judged result.
+
+| | Paper run (old rules, seeds 0–9) | Judged run (new rules, seeds 200–209) |
+| --- | --- | --- |
+| Target proxy found | 70% (360 runs) | 78% (360) |
+| Strong proxy, Parkinson's / Appliances | 13 of 30 / 5 of 20 | 30 of 30 / 18 of 20 |
+| Near copies found / flagged outside SMOTE scenarios | 100% / 0.3% | 100% / 0.3% |
+| Oversampling found | 86% (100) | 81% (100) |
+| Every planted leak found: median error, coverage | 0.002, 93.5% (738) | 0.002, 97.2% (762) |
+| All runs with a planted leak: coverage | 84.0% (880) | 89.4% (880) |
+
+```bash
+python benchmarks/run_leakbench.py --config detection --jobs 2 --resume    # about 1.5 hours on 2 cores
+```
+
 ## Notes
 
 - The benchmark confirms only the planted proxy column (and, in the interaction experiment, the natural ones).
