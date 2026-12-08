@@ -81,6 +81,10 @@
   and tests Python 3.10, 3.12 and 3.13.
 
 ### Fixed
+- When a file had both a target encoding built with the test rows and oversampling before the split, the
+  rebuilt encoding was learned before the oversampling fix removed the synthetic training rows, so it averaged
+  over synthetic rows too. The encoding is now rebuilt after the training rows are filtered. Audits without both
+  leaks are unchanged.
 - The safe training script stopped with "Sparse data was passed" when a text column had many categories;
   it now builds a dense table.
 - Found by LeakBench's public datasets (each with a test):

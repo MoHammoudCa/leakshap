@@ -59,10 +59,12 @@ def step(player: Player, how: str, state: AuditState, trace: TraceFn | None = No
 
 
 def base_state(state0: AuditState, players, trace: TraceFn | None = None) -> AuditState:
-    """Apply the re-splits, feature drops, feature fixes and train filters of a coalition (not its test filters).
+    """Apply the re-splits, feature drops, train filters and feature fixes of a coalition (not its test filters).
 
     With both group and temporal leakage, the data is split by time and then test rows
-    whose group is still in train are dropped.
+    whose group is still in train are dropped. Feature fixes (a rebuilt target encoding)
+    come last, so they are learned from the training rows the other fixes leave: after
+    the oversampling fix has removed the synthetic training rows, not before.
     """
     resplits = {p.name: p for p in players if p.kind == "resplit"}
     group = resplits.get("group_leakage") or resplits.get("hidden_groups")
@@ -77,7 +79,10 @@ def base_state(state0: AuditState, players, trace: TraceFn | None = None) -> Aud
         state = step(temporal, "apply", state, trace)
 
     for p in players:
-        if p.kind in ("feature_drop", "feature_fix", "train_filter"):
+        if p.kind in ("feature_drop", "train_filter"):
+            state = step(p, "apply", state, trace)
+    for p in players:
+        if p.kind == "feature_fix":
             state = step(p, "apply", state, trace)
     return state
 

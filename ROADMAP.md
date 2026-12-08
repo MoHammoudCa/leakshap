@@ -90,9 +90,9 @@ inputs, and freeze the code before the final run.**
 - [x] (8 December 2026; *Review of WP7 and WP8 v1*: nothing to stop, two small *should fix* points.) #11–#16 were merged without a recorded review. Review what can change results or what users see: the
   changes to `core/` (`audit.py`, `detectors.py`, `game.py`, `sensitivity.py`), the script check's entry points
   and the window. Findings go to Mohammad graded *must fix / should fix / fine*.
-- [ ] Fix from the review (Mahdi, branch `fix-encoding-order`): apply a rebuilt target encoding after the
-  coalition's training-row filters (duplicates, near copies, oversampling), so it is fitted on the rows the
-  corrected evaluation trains on; with a test.
+- [x] Fix from the review (branch `fix-encoding-order`): a rebuilt target encoding is applied after the
+  coalition's training-row filter (the oversampling fix), so it is learned from real training rows, not from
+  synthetic ones; with a test. Only audits with both leaks change.
 - [x] The committed results of `results/paper/` still reproduce: the three new detectors flag nothing in 588 runs
   over every paper scenario of all 10 datasets, and three committed rows run again are identical to 6 decimals.
 
@@ -208,7 +208,7 @@ desktop window. No separate note to him is needed.
 4. **Rules set on some data are judged on other data.** Thresholds are tuned on development seeds or files and
    reported from held-back ones; a set used to tune becomes development material.
 5. **Git flow, one branch at a time per author:** branch from an up-to-date `main`; commits; push; pull request
-   with **the other author as reviewer, and a recorded review before merging**; **14 green checks**; merge with
+   with **a written review before merging**; **14 green checks**; merge with
    **"Create a merge commit"** and a short extended description; delete the branch; then on each computer
    `git switch main && git pull && git branch -d <branch> && git fetch --prune`. **Never force-push `main`;
    never rewrite published history.**
@@ -232,7 +232,11 @@ desktop window. No separate note to him is needed.
     saved as the next version, an older version is never overwritten. A plan has: status; purpose; what exists
     today; design; steps with commit titles and tests; acceptance checks; time estimates; decisions with a
     recommended option and trade-offs; risks; out of scope; what is needed from the authors.
-14. **Delivery by an AI assistant:** the assistant works on its own copy of the repository and makes
+14. **Reviews** (decided 8 December 2026): Mohammad has no time to review, so a pull request is merged when
+    Mahdi's assistant has reviewed it in writing (the review is pasted into the description or kept in the
+    planning folder), the tests pass on the 5 local setups and the 14 CI checks are green. Mohammad may review
+    any pull request after the fact.
+15. **Delivery by an AI assistant:** the assistant works on its own copy of the repository and makes
     `git format-patch` files and a short command list, checked to give the same tree under `core.autocrlf` true
     and false; the author applies them with `git am --3way`, checks the tree hash and pushes. An author may also
     commit directly.
