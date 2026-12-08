@@ -103,6 +103,10 @@
   and tests Python 3.10, 3.12 and 3.13.
 
 ### Fixed
+- When a file had both a target encoding built with the test rows and oversampling before the split, the
+  rebuilt encoding was learned before the oversampling fix removed the synthetic training rows, so it averaged
+  over synthetic rows too. The encoding is now rebuilt after the training rows are filtered. Audits without both
+  leaks are unchanged.
 - The safe training script stopped with "Sparse data was passed" when a text column had many categories;
   it now builds a dense table.
 - Found by LeakBench's public datasets (each with a test):
@@ -133,6 +137,8 @@
   coverage import numpy early. The source is now the folder `src/leakshap/core` in pyproject.toml, CI and README.
 
 ### Added
+- `ROADMAP.md`: the shared task list of the project (what is done, what comes next in order, the working
+  rules, the fixed decisions and the known limits), linked from the README.
 - **Script checks** (`leakdeflator.script`): LeakDeflator reads the script or notebook that produced a
   result for the leaks that leave no trace in the data. The code is parsed with Python's `ast` module, never
   run, and there is no new dependency. 16 rules (S1 to S16): preprocessing, feature selection, resampling,
@@ -171,6 +177,11 @@
 - LeakBench: the configuration `detection`, the paper configuration on seeds 200 to 209 plus the noise
   sweep. The near-copy bar and the regression proxy rule were set on seeds 0 to 9; this is where they are
   judged. Not run yet: it needs the official UCI files.
+- The judged LeakBench run of the three new checks (`benchmarks/results/new_leaks/`: seeds 100 to 109, the
+  four built-in datasets, 560 audits). Every strong leak is found (ID leakage 80 of 80, and 40 of 40 through
+  the proxy check when copies make the ID repeat; missingness 120 of 120; target encoding 120 of 120). Weak
+  leaks: ID 38 of 40, missingness 33 of 40, target encoding 40 of 40. No control and no genuine column is
+  flagged. Median recovery error 0.000, 0.000 and 0.005.
 - `python -m leakdeflator.script train.py` checks a script on its own.
 - 84 test scripts for the script checks (`benchmarks/compare/script_cases.py`): each leak as a leaky script,
   a clean twin and clean scripts written in unusual ways, all of them run by the tests.

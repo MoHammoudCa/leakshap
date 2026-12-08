@@ -97,7 +97,25 @@ set on these seeds, so this is not the judged result):
 | Target encoding | 100% | 100% | 0 of 20 | 0.004 |
 
 No genuine column was flagged by the three checks, on these runs or on the 210 paper-scenario audits of the
-same datasets. The judged run (`new_leaks`, seeds 100 to 109) and the six UCI datasets are still to do.
+same datasets.
+
+**Judged run** (`new_leaks`: seeds 100 to 109, which nothing was set on; the four built-in datasets, 560
+audits; `results/new_leaks/`, run on 6 December 2026 at commit `4238d3a`):
+
+| Leak | Found, strong | Found, weak | Control flagged | Median recovery error | Interval holds the truth |
+| --- | --- | --- | --- | --- | --- |
+| ID leakage | 80 of 80 alone and with the other two; with duplicates the proxy check catches it instead (40 of 40) | 38 of 40 (2 missed on diabetes) | 0 of 40 | 0.000 | 98% |
+| Missingness proxy | 120 of 120 | 33 of 40 (missed on diabetes 5 times, on synthetic twice) | 0 of 40 | 0.000 | 92% |
+| Target encoding | 120 of 120 | 40 of 40 | 0 of 40 | 0.005 | 100% |
+
+- The judged run agrees with the calibration run: every strong leak is found, the weak missingness leak is
+  the one that is sometimes missed (82%, against 85% in calibration), and no control is flagged.
+- No genuine column was flagged by the three checks in any of the 560 audits.
+- When a weak leak was missed, no other check caught the column either, so it stayed in the model.
+- Not from the new checks: the hidden-group check flagged digits in 6 of the 560 audits, one of them a
+  clean run (reported inflation 0.010).
+- The strength tables in `leakbench_summary.md` show where each check stops seeing its leak.
+- The six UCI datasets are still to do.
 
 The clean twin has none of the planted columns. For an encoding that means the corrected model still has the
 category and the rebuilt encoding, two columns of noise the twin does not have, so a small recovery error is
