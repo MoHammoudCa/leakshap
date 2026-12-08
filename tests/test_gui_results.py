@@ -47,7 +47,6 @@ def test_the_three_numbers_and_their_small_print(answered):
     assert all(" to " in var.get() for var in app.tile_intervals.values())
     assert app.estimand_text.get() == ctl.estimand_text(result)
     assert dict(app.facts)["Metric"] == "ROC AUC" and "Intervals" in dict(app.facts)
-    assert app.headline_vars["metric"].get() == "roc_auc"         # the plain values stay within reach
 
 
 def test_one_bar_per_leak_shows_what_it_accounts_for(answered):
@@ -87,8 +86,13 @@ def test_the_preprocessing_check_gets_its_own_panel(answered):
     assert "Preprocessing check" in app.summary.get("1.0", "end")
 
 
-def test_starting_another_audit_clears_the_window(answered):
+def test_starting_another_audit_asks_first_then_clears_the_window(answered, monkeypatch):
     app = answered
+    monkeypatch.setattr("leakdeflator.gui.app.messagebox.askokcancel", lambda *a, **k: False)
+    app.restart_link.invoke()                     # "Cancel": the result on screen is not thrown away by a slip
+    assert app.step == "results" and app.result is not None
+
+    monkeypatch.setattr("leakdeflator.gui.app.messagebox.askokcancel", lambda *a, **k: True)
     app.restart_link.invoke()
     assert app.step == "inputs" and app.reachable == {"inputs"}
     assert app.audit is None and app.result is None

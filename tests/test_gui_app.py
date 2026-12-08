@@ -69,7 +69,7 @@ def test_window_runs_a_full_audit(app, tmp_path, monkeypatch):
     assert app.result is not None
     assert app.step == "results"
     assert len(app.share_bars) == len(app.result.shapley)
-    assert app.headline_vars["metric"].get() == "roc_auc"
+    assert app.result.metric == "roc_auc" and dict(app.facts)["Metric"] == "ROC AUC"
     assert str(app.export_button.cget("state")) == "normal"
     assert str(app.sensitivity_button.cget("state")) == "normal"
 
@@ -121,7 +121,7 @@ def test_window_reviews_someone_elses_files(app, tmp_path, monkeypatch):
     assert app.errors == []
     assert app.verdict_text.get().startswith("The reported roc_auc 0.71")
     assert app.estimand_text.get().startswith("Estimand: reviewer-filter")
-    assert app.headline_vars["reported"].get() == "0.71 (roc_auc)"
+    assert dict(app.facts)["Reported (paper)"] == "0.71 (roc_auc)"
     assert "Target proxies (leak), stand-in model" in app.summary.get("1.0", "end")
     assert app.proxy_text.get().startswith("Target proxies (leak), stand-in model")
     assert app.verdict_panel.winfo_manager() and app.proxy_panel.winfo_manager()
@@ -191,6 +191,7 @@ def test_window_reads_a_script_next_to_the_data(app, tmp_path):
     app._detect()
     wait(app)
     assert app.errors == []
+    assert str(app.page_titles["findings"][0].cget("text")) == "We found no leak in the data"
     assert app.script_panel.winfo_manager()                 # the script has its own panel, apart from the data
     assert app.script_lines[0][:3] == ("Preprocessing fitted before the split", "Found", "line 12")
     assert [line[1] for line in app.script_lines] == ["Found", "Found", "Possible"]

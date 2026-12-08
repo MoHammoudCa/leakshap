@@ -54,13 +54,14 @@ def test_the_title_counts_the_leaks_and_each_has_a_panel(app, tmp_path):
 def test_checks_that_found_nothing_are_named_not_listed(app, tmp_path):
     detect(app, _write_case(tmp_path), group="pid")
     assert "Near-duplicates" in app.clean_names and "Group leakage" not in app.clean_names
-    assert "Temporal leakage" in app.skipped_names            # no time column was chosen, so it was not run
+    assert app.skipped_names == []                            # every check that applies could be run
     assert not app.check_details.winfo_manager()              # what each check said is folded away
     app.details_link.invoke()
     assert app.check_details.winfo_manager()
     said = "\n".join(text_of(w) for w in app.check_details.body.winfo_children())
     assert "No test row is a near copy of a training row." in said
-    assert "Skipped: no time column was chosen." in said
+    app.details_link.invoke()
+    assert not app.check_details.winfo_manager()
 
 
 def test_what_happens_next_is_on_the_right(app, tmp_path):
@@ -91,7 +92,7 @@ def test_a_flagged_column_is_ticked_inside_the_panel_of_its_leak(app, tmp_path):
 def test_no_leak_is_said_plainly(app, tmp_path):
     rng = np.random.default_rng(5)
     data = pd.DataFrame({"a": rng.normal(size=240), "b": rng.normal(size=240)})
-    data["y"] = (data["a"] + rng.normal(size=240) > 0).astype(int)
+    data["y"] = (data["a"] + data["b"] + 2 * rng.normal(size=240) > 0).astype(int)
     data["split"] = np.where(rng.uniform(size=240) < 0.75, "train", "test")
     data.to_csv(tmp_path / "clean.csv", index=False)
     detect(app, tmp_path / "clean.csv")
@@ -102,6 +103,21 @@ def test_no_leak_is_said_plainly(app, tmp_path):
     assert str(app.quantify_button.cget("state")) == "normal"   # the score can still be put on record
 
 
+def test_long_lines_run_on_instead_of_being_cut(app, tmp_path):
+    detect(app, _write_case(tmp_path, proxy=True), group="pid")
+    app.deiconify()
+    app.geometry("1180x800")
+    app.update()
+    app.update()
+    column = app.findings_scroll.body.winfo_width()
+    lead = app.page_titles["findings"][1]
+    assert 0 < int(lead.cget("wraplength")) <= app.findings_tab.winfo_width()
+    for card in app.finding_cards.values():
+        assert card.panel.winfo_width() <= column
+        assert card.panel.winfo_height() > 60                 # the panel grew to hold what is inside it
+    assert not app.fixes_list.winfo_manager() or app.fixes_names.get()
+
+
 def test_a_second_run_replaces_the_panels(app, tmp_path):
     detect(app, _write_case(tmp_path), group="pid")
     first = app.finding_cards["group_leakage"].panel
@@ -110,4 +126,4 @@ def test_a_second_run_replaces_the_panels(app, tmp_path):
     app._detect()
     wait(app)
     assert "group_leakage" not in app.finding_cards and not first.winfo_exists()
-    assert "Group leakage" in app.skipped_names
+    assert "hidden_groups" in app.finding_cards               # without the column, the repeats are found another way

@@ -219,7 +219,7 @@ def test_metric_names_read_like_words():
 def test_a_result_with_nothing_fixed_says_so(tmp_path):
     rng = np.random.default_rng(5)
     data = pd.DataFrame({"a": rng.normal(size=240), "b": rng.normal(size=240)})
-    data["y"] = (data["a"] + rng.normal(size=240) > 0).astype(int)
+    data["y"] = (data["a"] + data["b"] + 2 * rng.normal(size=240) > 0).astype(int)
     data["split"] = np.where(rng.uniform(size=240) < 0.75, "train", "test")
     data.to_csv(tmp_path / "clean.csv", index=False)
     request = ctl.AuditRequest(data_path=str(tmp_path / "clean.csv"), target="y", split_column="split",
@@ -230,7 +230,8 @@ def test_a_result_with_nothing_fixed_says_so(tmp_path):
     assert ctl.next_step(audit, [])[0] == "Nothing to fix"
 
     result = audit.quantify(n_boot=0, n_repeats=0)
-    assert ctl.answer_title(result) == ("Nothing needed fixing", "")
+    assert ctl.answer_title(result) == ("Nothing in the data needed fixing", "")
+    assert ctl.findings_title(findings, in_script=2)[0] == "We found no leak in the data"
     assert ctl.answer_lead(result).startswith("The model scores ROC AUC ")
     assert ctl.share_bars(result) == []
     assert all(tile.interval == "" for tile in ctl.score_tiles(result))       # no bootstrap was asked for

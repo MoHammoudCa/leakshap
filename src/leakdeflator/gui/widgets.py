@@ -1,5 +1,6 @@
 """The parts of the window that Tkinter does not have ready-made: rounded panels and buttons, the steps in the
-side bar, tick marks, links and a page that scrolls. Each is drawn on a canvas in the colours of `theme.py`."""
+side bar, tick marks, tags, bars, links and a page that scrolls. Each is drawn on a canvas in the colours of
+`theme.py`."""
 from __future__ import annotations
 
 import tkinter as tk
@@ -65,9 +66,25 @@ class Panel(tk.Canvas):
         self.window = self.create_window(padding, padding, window=self.body, anchor="nw")
         self.body.bind("<Configure>", self._fit)
         self.bind("<Configure>", self._draw)
+        self.bind("<Destroy>", self._forget)
         # A canvas does not lay out a window that lies outside its visible part, and a new panel is only a
         # few pixels high: the first fit cannot wait for the body to be shown.
-        self.after_idle(self._fit)
+        self._pending = None
+        self._fit_later()
+
+    def _fit_later(self) -> None:
+        if self._pending is None:
+            self._pending = self.after_idle(self._fit_now)
+
+    def _fit_now(self) -> None:
+        self._pending = None
+        self._fit()
+
+    def _forget(self, event) -> None:
+        """A panel that is destroyed must not be asked to fit itself afterwards."""
+        if event.widget is self and self._pending is not None:
+            self.after_cancel(self._pending)
+            self._pending = None
 
     def _fit(self, _event=None) -> None:
         if self.winfo_exists():
@@ -81,7 +98,7 @@ class Panel(tk.Canvas):
         rounded(self, 0, 0, event.width, event.height, self.radius, fill=self.fill, outline="", tags="shape")
         self.tag_lower("shape")
         self.itemconfigure(self.window, width=max(1, event.width - 2 * self.padding))
-        self.after_idle(self._fit)           # a new width can wrap the text onto more lines
+        self._fit_later()                    # a new width can wrap the text onto more lines
 
 
 class PillButton(tk.Canvas):
@@ -281,6 +298,69 @@ class CheckBox(tk.Canvas):
         self.create_text(box + 12, box / 2 + 2, text=self.text, anchor="w", font=self.font, fill=theme.INK)
 
 
+class Tag(tk.Canvas):
+    """A small rounded word next to a title, such as "Found"."""
+
+    HEIGHT = 22
+
+    def __init__(self, master, text, fill=theme.FOUND_FILL, ink=theme.FOUND_TEXT) -> None:
+        font = tkfont.nametofont("LDKicker", root=master)
+        width = font.measure(text) + 20
+        super().__init__(master, width=width, height=self.HEIGHT, highlightthickness=0,
+                         background=background_of(master))
+        self.text = text
+        rounded(self, 0, 0, width, self.HEIGHT, 8, fill=fill, outline="")
+        self.create_text(width / 2, self.HEIGHT / 2, text=text, font=font, fill=ink)
+
+    def cget(self, key):
+        return self.text if key == "text" else super().cget(key)
+
+
+class Bar(tk.Canvas):
+    """A rounded bar filled up to `part` (0 to 1) of its length."""
+
+    def __init__(self, master, part: float, colour=theme.INFLATION, height=12) -> None:
+        super().__init__(master, height=height, width=40, highlightthickness=0, background=background_of(master))
+        self.part, self.colour = max(0.0, min(1.0, part)), colour
+        self.bind("<Configure>", lambda _e: self._draw())
+
+    def _draw(self) -> None:
+        self.delete("all")
+        width, height = self.winfo_width(), self.winfo_height()
+        rounded(self, 0, 0, width, height, height / 2, fill=theme.TRACK, outline="")
+        if self.part > 0:                                  # a share too small to see still gets a dot
+            rounded(self, 0, 0, max(height, width * self.part), height, height / 2, fill=self.colour, outline="")
+
+
+class TickList(tk.Canvas):
+    """Names with a tick in front of each, after a few words in bold. They run on to as many lines as they need."""
+
+    LINE, TICK, GAP = 26, 15, 18
+
+    def __init__(self, master, lead: str, names) -> None:
+        super().__init__(master, height=self.LINE, width=40, highlightthickness=0,
+                         background=background_of(master))
+        self.lead, self.names = lead, list(names)
+        self.bold = tkfont.nametofont("LDStrong", root=master)
+        self.plain = tkfont.nametofont("LDBody", root=master)
+        self.bind("<Configure>", lambda _e: self._draw())
+
+    def _draw(self) -> None:
+        self.delete("all")
+        width = max(self.winfo_width(), 40)
+        self.create_text(0, 2, text=self.lead, anchor="nw", font=self.bold, fill=theme.INK)
+        x, y = self.bold.measure(self.lead) + self.GAP, 0
+        for name in self.names:
+            wide = self.TICK + 6 + self.plain.measure(name)
+            if x > 0 and x + wide > width:                 # no room left on this line
+                x, y = 0, y + self.LINE
+            draw_tick(self, x, y + 3, self.TICK, colour=theme.ACCENT)
+            self.create_text(x + self.TICK + 6, y + 2, text=name, anchor="nw", font=self.plain, fill=theme.HINT)
+            x += wide + self.GAP
+        if int(self.cget("height")) != y + self.LINE:
+            self.configure(height=y + self.LINE)
+
+
 class Link(tk.Label):
     """Underlined text that runs `command` on a click. `configure(state="disabled")` greys it out."""
 
@@ -321,7 +401,7 @@ class ScrollFrame(tk.Frame):
         self.canvas.configure(scrollregion=(0, 0, self.body.winfo_reqwidth(), self.body.winfo_reqheight()))
         needed = self.body.winfo_reqheight() > self.canvas.winfo_height() > 1
         if needed and not self.bar.winfo_ismapped():
-            self.bar.pack(side="right", fill="y")
+            self.bar.pack(side="right", fill="y", padx=(8, 0))
         elif not needed and self.bar.winfo_ismapped():
             self.bar.pack_forget()
             self.canvas.yview_moveto(0)

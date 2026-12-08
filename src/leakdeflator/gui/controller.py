@@ -36,6 +36,13 @@ FLAG_REASONS = {
     "missingness_proxy": "empty cells",
 }
 
+# The leaks that are counted in features; the others are counted in test rows.
+COLUMN_LEAKS = ("target_proxy", "id_leakage", "missingness_proxy", "target_encoding")
+# How a detector's message starts when the check could not be run.
+NOT_RUN = ("Skipped:", "Not checked:", "Cannot assess")
+METRIC_NAMES = {"r2": "R²", "roc_auc": "ROC AUC", "accuracy": "accuracy", "balanced_accuracy": "balanced accuracy",
+                "f1": "F1", "mae": "MAE", "rmse": "RMSE"}
+
 METRIC_CHOICES = ["auto", *METRICS]
 REPORTED_METRIC_CHOICES = list(METRICS)
 MODEL_CHOICES = ["boosting", "linear"]
@@ -45,6 +52,21 @@ CI_METHOD_CHOICES = ["bca", "percentile"]
 def label(leak_type: str) -> str:
     """A readable name for a leakage type."""
     return LEAK_LABELS.get(leak_type, leak_type.replace("_", " ").capitalize())
+
+
+def metric_name(metric: str) -> str:
+    """A metric as it is written in a sentence."""
+    return METRIC_NAMES.get(metric, metric)
+
+
+def join_names(names) -> str:
+    """Names as a phrase: "Group leakage, target proxies and near-duplicates"."""
+    names = list(names)
+    later = [name if name.split()[0].isupper() else name[0].lower() + name[1:] for name in names[1:]]
+    names = names[:1] + later
+    if len(names) < 2:
+        return "".join(names)
+    return ", ".join(names[:-1]) + " and " + names[-1]
 
 
 def optional(value):
@@ -208,6 +230,137 @@ def finding_rows(findings) -> list[tuple[str, str, str, str]]:
     return rows
 
 
+@dataclass(frozen=True)
+class FindingCard:
+    """One leak that was found, as the findings page shows it."""
+
+    leak: str        # "group_leakage"
+    name: str        # "Group leakage"
+    tag: str         # "Found", or "Reported" for a finding that is not fixed
+    sentence: str
+    count: str       # "1,199", or "" when there is nothing to count
+    unit: str        # "test rows"
+
+
+def _count(finding) -> tuple[str, str]:
+    n = finding.n_affected
+    if not n:
+        return "", ""
+    if finding.leak_type in COLUMN_LEAKS:
+        unit = "feature"
+    elif finding.leak_type == "batch_confounding":
+        unit = "value only in test"
+    else:
+        unit = "test row"
+    if n != 1:
+        unit = unit.replace("value", "values") if unit.startswith("value") else unit + "s"
+    return f"{n:,}", unit
+
+
+def _in_fix_order(findings) -> list:
+    return sorted(findings, key=lambda f: ORDER.index(f.leak_type) if f.leak_type in ORDER else len(ORDER))
+
+
+def finding_cards(findings) -> list[FindingCard]:
+    """A card per finding that was detected, in the order the fixes are applied."""
+    cards = []
+    for finding in _in_fix_order(f for f in findings if f.detected):
+        tag = "Reported" if finding.leak_type == "batch_confounding" else "Found"
+        cards.append(FindingCard(finding.leak_type, label(finding.leak_type), tag, finding.message, *_count(finding)))
+    return cards
+
+
+def clean_checks(findings) -> list[tuple[str, str]]:
+    """The checks that ran and found nothing: name and what the check said."""
+    return [(label(f.leak_type), f.message) for f in findings
+            if not f.detected and not f.message.startswith(NOT_RUN)]
+
+
+def skipped_checks(findings) -> list[tuple[str, str]]:
+    """The checks that could not be run, each with its reason."""
+    return [(label(f.leak_type), f.message) for f in findings if not f.detected and f.message.startswith(NOT_RUN)]
+
+
+def leak_count(findings) -> int:
+    """How many leaks were found. Batch confounding is reported, not fixed, so it is not counted."""
+    return sum(1 for f in findings if f.detected and f.leak_type != "batch_confounding")
+
+
+def findings_title(findings, in_script: int = 0) -> tuple[str, str]:
+    """The title of the findings page and the line under it. `in_script` is how many findings the script has."""
+    count = leak_count(findings)
+    if count == 0 and in_script:
+        return "We found no leak in the data", ("The checks found nothing in the data and its split. What was read "
+                                                "in your script is below.")
+    if count == 0:
+        return "We found no leak", ("The checks found nothing in the data and its split. You can still measure "
+                                    "the score to have it on record.")
+    if count == 1:
+        return "We found 1 leak", "Nothing has been measured yet. Look at it below, then see what it did to the score."
+    return (f"We found {count} leaks", "Nothing has been measured yet. Look at them below, then see what they "
+                                       "did to the score.")
+
+
+def next_step(audit: Audit, ticked) -> tuple[str, str, str]:
+    """What measuring will do with the columns ticked so far: a heading, the leaks by name, and a few words."""
+    fixes = planned_fixes(audit, ticked)
+    count = len(fixes)
+    if count == 0:
+        head, text = "Nothing to fix", "Measuring will report the score as it is, with no inflation."
+    elif count == 1:
+        head = "1 leak to fix"
+        text = ("LeakDeflator works out the score with the leak fixed and without: 2 combinations. The difference "
+                "is what the leak did to the score.")
+    else:
+        head = f"{count} leaks to fix"
+        text = (f"LeakDeflator works out the score with each leak fixed, alone and together: {2 ** count} "
+                "combinations. That is how it tells how much each leak accounts for.")
+    waiting = [column for column in audit.flagged_columns() if column not in set(ticked)]
+    if ticked and audit.estimand == "reviewer_filter":
+        text += " The ticked features are checked separately with a stand-in model, outside the shares."
+    elif waiting:
+        text += " Tick a flagged feature on the left to count it in."
+    return head, join_names(label(name) for name in fixes), text
+
+
+# What the user is asked about the columns a leak flagged: the matter, then what a tick does. Each is worded
+# for one column and for several.
+CALLS = {
+    "target_proxy": (("Would this column be known at the moment of prediction?",
+                      "Would these columns be known at the moment of prediction?"),
+                     ("Tick it if not, and it is left out.", "Tick the ones that would not, and they are left out.")),
+    "id_leakage": (("A record number should say nothing about the target, but this one predicts it.",
+                    "A record number should say nothing about the target, but these predict it."),
+                   ("Tick it to leave it out.", "Tick the ones to leave out.")),
+    "missingness_proxy": (("The empty cells of this column give the target away.",
+                           "The empty cells of these columns give the target away."),
+                          ("Keep it if the cells would be empty for the same reason when the model is used; if "
+                           "not, tick it to leave it out.",
+                           "Keep a column if its cells would be empty for the same reason when the model is "
+                           "used; if not, tick it to leave it out.")),
+}
+STAND_IN_CALL = ("Their predictions cannot show what leaving a column out does, so a ticked column is checked "
+                 "with a stand-in model instead.")
+
+
+def call_text(leak: str, count: int, stand_in: bool = False) -> str:
+    """The words under "Your call" for the columns one leak flagged.
+
+    In a review that scores the authors' predictions nothing is retrained, so a tick cannot leave a column
+    out; `stand_in` words the tick as what it does there.
+    """
+    matter, action = CALLS.get(leak, CALLS["target_proxy"])
+    several = 0 if count == 1 else 1
+    return f"{matter[several]} {STAND_IN_CALL if stand_in else action[several]}"
+
+
+def script_lines(audit: Audit) -> list[tuple[str, str, str, str]]:
+    """The script's findings for a panel of their own: title, "Found" or "Possible", where, message."""
+    words = {"Yes": "Found", "Possible": "Possible"}
+    return [(title.removeprefix("Script: "), words[status], where, message)
+            for title, status, where, message in script_rows(audit) if status in words]
+
+
 def script_rows(audit: Audit) -> list[tuple[str, str, str, str]]:
     """The leaks read from the script, as rows of the findings table: what, status, where, message."""
     rows = []
@@ -336,21 +489,110 @@ def interaction_rows(result: AuditResult) -> list[tuple[str, str, str]]:
     return rows
 
 
-def chart_data(result: AuditResult):
-    """Names, Shapley values and CI half-widths (lower, upper) for the bar chart."""
+@dataclass(frozen=True)
+class ScoreTile:
+    """One of the three numbers at the top of the answer."""
+
+    kind: str        # "leaky", "corrected" or "inflation"
+    label: str
+    value: str
+    interval: str    # "0.993 to 0.997", or "" without a bootstrap
+
+
+@dataclass(frozen=True)
+class ShareBar:
+    """What one leak accounts for, as a bar."""
+
+    name: str
+    share: str       # "+0.945"
+    interval: str    # "+0.341 to +4.085", or ""
+    part: float      # the length of the bar, as a part of all the leaks together
+    kind: str        # "main" for the largest, "other", or "lowers" for a share below zero
+    note: str
+
+
+def _span(ci, signed: bool = False) -> str:
+    if ci is None or any(v is None or math.isnan(v) for v in ci):
+        return ""
+    return f"{fmt(ci[0], signed)} to {fmt(ci[1], signed)}"
+
+
+def _inflated(result: AuditResult) -> bool:
+    value = result.inflation
+    return bool(result.shapley) and not math.isnan(value) and round(value, 3) > 0
+
+
+def answer_title(result: AuditResult) -> tuple[str, str]:
+    """The answer in one line. The second part is the number, which the page shows in its own colour."""
+    if not result.shapley:
+        return "Nothing in the data needed fixing", ""
+    if math.isnan(result.inflation):
+        return "The inflation could not be measured", ""
+    if _inflated(result):
+        return "Leakage inflated the score by ", fmt(result.inflation, True)
+    return "The leaks did not inflate the score", ""
+
+
+def answer_lead(result: AuditResult) -> str:
+    """The line under the title: the score before and after."""
+    metric, leaky, corrected = metric_name(result.metric), fmt(result.leaky), fmt(result.corrected)
+    if result.estimand == "reviewer_surrogate":
+        who, scores, later = "A stand-in model trained on their split", "scores", "it scores"
+    elif result.mode == "predictions":
+        who = "Their predictions" if result.review is not None else "Your predictions"
+        scores, later = "score", "they score"
+    else:
+        who, scores, later = "The model", "scores", "it scores"
+    if not result.shapley:
+        return f"{who} {scores} {metric} {leaky}, and there was no leak in the data to fix."
+    after = "On the test rows that survive the fixes" if result.mode == "predictions" else "With the leaks fixed"
+    return f"{who} looked like {metric} {leaky}. {after} {later} {corrected}."
+
+
+def score_tiles(result: AuditResult) -> list[ScoreTile]:
+    """The score with the leaks, the score without them, and the difference."""
     boot = result.interval
-    names, values, lower, upper = [], [], [], []
-    for name, value in sorted(result.shapley.items(), key=lambda item: item[1]):
-        names.append(label(name))
-        values.append(value)
-        ci = boot.shapley_ci.get(name) if boot else None
-        if ci is None or any(math.isnan(v) for v in ci):
-            lower.append(0.0)
-            upper.append(0.0)
-        else:
-            lower.append(max(value - ci[0], 0.0))
-            upper.append(max(ci[1] - value, 0.0))
-    return names, values, lower, upper
+    fixed = "Really is" if result.estimand == "own_work" else "With the leaks fixed"
+    return [
+        ScoreTile("leaky", "Looked like", fmt(result.leaky), _span(boot.leaky_ci) if boot else ""),
+        ScoreTile("corrected", fixed, fmt(result.corrected), _span(boot.corrected_ci) if boot else ""),
+        ScoreTile("inflation", "Difference", fmt(result.inflation, True),
+                  _span(boot.inflation_ci, True) if boot else ""),
+    ]
+
+
+def result_facts(result: AuditResult) -> list[tuple[str, str]]:
+    """The small print under the three numbers; a line that does not apply is left out."""
+    head = headline(result)
+    facts = [("Metric", metric_name(result.metric)),
+             ("Reported (paper)", head["reported"]),
+             ("Reproduced from the predictions file", head["reproduced"]),
+             ("Intervals", head["basis"] if result.interval is not None else "–"),
+             ("This split only", head["single"]),
+             ("No-skill score", head["chance"]),
+             ("Corrected, without oversampling", head["without_oversampling"])]
+    return [(name, value) for name, value in facts if value != "–"]
+
+
+def share_bars(result: AuditResult) -> list[ShareBar]:
+    """One bar per leak, largest first. The lengths add up to one."""
+    boot = result.interval
+    total = sum(abs(value) for value in result.shapley.values() if not math.isnan(value))
+    bars = []
+    for position, (name, value) in enumerate(sorted(result.shapley.items(), key=lambda item: -abs(item[1]))):
+        missing = math.isnan(value)
+        part = 0.0 if missing or not total else abs(value) / total
+        kind = "lowers" if not missing and value < 0 else ("main" if position == 0 else "other")
+        note = (f"Fixed on its own: {fmt(result.game.alone.get(name), True)}. Added when the others are already "
+                f"fixed: {fmt(result.game.leave_one_out.get(name), True)}.")
+        bars.append(ShareBar(label(name), fmt(value, True), _span(boot.shapley_ci.get(name), True) if boot else "",
+                             part, kind, note))
+    return bars
+
+
+def interaction_lines(result: AuditResult) -> list[str]:
+    """How each pair of leaks combines, one sentence per pair."""
+    return [f"{pair}: {value}. {meaning}." for pair, value, meaning in interaction_rows(result)]
 
 
 def sensitivity_text(sensitivity) -> str:
