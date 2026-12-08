@@ -12,10 +12,10 @@ import threading
 import traceback
 import tkinter as tk
 from tkinter import filedialog, messagebox, ttk
-from tkinter import font as tkfont
 
 from leakdeflator.core.errors import AuditCancelled, InputError, LeakDeflatorError
 from leakdeflator.gui import controller as ctl
+from leakdeflator.gui import theme
 
 DATA_TYPES = [("Data files", "*.csv *.tsv *.txt *.data *.dat *.xlsx *.xls *.parquet"), ("All files", "*.*")]
 SCRIPT_TYPES = [("Python scripts and notebooks", "*.py *.ipynb"), ("All files", "*.*")]
@@ -101,15 +101,7 @@ class App(tk.Tk):
 
     # ----------------------------------------------------------------- layout
     def _make_layout(self) -> None:
-        base = tkfont.nametofont("TkDefaultFont")
-        self.head_font = base.copy()
-        self.head_font.configure(size=base.cget("size") + 1, weight="bold")
-        self.big_font = base.copy()
-        self.big_font.configure(size=base.cget("size") + 2, weight="bold")
-        style = ttk.Style(self)
-        style.configure("Treeview", rowheight=max(24, self.head_font.metrics("linespace") + 8))
-        style.configure("Head.TLabel", font=self.head_font)
-        style.configure("Big.TLabel", font=self.big_font)
+        self.look = theme.apply(self)   # "sun-valley", or "plain" where sv-ttk is not installed
 
         self._make_status_bar()  # packed first so it keeps its space when the window is short
         self.notebook = ttk.Notebook(self)

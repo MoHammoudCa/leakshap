@@ -76,6 +76,8 @@ def test_the_text_uses_a_font_this_computer_has(root):
 def test_the_first_font_of_the_list_that_exists_wins():
     assert theme.pick_family(["Missing One", "Helvetica", "Arial"], {"Arial", "Helvetica"}) == "Helvetica"
     assert theme.pick_family(["Missing One"], {"Arial"}) is None
+    # Tk does not care about the case of a family name, and Linux lists them in lower case
+    assert theme.pick_family(["DejaVu Sans", "Helvetica"], {"helvetica", "fixed"}) == "helvetica"
 
 
 def test_the_window_opens_and_works_without_the_theme_library(no_sun_valley):
