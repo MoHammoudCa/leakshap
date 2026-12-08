@@ -19,4 +19,5 @@ examples/*/output/
 benchmarks/results/*
 !benchmarks/results/paper/
 !benchmarks/results/script_checks/
+!benchmarks/results/new_leaks/
 benchmarks/results/script_checks/work/

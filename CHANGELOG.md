@@ -136,6 +136,11 @@
   or `PCA` stand in for the script's step, and a step with no stand-in is reported as not measured. With the
   default tree model the result says that scaling cannot show. `quantify(measure_script=False)` skips it.
   Script findings for S1 to S3 now carry the name of the step (`ScriptFinding.step`).
+- The judged LeakBench run of the three new checks (`benchmarks/results/new_leaks/`: seeds 100 to 109, the
+  four built-in datasets, 560 audits). Every strong leak is found (ID leakage 80 of 80, and 40 of 40 through
+  the proxy check when copies make the ID repeat; missingness 120 of 120; target encoding 120 of 120). Weak
+  leaks: ID 38 of 40, missingness 33 of 40, target encoding 40 of 40. No control and no genuine column is
+  flagged. Median recovery error 0.000, 0.000 and 0.005.
 - `python -m leakdeflator.script train.py` checks a script on its own.
 - 84 test scripts for the script checks (`benchmarks/compare/script_cases.py`): each leak as a leaky script,
   a clean twin and clean scripts written in unusual ways, all of them run by the tests.
