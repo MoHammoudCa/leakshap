@@ -60,7 +60,7 @@ def test_window_runs_a_full_audit(app, tmp_path, monkeypatch):
     app._detect()
     wait(app)
     assert app.errors == []
-    assert str(app.notebook.select()) == str(app.findings_tab)
+    assert app.step == "findings"
     found = {app.findings_tree.item(i)["values"][0] for i in app.findings_tree.get_children()}
     assert {"Exact duplicates", "Group leakage"} <= found
 
@@ -68,7 +68,7 @@ def test_window_runs_a_full_audit(app, tmp_path, monkeypatch):
     wait(app)
     assert app.errors == []
     assert app.result is not None
-    assert str(app.notebook.select()) == str(app.results_tab)
+    assert app.step == "results"
     assert len(app.shares_tree.get_children()) == len(app.result.shapley)
     assert app.headline_vars["metric"].get() == "roc_auc"
     assert str(app.export_button.cget("state")) == "normal"
