@@ -3,6 +3,16 @@
 ## [Unreleased]
 
 ### Changed
+- The repository moved to https://github.com/leakdeflator/leakdeflator (10 December 2026); the old address
+  redirects. To update a clone: `git remote set-url origin https://github.com/leakdeflator/leakdeflator.git`.
+  The citation file, the package metadata (now with the issue tracker), the README and the user guide use the
+  new address.
+- CI also runs on macOS (Python 3.12, the window tests included), since macOS is named as supported. Until
+  its window tests pass there, the macOS job reports without blocking a merge. In CI a test that runs over
+  5 minutes now fails with a trace of where it stopped (`pytest-timeout`, new in the `dev` extra), and a job
+  is stopped after 30 minutes.
+- The user guide explains how the near-copy and hidden-group checks decide, what can be set by hand, and when
+  they fail.
 - The desktop window has a new design. The three steps (set up, what we find, the answer) are down a side
   bar, with a tick on finished ones and a short note of what each holds.
   - Set up asks three plain questions (where the data is, how it was split, which column the model
@@ -128,6 +138,9 @@
   and tests Python 3.10, 3.12 and 3.13.
 
 ### Fixed
+- On macOS the window could stop responding while it was hidden: a scrolling column asked whether its
+  scroll bar was on screen to know whether it was packed, so it packed the bar again on every layout pass, and
+  each pack started another pass. It now asks whether the bar is packed. Found by the new macOS CI job.
 - When a file had both a target encoding built with the test rows and oversampling before the split, the
   rebuilt encoding was learned before the oversampling fix removed the synthetic training rows, so it averaged
   over synthetic rows too. The encoding is now rebuilt after the training rows are filtered. Audits without both

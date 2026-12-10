@@ -22,8 +22,8 @@ pip install "leakdeflator[gui]"     # with the desktop interface
 For development:
 
 ```bash
-git clone https://github.com/MoHammoudCa/leakshap.git
-cd leakshap
+git clone https://github.com/leakdeflator/leakdeflator.git
+cd leakdeflator
 pip install -e ".[dev,gui]"
 pytest --cov=src/leakdeflator/core       # on Linux without a screen: xvfb-run -a pytest --cov=src/leakdeflator/core
 ```

@@ -27,14 +27,15 @@ dependencies = [
 [project.optional-dependencies]
 gui = ["matplotlib>=3.7", "sv-ttk>=2.6"]
 io = ["openpyxl>=3.1", "pyarrow>=14"]
-dev = ["pytest>=7.4", "pytest-cov>=4.1"]
+dev = ["pytest>=7.4", "pytest-cov>=4.1", "pytest-timeout>=2.3"]
 
 [project.scripts]
 leakdeflator = "leakdeflator.cli:main"
 leakdeflator-gui = "leakdeflator.__main__:main"
 
 [project.urls]
-Repository = "https://github.com/MoHammoudCa/leakshap"
+Repository = "https://github.com/leakdeflator/leakdeflator"
+Issues = "https://github.com/leakdeflator/leakdeflator/issues"
 
 [tool.setuptools.packages.find]
 where = ["src"]

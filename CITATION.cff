@@ -3,7 +3,7 @@ message: "If you use this software, please cite it as below."
 title: "LeakDeflator: quantifying and attributing data-leakage inflation in machine-learning evaluations"
 version: 0.1.0.dev0
 license: MIT
-repository-code: "https://github.com/MoHammoudCa/leakshap"
+repository-code: "https://github.com/leakdeflator/leakdeflator"
 authors:
   - family-names: "YOUR FAMILY NAME"
     given-names: "YOUR GIVEN NAME"

@@ -406,9 +406,13 @@ class ScrollFrame(tk.Frame):
     def _fit(self) -> None:
         self.canvas.configure(scrollregion=(0, 0, self.body.winfo_reqwidth(), self.body.winfo_reqheight()))
         needed = self.body.winfo_reqheight() > self.canvas.winfo_height() > 1
-        if needed and not self.bar.winfo_ismapped():
+        # Whether the bar is packed, not whether it is on screen: in a hidden window nothing is mapped, and on
+        # macOS such a window still has a size, so asking `winfo_ismapped` packed the bar again on every
+        # layout pass and each pack started another pass.
+        packed = bool(self.bar.winfo_manager())
+        if needed and not packed:
             self.bar.pack(side="right", fill="y", padx=(8, 0))
-        elif not needed and self.bar.winfo_ismapped():
+        elif not needed and packed:
             self.bar.pack_forget()
             self.canvas.yview_moveto(0)
 

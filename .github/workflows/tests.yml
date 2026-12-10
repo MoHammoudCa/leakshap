@@ -7,11 +7,19 @@ on:
 jobs:
   test:
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 30                 # a stuck test stops the job instead of holding it for hours
+    # macOS reports without blocking a merge until its window tests pass there (WP10b)
+    continue-on-error: ${{ matrix.experimental == true }}
     strategy:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, windows-latest]
         python-version: ["3.10", "3.12", "3.14"]
+        include:
+          # macOS once, with the window tests, since the user guide and the paper name it as supported
+          - os: macos-latest
+            python-version: "3.12"
+            experimental: true
     env:
       REQUIRE_GUI_TESTS: "1"   # a missing Tkinter or display fails the GUI tests instead of skipping them
     steps:
@@ -28,10 +36,10 @@ jobs:
           pip install -e ".[dev,gui]"
       - name: Run tests on a virtual display (Linux; core coverage must be at least 70%)
         if: runner.os == 'Linux'
-        run: xvfb-run -a pytest -rs --cov=src/leakdeflator/core --cov-report=term-missing --cov-fail-under=70
+        run: xvfb-run -a pytest -rs --timeout=300 --timeout-method=thread --cov=src/leakdeflator/core --cov-report=term-missing --cov-fail-under=70
       - name: Run tests (core coverage must be at least 70%)
         if: runner.os != 'Linux'
-        run: pytest -rs --cov=src/leakdeflator/core --cov-report=term-missing --cov-fail-under=70
+        run: pytest -rs --timeout=300 --timeout-method=thread --cov=src/leakdeflator/core --cov-report=term-missing --cov-fail-under=70
 
   leakbench-quick:
     # a smoke run of the benchmark (synthetic data, about a minute); the paper run is not repeated in CI
