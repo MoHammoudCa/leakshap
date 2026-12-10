@@ -3,6 +3,24 @@
 ## [Unreleased]
 
 ### Changed
+- The desktop window, after a review of its use (10 December 2026, *Window review fixes plan v1*); no number,
+  export or command-line output changes:
+  - the mouse wheel scrolls the page and no longer changes a drop-down or a number box under the pointer
+    (scrolling over the target could switch it to another column);
+  - a data path typed or pasted into the box is read when the box loses focus, and **Look for leaks** reads it
+    first if it was not read;
+  - changing an answer after the checks clears the findings and the answer built on the old one, and locks those
+    steps; changing a setting of the measurement clears only the answer; a result that comes back after its
+    answers changed is not shown;
+  - columns flagged for the user's call (target proxies, ID columns, telling empty cells) are tagged **Check**
+    and counted apart from the leaks found ("We found 1 leak and 1 column to check");
+  - the answer's title leads with the score once the leaks are fixed ("With the leaks fixed, the score drops
+    to 0.81", or "...the model is no better than guessing"), and the line under it says how much better the leaks
+    made it look;
+  - warnings that change what the numbers mean (too few test rows or groups, a model no better than one with no
+    skill) are shown in a box right under the three numbers;
+  - the window opens no larger than the screen (on a 1366x768 laptop, 1180x668), and the answer's number moves
+    under its words instead of being cut off at the smallest size.
 - The repository moved to https://github.com/leakdeflator/leakdeflator (10 December 2026); the old address
   redirects. To update a clone: `git remote set-url origin https://github.com/leakdeflator/leakdeflator.git`.
   The citation file, the package metadata (now with the issue tracker), the README and the user guide use the

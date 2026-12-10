@@ -72,12 +72,20 @@ right repeats your answers.
 4. If you have the model's predictions or the script that made the result, click **Add predictions or the
    script**. A time column, a row-ID column and the settings of the analysis are under **Advanced options**;
    leave them as they are unless you have a reason to change them.
-5. Click **Look for leaks**.
+5. Click **Look for leaks**. A path typed or pasted into the data box is read when you leave the box, or at the
+   latest when you click.
+
+If you change an answer after the checks have run, their findings and any answer measured from them are
+cleared, and **Look for leaks** runs them again on the new answers. Changing only a setting of the measurement
+(under **Advanced options**) clears the answer and keeps the findings. The mouse wheel scrolls the page; it never
+changes the value of a drop-down or a number box.
 
 ![The second step: group leakage and a target proxy found](images/gui_findings.png)
 
-**What we find** has one panel for each leak that was found, with a sentence on what was seen and how many
-test rows or features it concerns. The checks that found nothing are named in one line under the panels;
+**What we find** has one panel for each leak that was found (tagged **Found**), with a sentence on what was
+seen and how many test rows or features it concerns. Columns that only you can judge are tagged **Check** and
+are counted apart in the title, for example "We found 1 leak and 1 column to check": a strong, honest feature
+looks the same as a leak until you say which it is. The checks that found nothing are named in one line under the panels;
 **What each check said** opens their messages. Nothing has been measured at this point.
 
 Some leaks flag columns that only you can judge: a **target proxy** predicts the target almost on its own, a
@@ -92,8 +100,10 @@ possible, measured apart; they are not among the fixes.
 
 ![The third step: the inflation, the three scores and each leak's share](images/gui_results.png)
 
-**The answer** opens with the inflation in one sentence. [Read the results](#read-the-results) explains each
-number on it.
+**The answer** opens with the score once the leaks are fixed, for example "With the leaks fixed, the score
+drops to 0.81", and says under it how much better the leaks made the score look. When the fixed model does no
+better than one that learned nothing, the title says so in words. [Read the results](#read-the-results)
+explains each number on it.
 
 ## Review someone else's files
 
@@ -143,7 +153,9 @@ What the corrected score describes depends on what you have:
 | No-skill score | what a model that learned nothing would score, for comparison |
 
 When a number rests on fewer than 10 independent units (for example 9 patients), its interval is less exact.
-The panel **Before you quote these numbers** says so, along with anything else to keep in mind.
+That warning, and the one for a fixed model that does no better than one with no skill, sit in an amber box
+right under the three numbers, because they change what the numbers mean. Anything else to keep in mind is in
+the panel **Before you quote these numbers**.
 
 **Check the preprocessing** estimates how much scaling or feature selection fitted on all the data could have
 added. Such steps happen in code and leave no trace in the files, so this is a separate estimate with a panel
