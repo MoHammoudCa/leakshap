@@ -4,7 +4,7 @@ import sys
 import zipfile
 
 from leakdeflator import Audit
-from tests.test_audit import _write_case
+from test_audit import _write_case
 
 
 def _audit(tmp_path):
