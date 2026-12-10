@@ -1,5 +1,5 @@
 """The parts of the window that Tkinter does not have ready-made: rounded panels and buttons, the steps in the
-side bar, tick marks, tags, bars, links and a page that scrolls. Each is drawn on a canvas in the colours of
+side bar, tick marks, tags, bars and a page that scrolls. Each is drawn on a canvas in the colours of
 `theme.py`."""
 from __future__ import annotations
 
@@ -365,22 +365,6 @@ class TickList(tk.Canvas):
             x += wide + self.GAP
         if pixels(self, "height") != y + self.LINE:
             self.configure(height=y + self.LINE)
-
-
-class Link(tk.Label):
-    """Underlined text that runs `command` on a click. `configure(state="disabled")` greys it out."""
-
-    def __init__(self, master, text, command) -> None:
-        super().__init__(master, text=text, font="LDLink", foreground=theme.ACCENT, cursor="hand2",
-                         background=background_of(master), disabledforeground=theme.LOCKED,
-                         activeforeground=theme.ACCENT_DARK, takefocus=1)
-        self.command = command
-        self.bind("<Button-1>", lambda _e: self.invoke())
-        self.bind("<Return>", lambda _e: self.invoke())
-
-    def invoke(self) -> None:
-        if str(self.cget("state")) != "disabled":
-            self.command()
 
 
 class ScrollFrame(tk.Frame):
