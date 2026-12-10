@@ -44,6 +44,26 @@ def test_without_it_the_window_falls_back_to_a_built_in_theme(root, no_sun_valle
     assert ttk.Style(root).theme_use() in ttk.Style(root).theme_names()
 
 
+def test_the_plain_look_uses_clam(root, no_sun_valley):
+    theme.apply(root)
+    assert ttk.Style(root).theme_use() == "clam"
+
+
+@pytest.mark.parametrize("with_library", [True, False])
+def test_both_looks_settle_the_theme_change_before_any_widget_is_built(root, monkeypatch, with_library):
+    """On macOS (Tk 8.6), theme work still pending when the window's widgets were built kept Tk busy forever;
+    flushed at once, while no widget exists, it stayed quiet (the macOS CI diagnosis, 10 December 2026)."""
+    if with_library:
+        pytest.importorskip("sv_ttk")
+    else:
+        monkeypatch.setitem(sys.modules, "sv_ttk", None)
+    calls = []
+    real = root.update_idletasks
+    monkeypatch.setattr(root, "update_idletasks", lambda: (calls.append(1), real()))
+    theme.apply(root)
+    assert calls
+
+
 @pytest.mark.parametrize("with_library", [True, False])
 def test_both_looks_have_the_same_fonts_and_page_colour(root, monkeypatch, with_library):
     if with_library:

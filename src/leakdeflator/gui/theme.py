@@ -79,7 +79,8 @@ def _make_fonts(root, family: str) -> None:
 
 def _plain(style: ttk.Style) -> None:
     """A built-in theme for the boxes, on a computer without sv-ttk."""
-    style.theme_use("clam" if "clam" in style.theme_names() else style.theme_use())
+    if "clam" in style.theme_names():
+        style.theme_use("clam")
     style.configure(".", foreground=INK, font="LDBody", bordercolor=LINE, lightcolor=PANEL, darkcolor=PANEL,
                     troughcolor=TRACK, focuscolor=ACCENT)
     for name in ("TEntry", "TCombobox", "TSpinbox"):
@@ -152,6 +153,12 @@ def apply(root) -> str:
         look = "sun-valley"
     else:
         _plain(style)
+        # Tk handles a theme change later, when it is idle. On macOS (Tk 8.6), when that work was still
+        # pending as the window's widgets were built, Tk kept itself busy with events forever and `update()`
+        # never returned (found by the macOS CI job, 10 December 2026). Doing it now, while no widget of ours
+        # exists, as the Sun Valley branch above does, kept it quiet in a diagnosis on the runner (the full
+        # macOS test run is still to confirm it, see ROADMAP).
+        root.update_idletasks()
         look = "plain"
     _our_styles(style)
     keep_the_wheel_for_the_page(root)

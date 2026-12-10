@@ -289,6 +289,37 @@ precision against the number of decimals stored. Results: `results/paper/oversam
 in `results/paper/oversampling_robustness.csv`, and `results/paper/oversampling_recall_curve.png` (`--quick` writes
 to `results/quick/` instead).
 
+# Checks asked for by the supervisor's review (WP10b)
+
+Dr. Kadry's review of the first report draft asked for five measurements. Each has a script, and its results are
+committed:
+
+```bash
+python benchmarks/run_leakbench.py --config detection --jobs 2         # also writes the random-removal control
+python benchmarks/run_lodo.py --jobs 2                                 # about 40 min: results/lodo/
+python benchmarks/run_leakbench.py --config detection_linear --jobs 2  # about 1 hour: results/detection_linear/
+python benchmarks/runtime.py                                           # about 25 min: results/runtime/
+python benchmarks/false_alarms.py                                      # a few minutes: results/paper/comparison/
+python examples/parkinsons/grouped_cv.py                               # about a minute: examples/parkinsons/
+python benchmarks/review_assets.py                                     # results/review/review_tables.md
+```
+
+- **The change of test rows** (review A1): each LeakBench row records, for the exact and near-copy filters, the
+  inflation the filter removed (`effect_*`) and the band of removing as many random unflagged test rows from the
+  same predictions, 200 times (`control_*`, `control_low_*`, `control_high_*`); for re-splits, the spread of the
+  clean score across the leak-free splits the truth averages (`truth_split_sd`).
+- **Leave one dataset out** (A2): `run_lodo.py` records, detection only, the raw numbers the two tuned thresholds
+  act on, on seeds 0 to 9 and 200 to 209 (`lodo_raw.csv`; the offline rules must reproduce the detectors'
+  decisions, column `reproduced_*`), chooses the near-copy bar and the proxy rule's `alone_min` for each held-out
+  dataset on the other nine by the rule in `leakbench/lodo.py`, judges them on the held-out dataset, and audits
+  again any judged run whose detection changes (`lodo_summary.md`, `lodo_folds.csv`).
+- **A second model family** (A3): `detection_linear` repeats the judged runs with the linear model (Ridge or
+  logistic regression) for the audit and the truth.
+- **Run time** (A5): `runtime.py` adds leaks one at a time on the synthetic dataset and times audits with the
+  tool's defaults.
+- **False alarms** (B12): `false_alarms.py` audits again the clean comparison cases that raised an alarm.
+- **Few groups** (A4): `examples/parkinsons/grouped_cv.py` checks the corrected score by grouped cross-validation.
+
 # Paper tables and figures
 
 ```bash

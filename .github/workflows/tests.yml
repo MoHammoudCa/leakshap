@@ -8,7 +8,7 @@ jobs:
   test:
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30                 # a stuck test stops the job instead of holding it for hours
-    # macOS reports without blocking a merge until its window tests pass there (WP10b)
+    # macOS reports without blocking a merge until its window tests are seen to pass there (see ROADMAP)
     continue-on-error: ${{ matrix.experimental == true }}
     strategy:
       fail-fast: false
@@ -23,8 +23,8 @@ jobs:
     env:
       REQUIRE_GUI_TESTS: "1"   # a missing Tkinter or display fails the GUI tests instead of skipping them
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
         with:
           python-version: ${{ matrix.python-version }}
       - name: Install a virtual display (Linux)
@@ -45,8 +45,8 @@ jobs:
     # a smoke run of the benchmark (synthetic data, about a minute); the paper run is not repeated in CI
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
         with:
           python-version: "3.12"
       - name: Install package

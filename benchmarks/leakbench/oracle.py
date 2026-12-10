@@ -36,9 +36,10 @@ def score(built, seed: int, metric: str = "auto", model: str = "boosting") -> fl
 
 
 @lru_cache(maxsize=None)
-def twin_score(name: str, seed: int, natural: bool = False, metric: str = "auto", draw: int = 0) -> float:
+def twin_score(name: str, seed: int, natural: bool = False, metric: str = "auto", draw: int = 0,
+               model: str = "boosting") -> float:
     """The clean score of this dataset, seed and variant on one leak-free split (draw 0 is the twin)."""
-    return score(build(name, {}, seed, natural, draw=draw), seed, metric)
+    return score(build(name, {}, seed, natural, draw=draw), seed, metric, model)
 
 
 def resplit(name: str, leaks: dict) -> bool:
@@ -46,9 +47,23 @@ def resplit(name: str, leaks: dict) -> bool:
     return dataset(name).kind != "time" and any(leak in leaks for leak in RESPLIT_LEAKS)
 
 
-def true_score(name: str, leaks: dict, seed: int, natural: bool = False, metric: str = "auto") -> tuple[float, int]:
+def truth_spread(name: str, leaks: dict, seed: int, natural: bool = False, metric: str = "auto",
+                 model: str = "boosting") -> float:
+    """How much the clean score varies across the leak-free splits the truth averages (NaN for one split).
+
+    LeakDeflator fixes a group leak with a new split, so its corrected score comes from other test rows than
+    the leaky score; this spread shows how much of a change a new split alone can bring (WP10b, W1).
+    """
+    if not resplit(name, leaks):
+        return float("nan")
+    scores = [twin_score(name, seed, natural, metric, draw, model) for draw in range(TRUTH_SPLITS)]
+    return float(np.std(scores, ddof=1))
+
+
+def true_score(name: str, leaks: dict, seed: int, natural: bool = False, metric: str = "auto",
+               model: str = "boosting") -> tuple[float, int]:
     """The true clean score of a scenario and the number of leak-free splits it averages."""
     if not resplit(name, leaks):
-        return twin_score(name, seed, natural, metric), 1
-    scores = [twin_score(name, seed, natural, metric, draw) for draw in range(TRUTH_SPLITS)]
+        return twin_score(name, seed, natural, metric, 0, model), 1
+    scores = [twin_score(name, seed, natural, metric, draw, model) for draw in range(TRUTH_SPLITS)]
     return float(np.mean(scores)), TRUTH_SPLITS

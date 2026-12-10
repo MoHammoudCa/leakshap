@@ -1,0 +1,5 @@
+{
+ "near_many": 0.1,
+ "near_few": null,
+ "alone_min": "0.5"
+}

@@ -23,7 +23,7 @@
     "near_sweep": true
   },
   "python": "3.13.14",
-  "platform": "Linux-6.18.44-fc-v1362-x86_64-with-glibc2.39",
+  "platform": "Linux-6.18.44-fc-v1478-x86_64-with-glibc2.39",
   "packages": {
     "leakdeflator": "0.1.0.dev0",
     "numpy": "2.5.5",
@@ -32,7 +32,7 @@
     "scipy": "1.18.1"
   },
   "git": {
-    "commit": "7be85b40e56424645e4bb5d11168fc88b9302cab",
+    "commit": "d58a2cfb3314ef967953a10cbdb7732b59e546e6",
     "uncommitted_changes": false
   },
   "datasets_sha256": {
@@ -48,7 +48,7 @@
     "abalone": "755a6a67c5b266961a3f149ea13be2cfb6e6c727e48cee3c83bc0b4526210ee4"
   },
   "jobs": 2,
-  "started": "2026-12-08T14:43:24+00:00",
-  "finished": "2026-12-08T16:06:39+00:00",
+  "started": "2026-12-10T13:26:03+00:00",
+  "finished": "2026-12-10T14:56:56+00:00",
   "resumed_with": 0
 }

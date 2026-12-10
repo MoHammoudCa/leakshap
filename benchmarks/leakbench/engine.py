@@ -48,9 +48,9 @@ def _one_thread():
     _LIMITS.append(threadpool_limits(limits=1))
 
 
-def _run(task, n_boot, n_repeats=0):
+def _run(task, n_boot, n_repeats=0, model="boosting"):
     dataset, leaks, seed, natural = task
-    return key(*task), run_one(dataset, leaks, seed, n_boot, natural=natural, n_repeats=n_repeats)
+    return key(*task), run_one(dataset, leaks, seed, n_boot, natural=natural, n_repeats=n_repeats, model=model)
 
 
 def run_config(config_name: str = "quick", out=None, jobs: int = 1, resume: bool = False,
@@ -86,12 +86,13 @@ def run_config(config_name: str = "quick", out=None, jobs: int = 1, resume: bool
             # spawn is what Windows uses anyway, so every system runs the same way
             with ProcessPoolExecutor(max_workers=jobs, mp_context=multiprocessing.get_context("spawn"),
                                      initializer=_one_thread) as pool:
-                futures = [pool.submit(_run, t, config["n_boot"], config.get("n_repeats", 0)) for t in todo]
+                futures = [pool.submit(_run, t, config["n_boot"], config.get("n_repeats", 0),
+                                       config.get("model", "boosting")) for t in todo]
                 for future in as_completed(futures):
                     keep(*future.result())
         else:
             for t in todo:
-                keep(*_run(t, config["n_boot"], config.get("n_repeats", 0)))
+                keep(*_run(t, config["n_boot"], config.get("n_repeats", 0), config.get("model", "boosting")))
 
     order = [key(*t) for t in tasks(config)]
     if any(k not in done for k in order):

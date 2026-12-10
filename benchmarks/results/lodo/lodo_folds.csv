@@ -1,0 +1,11 @@
+held_out,group,near_bar,shipped_bar,near_detect,near_false,near_detect_shipped,near_false_shipped,alone_min,proxy_detect,proxy_false,proxy_detect_shipped,proxy_false_shipped
+abalone,many,0.1,0.1,1.0,0.0,1.0,0.0,0.5,0.75,0.0,0.75,0.0
+appliances,many,0.1,0.1,1.0,0.0,1.0,0.0,0.5,0.6,0.0,0.6,0.0
+bike,many,0.1,0.1,1.0,0.0,1.0,0.0,0.5,0.6666666666666666,0.0,0.6666666666666666,0.0
+breast_cancer,many,0.1,0.1,1.0,0.2,1.0,0.2,n/a (classification),,,,
+diabetes,many,0.1,0.1,1.0,0.0,1.0,0.0,0.5,0.75,0.0,0.75,0.0
+digits,many,0.1,0.1,1.0,0.13,1.0,0.13,n/a (classification),,,,
+har,many,0.1,0.1,1.0,0.07,1.0,0.07,n/a (classification),,,,
+parkinsons,many,0.1,0.1,1.0,0.0,1.0,0.0,0.5,1.0,0.0,1.0,0.0
+synthetic,many,0.1,0.1,1.0,0.2,1.0,0.2,n/a (classification),,,,
+wine,many,0.1,0.1,1.0,0.22,1.0,0.22,n/a (classification),,,,
