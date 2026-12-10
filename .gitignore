@@ -21,4 +21,8 @@ benchmarks/results/*
 !benchmarks/results/script_checks/
 !benchmarks/results/new_leaks/
 !benchmarks/results/detection/
+!benchmarks/results/detection_linear/
+!benchmarks/results/lodo/
+!benchmarks/results/runtime/
+!benchmarks/results/review/
 benchmarks/results/script_checks/work/

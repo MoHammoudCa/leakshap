@@ -97,7 +97,7 @@ def models_table(boosting: pd.DataFrame, linear: pd.DataFrame) -> list[str]:
 def runtime_table(table: pd.DataFrame) -> list[str]:
     lines = ["## Run time by number of leaks (review A5)", "",
              "Synthetic dataset, the tool's defaults (2,000 bootstrap samples, 5 seed repeats), median of three "
-             "audits on two cores.", "",
+             "audits, one process on a two-core machine.", "",
              "| Leaks planted | Players (leaks found) | Combinations scored | Model fits per split | Seconds |",
              "| --- | --- | --- | --- | --- |"]
     for _, r in table.iterrows():

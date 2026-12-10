@@ -1,6 +1,6 @@
 """How long an audit takes as the number of leaks grows (Dr. Kadry's review, A5; WP10b plan, W5).
 
-    python benchmarks/runtime.py          # writes results/runtime/, about 20 minutes on two cores
+    python benchmarks/runtime.py          # writes results/runtime/, about 25 minutes (one process)
 
 On LeakBench's synthetic dataset, leaks are added one at a time in a fixed order, up to the eight that can
 occur together on one dataset, and each audit runs with the tool's defaults (2,000 bootstrap samples, 5 seed
@@ -71,7 +71,7 @@ def main(argv=None) -> None:
     body = "".join("| " + " | ".join(f"{v:.1f}" if isinstance(v, float) else str(v) for v in row) + " |\n"
                    for row in table.itertuples(index=False))
     (out / "runtime.md").write_text("# Audit run time by number of leaks\n\nSynthetic dataset, tool defaults "
-                                    "(2,000 bootstrap samples, 5 seed repeats), three audits per size.\n\n"
+                                    "(2,000 bootstrap samples, 5 seed repeats), three audits per size, one process on a two-core machine.\n\n"
                                     + header + body, encoding="utf-8")
     print(table.to_string(index=False))
 

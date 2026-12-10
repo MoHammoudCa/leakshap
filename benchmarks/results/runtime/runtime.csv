@@ -1,0 +1,9 @@
+leaks_planted,leaks,players,refit_players,combinations,model_fits_per_split,median_seconds,max_seconds
+1,dup,1,0,2,1,0.9796796130000001,1.2662561089999995
+2,dup+near,2,0,4,1,1.2726719189999995,1.3546281310000001
+3,dup+near+group,3,1,8,2,11.665278739999998,11.99644269
+4,dup+near+group+proxy,4,2,16,4,17.487406316999994,19.560131817999995
+5,dup+near+group+proxy+smote,4,2,16,4,31.422513924000015,32.421671075000006
+6,dup+near+group+proxy+smote+id,4,2,16,4,30.484417285000006,31.470072351
+7,dup+near+group+proxy+smote+id+missing,5,3,32,8,61.252636324000036,61.28808167599999
+8,dup+near+group+proxy+smote+id+missing+tenc,6,4,64,16,168.82823788899998,173.97375102099994

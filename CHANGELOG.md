@@ -178,6 +178,18 @@
   coverage import numpy early. The source is now the folder `src/leakshap/core` in pyproject.toml, CI and README.
 
 ### Added
+- The evidence asked for by Dr. Kadry's review of the first report draft (WP10b), with every table built by
+  `benchmarks/review_assets.py` into `results/review/review_tables.md`:
+  - each LeakBench row records the effect of the duplicate filters beside removing as many random test rows,
+    and the spread of the clean score across leak-free splits;
+  - `benchmarks/run_lodo.py` chooses the near-copy bar and the proxy rule again with each dataset held out
+    (it keeps the shipped values in every fold);
+  - LeakBench can use another model for the audit and the truth; `detection_linear` repeats the judged runs
+    with a linear model;
+  - `examples/parkinsons/grouped_cv.py` checks the corrected score by grouped cross-validation over all
+    patients, with RMSE in UPDRS points;
+  - `benchmarks/runtime.py` times audits as leaks are added; `benchmarks/false_alarms.py` audits again the
+    clean comparison cases that raised an alarm.
 - `ROADMAP.md`: the shared task list of the project (what is done, what comes next in order, the working
   rules, the fixed decisions and the known limits), linked from the README.
 - **Script checks** (`leakdeflator.script`): LeakDeflator reads the script or notebook that produced a
