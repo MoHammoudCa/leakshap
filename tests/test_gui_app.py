@@ -220,7 +220,9 @@ def test_window_reads_a_script_next_to_the_data(app, tmp_path):
 def test_bad_input_shows_a_message_not_a_crash(app, tmp_path):
     app.data_path.set(str(_write_case(tmp_path)))
     app.target.set("")
-    app._detect()
+    app._detect()          # the typed path is read first, then the form is checked
+    wait(app)
+    app.update()
     assert app.errors and "target" in app.errors[0]
     assert not app.busy
 

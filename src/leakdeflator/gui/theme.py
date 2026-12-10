@@ -26,6 +26,7 @@ LOCKED = "#aeb9bf"            # a step that cannot be opened yet
 INFLATION = "#b4321f"         # the number leakage added, and the bar of the largest leak
 INFLATION_SOFT = "#d9765f"    # the bars of the other leaks
 FOUND_FILL, FOUND_TEXT = "#fbe3de", "#8f2716"
+CHECK_FILL, CHECK_TEXT = "#fdf0d5", "#7a4d00"   # a column waiting for the user's call; a warning to read first
 NOTE_FILL = "#f4f6f7"         # a box inside a panel
 
 # The first family the computer has is used. Tk's own default is hard to read at these sizes.
@@ -110,6 +111,25 @@ def _our_styles(style: ttk.Style) -> None:
     style.configure("Treeview", rowheight=max(26, linespace + 10))
 
 
+WHEEL_CLASSES = ("TCombobox", "TSpinbox")
+# How Tk names the wheel: Windows and macOS, X11's buttons 4 and 5, and the touchpad of Tk 9.
+WHEEL_EVENTS = ("MouseWheel", "Button-4", "Button-5", "TouchpadScroll")
+
+
+def keep_the_wheel_for_the_page(root) -> None:
+    """Take the mouse wheel away from drop-downs and number boxes.
+
+    Tk binds the wheel on both to "next value". On a page that scrolls, a user scrolling down with the pointer
+    over a box would change its value without seeing it (the target, the group column, the number of bootstrap
+    samples). Without these bindings the wheel reaches the page's own binding and scrolls the page. A value is
+    still changed with a click, the arrows or the keyboard; an open drop-down list is a Listbox and still scrolls.
+    """
+    for name in WHEEL_CLASSES:
+        for sequence in root.bind_class(name):
+            if any(word in sequence for word in WHEEL_EVENTS):
+                root.bind_class(name, sequence, "")
+
+
 def apply(root) -> str:
     """Give the window its look. Returns "sun-valley" or "plain"."""
     family = font_family(root)
@@ -134,4 +154,5 @@ def apply(root) -> str:
         _plain(style)
         look = "plain"
     _our_styles(style)
+    keep_the_wheel_for_the_page(root)
     return look

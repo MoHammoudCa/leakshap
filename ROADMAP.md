@@ -166,6 +166,10 @@ desktop window. No separate note to him is needed.
 
 *Depends on:* A3 and the decisions in B. *Done when:* every user-facing document and paper table matches `main`.
 - [x] The new desktop window (Mohammad, #21, 10 December 2026), with the user guide and the screenshots.
+- [~] Window fixes from the UI/UX review of 10 December 2026 — Mohammad, branch `window-review-fixes`: the seven
+  high items (wheel on drop-downs, typed paths, findings cleared when an answer changes, "Check" for flagged
+  columns, the answer's title, key warnings under the numbers, window size). Then the medium items in a second
+  pull request. *Window review fixes plan v1.* No number, export or CLI output changes.
 - [ ] User guide (`docs/README.md`): the three new leaks in "What each leak means"; the confirmation of ID and
   missingness columns; the "Script or notebook (optional)" field, what "found" and "possible" mean, and that
   script findings are reported, not fixed; the new limits.

@@ -33,8 +33,8 @@ def answered(app, tmp_path):
 def test_the_title_is_the_answer(answered):
     app, result = answered, answered.result
     head, lead = app.page_titles["results"]
-    assert text_of(head) == "Leakage inflated the score by "
-    assert text_of(app.answer_number) == ctl.fmt(result.inflation, True)
+    assert text_of(head) == "With the leaks fixed, the score drops to "
+    assert text_of(app.answer_number) == ctl.fmt(result.corrected)
     assert str(app.answer_number.cget("foreground")) == theme.INFLATION
     assert text_of(lead) == ctl.answer_lead(result)
 

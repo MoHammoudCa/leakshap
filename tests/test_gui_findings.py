@@ -75,7 +75,7 @@ def test_what_happens_next_is_on_the_right(app, tmp_path):
 
 def test_a_flagged_column_is_ticked_inside_the_panel_of_its_leak(app, tmp_path):
     detect(app, _write_case(tmp_path, proxy=True), group="pid")
-    assert text_of(app.page_titles["findings"][0]) == "We found 3 leaks"
+    assert text_of(app.page_titles["findings"][0]) == "We found 2 leaks and 1 column to check"
     card = app.finding_cards["target_proxy"]
     assert (card.info.count, card.info.unit) == ("1", "feature")
     (box,) = card.boxes

@@ -49,7 +49,7 @@ def test_report_explains_the_result(tmp_path):
     case, audit = _audit(tmp_path)
     audit.export(case / "out")
     page = (case / "out" / "report.html").read_text()
-    assert "Leakage inflated the score by" in page or "did not inflate" in page
+    assert "With the leaks fixed" in page or "did not inflate" in page          # the window's headline
     assert "Exact duplicates" in page and "exact copies of training rows" in page
     assert "cleaned_data.csv" in page and "next to this report" in page
     assert "<details>" in page
