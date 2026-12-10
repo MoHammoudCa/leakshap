@@ -96,9 +96,9 @@ def test_u4_hints_wrap_with_the_column(app, tmp_path):
 
 # --------------------------------------------------------------------------------- U6. options in words
 @pytest.mark.parametrize("kind, code, words", [
-    ("metric", "auto", "Automatic (from the task)"), ("metric", "r2", "R²"), ("metric", "roc_auc", "ROC AUC"),
+    ("metric", "auto", "Automatic (default)"), ("metric", "r2", "R²"), ("metric", "roc_auc", "ROC AUC"),
     ("model", "boosting", "Gradient boosting (default)"), ("model", "linear", "Linear model"),
-    ("ci_method", "bca", "Bias-corrected, BCa (default)"), ("ci_method", "percentile", "Percentile"),
+    ("ci_method", "bca", "BCa (default)"), ("ci_method", "percentile", "Percentile"),
 ])
 def test_u6_each_option_has_words_and_keeps_its_code(kind, code, words):
     assert ctl.choice_label(kind, code) == words
@@ -114,7 +114,7 @@ def test_u6_every_choice_has_words():
 
 def test_u6_the_drop_downs_show_words_and_the_form_keeps_codes(app):
     assert app.model_combo.get() == "Gradient boosting (default)"
-    assert app.ci_combo.get() == "Bias-corrected, BCa (default)"
+    assert app.ci_combo.get() == "BCa (default)"
     app.model_combo.set("Linear model")
     app.model_combo.event_generate("<<ComboboxSelected>>")
     assert app.model.get() == "linear"
@@ -375,3 +375,19 @@ def test_u26_text_and_the_sizes_that_hold_it_grow_with_the_scale(scaled):
 
 def test_u26_the_scale_goes_back_to_one(app):
     assert theme.SCALE == 1.0 and tkfont.nametofont("LDBody", root=app).cget("size") == -14
+
+
+def test_u21_the_html_report_keeps_a_lowering_share_visible():
+    from leakdeflator.io.summary import _share_bars
+
+    page = _share_bars(fake({"group_leakage": 0.1, "exact_duplicates": -0.05}))
+    assert 'style="width:50.0%"' in page and 'style="width:100.0%"' in page
+
+
+def test_u4_page_titles_wrap_instead_of_being_cut(app, tmp_path):
+    detect(app, _write_case(tmp_path, proxy=True), group="pid")
+    show_at(app, "980x680")
+    head = app.page_titles["findings"][0]
+    body = app.findings_tab
+    assert head.winfo_rootx() + head.winfo_width() <= body.winfo_rootx() + body.winfo_width() + 1
+    assert head.winfo_height() > tkfont.nametofont("LDTitle", root=app).metrics("linespace") * 1.5  # two lines

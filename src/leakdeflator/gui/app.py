@@ -175,6 +175,8 @@ class App(tk.Tk):
             bodies[name] = tk.Frame(page, background=theme.BACKGROUND)
             bodies[name].grid(row=2, column=0, sticky="nsew", padx=(PAGE_LEFT, 0))
             self._wrap(lead, bodies[name])        # a long line under the title runs on, it is not cut
+            if name != "results":                 # the answer's title is fitted with its number, see below
+                self._wrap(head, bodies[name])
             self.rails[name] = tk.Frame(page, background=theme.BACKGROUND)
             self.rails[name].grid(row=0, column=1, rowspan=3, sticky="n", padx=(30, EDGE), pady=(28, 0))
             self.pages[name], self.page_titles[name] = page, (head, lead)
@@ -400,7 +402,7 @@ class App(tk.Tk):
         self.advanced_open = False
         self.advanced_body = tk.Frame(more, background=theme.BACKGROUND)
         body = self.advanced_body
-        body.columnconfigure((0, 1, 2), weight=1, uniform="advanced")
+        body.columnconfigure((0, 1), weight=1, uniform="advanced")
         self.role_combos["time"] = ttk.Combobox(body, textvariable=self.time_col, state="readonly")
         self.role_combos["id"] = ttk.Combobox(body, textvariable=self.id_col, state="readonly")
         self.role_combos["batch"] = ttk.Combobox(body, textvariable=self.batch_col, state="readonly")
@@ -414,7 +416,7 @@ class App(tk.Tk):
         self.n_repeats_box = ttk.Spinbox(body, from_=0, to=50, textvariable=self.n_repeats, width=8)
         self.seed_box = ttk.Spinbox(body, from_=0, to=2 ** 31 - 1, textvariable=self.seed, width=8)
         note = self._text(body, "For experts. The defaults are right for most audits.", "LDSmall", theme.HINT)
-        note.grid(row=0, column=0, columnspan=3, sticky="w", pady=(4, 0))
+        note.grid(row=0, column=0, columnspan=2, sticky="w", pady=(4, 0))
         fields = [("Time column", self.role_combos["time"]), ("Row ID column", self.role_combos["id"]),
                   ("Batch or site column (reported)", self.role_combos["batch"]),
                   ("Date format, e.g. %d/%m/%Y", self.date_format_entry),
@@ -422,16 +424,16 @@ class App(tk.Tk):
                   ("Bootstrap samples (for the ranges)", self.n_boot_box), ("Interval method", self.ci_combo),
                   ("Repeats with other random splits", self.n_repeats_box), ("Random seed", self.seed_box)]
         captions = []
-        for i, (caption, widget) in enumerate(fields):
-            row, col = 1 + (i // 3) * 2, i % 3
-            pad = (0 if col == 0 else 6, 0 if col == 2 else 6)
+        for i, (caption, widget) in enumerate(fields):          # two columns: a value is never cut short
+            row, col = 1 + (i // 2) * 2, i % 2
+            pad = (0, 8) if col == 0 else (8, 0)
             label = self._text(body, caption, "LDCaption", theme.HINT)
             label.grid(row=row, column=col, sticky="w", padx=pad, pady=(10, 2))
             widget.grid(row=row + 1, column=col, sticky="ew", padx=pad, ipady=3)
             captions.append(label)
 
         def wrap_captions(event) -> None:            # a caption runs on to a second line, it is not cut
-            width = max(60, event.width // 3 - 12)
+            width = max(60, event.width // 2 - 12)
             for label in captions:
                 if pixels(label, "wraplength") != width:
                     label.configure(wraplength=width)

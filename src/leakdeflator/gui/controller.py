@@ -66,11 +66,11 @@ MODEL_CHOICES = ["boosting", "linear"]
 CI_METHOD_CHOICES = ["bca", "percentile"]
 # What the drop-downs show for each choice; the form keeps the code underneath.
 CHOICE_LABELS = {
-    "metric": {"auto": "Automatic (from the task)", "roc_auc": "ROC AUC", "accuracy": "Accuracy",
+    "metric": {"auto": "Automatic (default)", "roc_auc": "ROC AUC", "accuracy": "Accuracy",
                "balanced_accuracy": "Balanced accuracy", "f1": "F1", "r2": "R²",
                "mae": "MAE (mean absolute error)", "rmse": "RMSE (root mean squared error)"},
     "model": {"boosting": "Gradient boosting (default)", "linear": "Linear model"},
-    "ci_method": {"bca": "Bias-corrected, BCa (default)", "percentile": "Percentile"},
+    "ci_method": {"bca": "BCa (default)", "percentile": "Percentile"},
 }
 
 

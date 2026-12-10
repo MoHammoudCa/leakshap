@@ -179,7 +179,7 @@ def _share_bars(result) -> str:
              "values: every combination of fixes was scored, so the parts add up exactly to the total. A negative "
              "part means fixing that leak raised the score.</p>"]
     for bar in bars:
-        width = max(2.0, round(bar.part * 100, 1)) if bar.part else 0
+        width = max(2.0, round(abs(bar.part) * 100, 1)) if bar.part else 0     # the window may sign `part`
         span = f' <span class="small">(95% range {_e(bar.interval)})</span>' if bar.interval else ""
         parts.append(f'<div class="bar-row"><div class="bar-label"><span>{_e(bar.name)}</span>'
                      f'<span>{_e(bar.share)}{span}</span></div>'
@@ -268,7 +268,7 @@ def _files(names: set[str], prefix: str) -> str:
 def _details(audit) -> str:
     result = audit.result
     settings = audit.settings
-    rows = [("How the scores were made", ctl.estimand_text(result).removeprefix("Estimand: ").rstrip(".")),
+    rows = [("How the scores were made", ctl.estimand_detail(result).removeprefix("Estimand: ").rstrip(".")),
             *ctl.result_facts(result),
             ("Model", settings.get("model", "–")),
             ("Bootstrap samples", settings.get("n_boot", "–")),

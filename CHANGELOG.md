@@ -21,6 +21,24 @@
     skill) are shown in a box right under the three numbers;
   - the window opens no larger than the screen (on a 1366x768 laptop, 1180x668), and the answer's number moves
     under its words instead of being cut off at the smallest size.
+- The desktop window, the medium items of the same review (*Window review fixes plan v2*); no number, export
+  or command-line output changes:
+  - nothing on the set-up step is cut off at the smallest size: rows stack, hints and titles wrap, and a
+    "Choose file" button keeps its width; the advanced options sit in two columns and show words ("Gradient
+    boosting (default)") instead of codes, with plain captions;
+  - a `row_id` column in the data is chosen as the row-ID column when the file is read;
+  - every "Your call" tick means *leave this column out*, and the side panel names the checks waiting for a
+    call; the status line wraps instead of running under the button;
+  - the checks report their progress and can be cancelled (`Audit.detect` takes optional `progress` and
+    `cancel`, as `quantify` does; without them nothing changes);
+  - the middle score reads "With the leaks fixed" in every mode; one plain sentence says what the scores
+    describe, and the estimand, metric, intervals and no-skill score are under **Details**; a sentence above
+    the bars says when two leaks mask or overlap each other; a share below zero is drawn to the left of a
+    centre line, in grey;
+  - tick boxes show keyboard focus and take Enter; Ctrl+Enter (Cmd+Enter) presses the main button, Escape
+    cancels, Ctrl+1/2/3 open a step;
+  - on Windows, text and the sizes that hold it follow the display scaling; `LEAKDEFLATOR_UI_SCALE` sets the
+    scale by hand. In `report.html`, a negative share keeps a bar of its size.
 - **Export the report** in the window now saves one zip file instead of writing eight or more loose files into
   a folder. Inside the zip, `report.html` is on top and everything else is in `files/`.
 - Every export now has `report.html`, a plain-language report: the answer in a sentence, the score before and
