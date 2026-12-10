@@ -16,21 +16,19 @@ OLD = "leak" + "shap"            # spelled in two halves, so this file does not 
 NEW = "leakdeflator"
 TEXT = {".py", ".md", ".toml", ".cff", ".yml", ".yaml", ".txt", ".cfg", ".ini", ".json", ".csv", ".html", ".sh"}
 
-# Left on purpose (Rename plan v1): the changelog's history (the old naming note was removed in WP6), the
-# repository address until the repository itself is renamed (D4) and a benchmark line that records which
-# package produced those numbers (D5).
+# Left on purpose (Rename plan v1): the changelog's history (the old naming note was removed in WP6) and a
+# benchmark line that records which package produced those numbers (D5). The repository itself moved to
+# github.com/leakdeflator/leakdeflator on 10 December 2026 (E1), so its old address is no longer allowed.
 ALLOWED_FILES = {"CHANGELOG.md"}
 
 
 def allowed(line: str) -> bool:
-    return (f"github.com/MoHammoudCa/{OLD}" in line
-            or line.strip() == f"cd {OLD}"
-            or line.startswith(f"Seeds: [0, 1, 2]. {OLD} 0.1.0.dev0"))
+    return line.startswith(f"Seeds: [0, 1, 2]. {OLD} 0.1.0.dev0")
 
 
 def own_install(line: str) -> bool:
     """pip freeze's line for this package names where it was installed from: the repository address or the
-    folder it was cloned into, which keep the old name until the repository is renamed (D4)."""
+    folder it was cloned into. A clone made before the move (E1) still carries the old name there."""
     return f"#egg={NEW}" in line or line.startswith(f"{NEW} @")
 
 

@@ -34,7 +34,8 @@ leakdeflator = "leakdeflator.cli:main"
 leakdeflator-gui = "leakdeflator.__main__:main"
 
 [project.urls]
-Repository = "https://github.com/MoHammoudCa/leakshap"
+Repository = "https://github.com/leakdeflator/leakdeflator"
+Issues = "https://github.com/leakdeflator/leakdeflator/issues"
 
 [tool.setuptools.packages.find]
 where = ["src"]

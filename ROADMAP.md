@@ -270,7 +270,7 @@ and never push, merge or publish anything unless your author asks.
 ## Setting up and running
 
 ```bash
-git clone https://github.com/MoHammoudCa/leakshap.git leakdeflator   # until E1; then the organization's address
+git clone https://github.com/leakdeflator/leakdeflator.git
 cd leakdeflator
 pip install -e ".[dev,gui]"             # Python 3.10 or newer
 REQUIRE_GUI_TESTS=1 pytest --cov=src/leakdeflator/core --cov-fail-under=70 -q -rs   # Linux without a screen: xvfb-run -a first
