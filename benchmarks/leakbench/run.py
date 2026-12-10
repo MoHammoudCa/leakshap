@@ -10,7 +10,8 @@ from leakdeflator import Audit
 
 from .configs import scenario_name
 from .datasets import TARGET
-from .oracle import true_score
+from .oracle import true_score, truth_spread
+from .population import removal_control
 from .plant import STRENGTH, build
 
 
@@ -101,6 +102,10 @@ def run_one(dataset: str, leaks: dict, seed: int, n_boot: int, natural: bool = F
         row[f"other_flags_{short}"] = len([c for c in by_check[name] if c != column])
         row[f"shapley_{short}"] = game.shapley.get(name, 0.0)
     row.update(planted_row_counts(built, findings))
+    # the change of test rows between combinations (WP10b, W1): a random-removal band beside each row filter,
+    # and the clean score's spread across the leak-free splits that the truth of a re-split averages
+    row.update(removal_control(game, built.task, seed))
+    row["truth_split_sd"] = truth_spread(dataset, leaks, seed)
     row.update(planted_proxy_scores(audit, proxy) if "proxy" in leaks else
                {"proxy_alone": np.nan, "proxy_full": np.nan, "proxy_without": np.nan})
     row["detected_natural"] = [c for c in built.proxies if c != "proxy" and c in flagged] if natural else []
