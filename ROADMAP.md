@@ -3,7 +3,8 @@
 The shared task list of the LeakDeflator project: what is done, what is being worked on, and what comes next,
 in order. Both authors, and the AI assistants that help them, read this file first and keep it up to date.
 
-*Last updated: 8 December 2026: WP9 judged and finished; decisions B1–B8 agreed.*
+*Last updated: 10 December 2026: the repository moved to the organization; the new window merged; Dr. Kadry's
+review of Report Draft 1 planned as WP10; decision B9 agreed.*
 
 ---
 
@@ -54,7 +55,8 @@ Kadry. **Target:** a software paper in *SoftwareX*.
 
 ## Where we are
 
-`main` is at `d5c2b3f` (merge of PR #17). Open: branch `detection-improvements` (Mohammad).
+The repository is `github.com/leakdeflator/leakdeflator` (moved on 10 December 2026, E1). `main` is at `957c9e7`
+(merge of PR #21, the new window). Under way: WP10, Dr. Kadry's review (this pull request is WP10a).
 
 | Pull request | Work package | Content |
 | --- | --- | --- |
@@ -68,7 +70,11 @@ Kadry. **Target:** a software paper in *SoftwareX*.
 | #10 | WP6a | User guide with screenshots, second case study (ML-For-Beginners), taxonomy table, paper tables and figures from one command |
 | #11, #17 | WP7 | Three new data detectors (ID leakage, missingness proxy, target encoding); their judged LeakBench run on held-back seeds (four built-in datasets) |
 | #12–#16 | WP8 | Script checks: 16 rules (S1–S16) read a `.py` or `.ipynb` file without running it; the effect of S1–S3 on the score is measured; comparison with six script tools and Yang et al. on outside notebooks |
-| (this pull request) | WP9 | Detection improvements: near-copy threshold by number of features, proxy rule for weak regression models, LeakBench measurements; judged on held-back seeds 200–209 |
+| #18 | Roadmap | This file |
+| #19 | Fix 1 | A rebuilt target encoding is learned after the oversampling fix, from real training rows only |
+| #20 | WP9 | Detection improvements: near-copy threshold by number of features, proxy rule for weak regression models, LeakBench measurements; judged on held-back seeds 200–209 |
+| #21 | Window | Mohammad's new desktop window: three steps down a side bar, panels and bars, the Sun Valley theme (`sv-ttk`); the user guide and screenshots follow it |
+| (this pull request) | WP10a | The new repository address everywhere, macOS in CI, how the near-copy and hidden-group checks decide |
 
 ---
 
@@ -114,8 +120,8 @@ inputs, and freeze the code before the final run.**
 - [ ] From then on: every pull request ticks its task here; every new task is added here before work starts.
 
 **A5. Housekeeping** — Mahdi; the budget check needs the repository owner (Mohammad), or an organization owner after E1
-- [~] Delete the merged branches on GitHub (Mahdi, 8 December 2026).
-- [ ] Check the GitHub Actions budget (one CI run on #15 did not start for a billing reason).
+- [x] Delete the merged branches on GitHub (Mahdi, 8 December 2026).
+- [x] GitHub Actions: the checks of #21 ran in the organization on 10 December 2026.
 
 ### Phase B: decisions before more code (both authors)
 
@@ -126,7 +132,7 @@ desktop window. No separate note to him is needed.
 
 - [x] **B1. Feature freeze after WP9.** *Agreed:* no new detectors or script rules until the paper is
   submitted; only fixes, documents and paper inputs. *Why:* the paper needs stable code, and every change before
-  the final run must be measured again.
+  the final run must be measured again. *Relaxed by B9 (10 December 2026).*
 - [x] **B2. The three new leaks in the paper.** *Agreed:* report them in their own LeakBench table (the
   `new_leaks` configuration, judged seeds, all ten datasets in the final run), and add them to the tool
   comparison in WP4c so the other tools' rates appear beside LeakDeflator's. *Alternative:* fold them into the
@@ -150,14 +156,21 @@ desktop window. No separate note to him is needed.
   configuration), with seeds 0 to 9 beside it, labelled as development.
 - [x] **B7. The supervisor** accepts the script checks and other additions as long as the main claim and novelty
   stay central (8 December 2026); no note needed.
+- [x] **B9. The supervisor's review comes first** (10 December 2026). Dr. Kadry reviewed *Report Draft 1*
+  ("strong idea; moderate revision"). *Agreed:* the feature freeze is no longer a rigid block; work that answers
+  his comments may change what is needed, kept focused on those comments. WP10 does it in the recommended order:
+  evidence and documents first, the tool's defaults unchanged (decisions W1–W4 of *WP10 plan v1*, as
+  recommended).
 
 ### Phase C: describe what is built (WP6c) — Mahdi
 
 *Depends on:* A3 and the decisions in B. *Done when:* every user-facing document and paper table matches `main`.
+- [x] The new desktop window (Mohammad, #21, 10 December 2026), with the user guide and the screenshots.
 - [ ] User guide (`docs/README.md`): the three new leaks in "What each leak means"; the confirmation of ID and
   missingness columns; the "Script or notebook (optional)" field, what "found" and "possible" mean, and that
   script findings are reported, not fixed; the new limits.
-- [ ] Screenshots retaken (`python docs/make_screenshots.py`); the architecture diagram gains the script check.
+- [ ] Screenshots retaken (`python docs/make_screenshots.py`; done for the new window in #21); the architecture
+  diagram gains the script check.
 - [ ] Taxonomy table (`benchmarks/compare/taxonomy.py`): LeakDeflator's cells for L1.2, L1.3 and test-set reuse
   (now read from code), and for L2 (ID columns, missingness) and L1.2 (target encoding).
 - [ ] Paper assets: a table of the new leaks' judged run and a table of the script-check comparison, built by
@@ -166,10 +179,11 @@ desktop window. No separate note to him is needed.
 
 ### Phase D: paper inputs
 
-- [ ] **D1. Manuscript skeleton** (step 6.7) — Mahdi. SoftwareX *Original Software Publication* template
+- [x] **D1. Manuscript skeleton** (step 6.7) — Mahdi. Done 8 December 2026, in the planning folder (`_paper/`);
+  its structure follows *Report structure v2* from now on. SoftwareX *Original Software Publication* template
   (LaTeX), code metadata table, section headings pointing to the generated tables and figures; outside the
   repository until acceptance. *Depends on:* nothing; can run beside C.
-- [ ] **D2. WP4c: two more tools and the strict proxy rule** — Mahdi. Plan first (*WP4c plan v1*). Run **leakr**
+- [ ] **D2. WP4c: two more tools and the strict proxy rule** — Mahdi. *Now part of WP10 (WP10c).* Plan first (*WP4c plan v1*). Run **leakr**
   and **BORG** on the data scenarios (both take data plus a split); record **which column each tool flags as a
   proxy** so the strict rule can be reported for every tool; add the three new leaks if B2 says so. *Code:* an
   adapter per tool in `benchmarks/compare/tools/` (model: `bioleak.py`), the mapping in
@@ -179,21 +193,36 @@ desktop window. No separate note to him is needed.
 - [?] **D3. A second published case** — to decide. A published notebook where a leak clearly inflates the
   reported score, ideally one where the script check and the data audit both fire. *Depends on:* D2.
 
+### Phase W: the supervisor's review (WP10) — Mahdi
+
+Plan: *WP10 plan v1* (approved 10 December 2026). The text-only points of the review are applied at E4, to the
+final numbers (*Report draft 1 review v2*).
+- [~] **WP10a. Housekeeping** (this pull request): the new address everywhere and the old one no longer allowed
+  by the name test; macOS in CI (16 checks); the user guide explains how the near-copy and hidden-group checks
+  decide.
+- [ ] **WP10b. Evidence** (benchmarks only; the tool's defaults stay): a control for the change of test rows
+  between combinations (random removal beside the duplicate filters, the clean score's spread across splits);
+  leave-one-dataset-out choice of the two tuned thresholds; LeakBench with the linear model for audit and truth;
+  grouped cross-validation as a check on the Parkinson's example; run times with 1 to 10 leaks; which checks
+  raised the false alarms on clean cases. *Depends on:* WP10a.
+- [ ] **WP10c. Comparison**: leakr and BORG (D2), and `benchmarks/compare/PROTOCOL.md` (how the cases are built,
+  how each tool is run, what counts as found). *Depends on:* WP10a; R for the two tools.
+
 ### Phase E: move, final run, release, paper
 
-- [ ] **E1. R.6: move the repository** — Mahdi, with Mohammad for the transfer itself (only the repository's owner
-  can transfer it). Organization (free plan, Mahdi as owner), transfer and rename
-  to `leakdeflator`; branch `r6-repository-move`: update the address in `pyproject.toml`, `CITATION.cff`,
-  `README.md` and `docs/README.md`, remove the old-address exception from `tests/test_name.py`, search for
-  the old repository address; each author runs `git remote set-url origin …`; check Actions and CI minutes.
-  *Depends on:* nothing; best before E2 so that the final results record the final address.
+- [x] **E1. R.6: move the repository** — done 10 December 2026. Mohammad transferred the repository to the
+  organization `leakdeflator` and renamed it `leakdeflator`; branches, history and pull requests came across
+  (checked against the old address, which now redirects). WP10a updated the address in `pyproject.toml`,
+  `CITATION.cff`, `README.md`, `docs/README.md` and this file, and removed the old-address exception from
+  `tests/test_name.py`. Each author runs once:
+  `git remote set-url origin https://github.com/leakdeflator/leakdeflator.git`.
 - [ ] **E2. Final paper run** — Mahdi (the UCI data files are on his computer). When all code is final:
   `python benchmarks/run_leakbench.py --config detection --jobs N` (the main LeakBench table, B8) and
   `--config paper` (development, beside it), the `new_leaks` configuration on all ten datasets, `python benchmarks/run_compare.py --config paper --jobs N`, the script comparison,
   `python benchmarks/oversampling_robustness.py`, then `python benchmarks/paper_assets.py`. Announced first with
   a time estimate (the paper LeakBench run and the comparison alone took about 2.7 hours on 2 cores). This
-  replaces a separate UCI run of `new_leaks`. *Depends on:* B1, C, D2.
-- [ ] **E3. WP6b: release** — both. Authors' names, emails, affiliations and ORCIDs in `pyproject.toml` and
+  replaces a separate UCI run of `new_leaks`. Since WP10 it also runs the WP10b analyses. *Depends on:* C, WP10.
+- [ ] **E3. Release** — both. Authors' names, emails, affiliations and ORCIDs in `pyproject.toml` and
   `CITATION.cff` (still "YOUR NAME"); final related-work check in the week before submission; version `0.1.0` in
   both files (with `date-released`), CHANGELOG release section; repository public; Zenodo connected **before**
   the tag; tag `v0.1.0` and GitHub release; DOI in `README.md` and `CITATION.cff`; PyPI upload by an author with
@@ -214,7 +243,7 @@ desktop window. No separate note to him is needed.
 4. **Rules set on some data are judged on other data.** Thresholds are tuned on development seeds or files and
    reported from held-back ones; a set used to tune becomes development material.
 5. **Git flow, one branch at a time per author:** branch from an up-to-date `main`; commits; push; pull request
-   with **a written review before merging**; **14 green checks**; merge with
+   with **a written review before merging**; **16 green checks**; merge with
    **"Create a merge commit"** and a short extended description; delete the branch; then on each computer
    `git switch main && git pull && git branch -d <branch> && git fetch --prune`. **Never force-push `main`;
    never rewrite published history.**
@@ -240,7 +269,7 @@ desktop window. No separate note to him is needed.
     recommended option and trade-offs; risks; out of scope; what is needed from the authors.
 14. **Reviews** (decided 8 December 2026): Mohammad has no time to review, so a pull request is merged when
     Mahdi's assistant has reviewed it in writing (the review is pasted into the description or kept in the
-    planning folder), the tests pass on the 5 local setups and the 14 CI checks are green. Mohammad may review
+    planning folder), the tests pass on the 5 local setups and the 16 CI checks are green. Mohammad may review
     any pull request after the fact.
 15. **Delivery by an AI assistant:** the assistant works on its own copy of the repository and makes
     `git format-patch` files and a short command list, checked to give the same tree under `core.autocrlf` true
@@ -300,8 +329,8 @@ On a 2-core machine, run the setups one after another with `OMP_NUM_THREADS=1`: 
   `LEAKBENCH_YANG_DIR`, `LEAKBENCH_YANG_PYTHON`, `LEAKBENCH_SOUFFLE`, `LEAKBENCH_LEAKAGEDETECTOR`,
   `LEAKBENCH_RSCRIPT`. **Script-tool comparison:** `benchmarks/run_script_compare.py` and
   `benchmarks/compare/setup/script_tools.sh`.
-- **CI** (`.github/workflows/tests.yml`): Ubuntu and Windows × 3.10, 3.12, 3.14, and a quick LeakBench run that
-  checks `results/paper` is untouched: 14 checks. Never fix a failing check by loosening a test without both
+- **CI** (`.github/workflows/tests.yml`): Ubuntu and Windows × 3.10, 3.12, 3.14, macOS × 3.12, and a quick
+  LeakBench run that checks `results/paper` is untouched: 16 checks (each job runs on push and on the pull request). Never fix a failing check by loosening a test without both
   authors' agreement.
 
 ---
@@ -313,8 +342,8 @@ Changing any of these needs both authors (and the supervisor where it changes th
 - **The paper's central claim:** LeakDeflator measures how much leakage inflated a reported score and attributes
   that inflation to each leak, with intervals, from files alone, through a no-code desktop window. Every
   addition (such as the script checks) supports this claim and is never presented as the main contribution.
-- **Feature freeze** (B1): after WP9, no new detectors or script rules until submission; only fixes, documents
-  and paper inputs.
+- **Feature freeze** (B1), relaxed by B9: work that answers the supervisor's review may change what it needs;
+  other new detectors or script rules wait until after submission.
 
 - **Shapley game:** each detected data leak is a player; a coalition's value is the score drop after its fixes.
   Exact computation, pairwise interactions; the values always add up to the total inflation.

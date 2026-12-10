@@ -3,6 +3,13 @@
 ## [Unreleased]
 
 ### Changed
+- The repository moved to https://github.com/leakdeflator/leakdeflator (10 December 2026); the old address
+  redirects. To update a clone: `git remote set-url origin https://github.com/leakdeflator/leakdeflator.git`.
+  The citation file, the package metadata (now with the issue tracker), the README and the user guide use the
+  new address.
+- CI also runs on macOS (Python 3.12, the window tests included), since macOS is named as supported.
+- The user guide explains how the near-copy and hidden-group checks decide, what can be set by hand, and when
+  they fail.
 - The desktop window has a new design. The three steps (set up, what we find, the answer) are down a side
   bar, with a tick on finished ones and a short note of what each holds.
   - Set up asks three plain questions (where the data is, how it was split, which column the model
