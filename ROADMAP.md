@@ -198,8 +198,8 @@ desktop window. No separate note to him is needed.
 Plan: *WP10 plan v1* (approved 10 December 2026). The text-only points of the review are applied at E4, to the
 final numbers (*Report draft 1 review v2*).
 - [~] **WP10a. Housekeeping** (this pull request): the new address everywhere and the old one no longer allowed
-  by the name test; macOS in CI (16 checks); the user guide explains how the near-copy and hidden-group checks
-  decide.
+  by the name test; macOS in CI (16 checks; it reports without blocking until its window tests pass there, which
+  WP10b fixes); the user guide explains how the near-copy and hidden-group checks decide.
 - [ ] **WP10b. Evidence** (benchmarks only; the tool's defaults stay): a control for the change of test rows
   between combinations (random removal beside the duplicate filters, the clean score's spread across splits);
   leave-one-dataset-out choice of the two tuned thresholds; LeakBench with the linear model for audit and truth;

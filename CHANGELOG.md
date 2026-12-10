@@ -7,7 +7,10 @@
   redirects. To update a clone: `git remote set-url origin https://github.com/leakdeflator/leakdeflator.git`.
   The citation file, the package metadata (now with the issue tracker), the README and the user guide use the
   new address.
-- CI also runs on macOS (Python 3.12, the window tests included), since macOS is named as supported.
+- CI also runs on macOS (Python 3.12, the window tests included), since macOS is named as supported. Until
+  its window tests pass there, the macOS job reports without blocking a merge. In CI a test that runs over
+  5 minutes now fails with a trace of where it stopped (`pytest-timeout`, new in the `dev` extra), and a job
+  is stopped after 30 minutes.
 - The user guide explains how the near-copy and hidden-group checks decide, what can be set by hand, and when
   they fail.
 - The desktop window has a new design. The three steps (set up, what we find, the answer) are down a side
