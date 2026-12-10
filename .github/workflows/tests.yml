@@ -8,8 +8,6 @@ jobs:
   test:
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30                 # a stuck test stops the job instead of holding it for hours
-    # macOS reports without blocking a merge until its window tests pass there (WP10b)
-    continue-on-error: ${{ matrix.experimental == true }}
     strategy:
       fail-fast: false
       matrix:
@@ -19,7 +17,6 @@ jobs:
           # macOS once, with the window tests, since the user guide and the paper name it as supported
           - os: macos-latest
             python-version: "3.12"
-            experimental: true
     env:
       REQUIRE_GUI_TESTS: "1"   # a missing Tkinter or display fails the GUI tests instead of skipping them
     steps:
@@ -34,10 +31,6 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           pip install -e ".[dev,gui]"
-      - name: Diagnose the window hang on macOS (temporary, WP10b)
-        if: runner.os == 'macOS'
-        continue-on-error: true
-        run: python tools/diagnose_window.py
       - name: Run tests on a virtual display (Linux; core coverage must be at least 70%)
         if: runner.os == 'Linux'
         run: xvfb-run -a pytest -rs --timeout=300 --timeout-method=thread --cov=src/leakdeflator/core --cov-report=term-missing --cov-fail-under=70

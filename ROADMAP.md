@@ -205,7 +205,7 @@ final numbers (*Report draft 1 review v2*).
   and the clean split spread (A1); leave-one-dataset-out choice of the two tuned thresholds (A2); LeakBench with
   the linear model (A3); grouped cross-validation on the Parkinson's example (A4, B14); run times (A5); the false
   alarms on clean cases (B12). All tables in `results/review/review_tables.md`. Also the macOS window hang:
-  Tk's endless theme-change events, fixed; macOS blocks a merge again once its check is green.
+  Tk kept busy by pending theme work, fixed; the macOS check blocks a merge again.
 - [ ] **WP10c. Comparison**: leakr and BORG (D2), and `benchmarks/compare/PROTOCOL.md` (how the cases are built,
   how each tool is run, what counts as found). *Depends on:* WP10a; R for the two tools.
 

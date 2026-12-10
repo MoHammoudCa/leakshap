@@ -134,12 +134,12 @@ def apply(root) -> str:
             font.configure(family=family, weight=weight)
         look = "sun-valley"
     else:
-        # Tk 8.6 on macOS binds the root's class so that each theme change re-sets the font chooser's style
-        # layout, which is itself a theme change: an endless stream of events, and `update()` never returns
-        # (found by the macOS CI job, 10 December 2026). The window has no font chooser, so the binding goes,
-        # as it does above for the Sun Valley theme.
-        root.unbind_class(root.winfo_class(), "<<ThemeChanged>>")
         _plain(style)
+        # Tk handles a theme change later, when it is idle. On macOS (Tk 8.6), when that work was still
+        # pending as the window's widgets were built, Tk kept itself busy with events forever and `update()`
+        # never returned (found by the macOS CI job, 10 December 2026). Doing it now, while no widget of ours
+        # exists, as the Sun Valley branch above does, keeps it quiet.
+        root.update_idletasks()
         look = "plain"
     _our_styles(style)
     return look

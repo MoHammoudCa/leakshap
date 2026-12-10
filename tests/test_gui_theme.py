@@ -50,17 +50,18 @@ def test_the_plain_look_uses_clam(root, no_sun_valley):
 
 
 @pytest.mark.parametrize("with_library", [True, False])
-def test_neither_look_keeps_a_theme_change_handler_on_the_window(root, monkeypatch, with_library):
-    """Tk 8.6 on macOS binds the root's class so that every theme change re-sets the font chooser's layout, a
-    theme change itself: with that binding left in, the plain look's `update()` never returned there."""
+def test_both_looks_settle_the_theme_change_before_any_widget_is_built(root, monkeypatch, with_library):
+    """On macOS (Tk 8.6), theme work still pending when the window's widgets were built kept Tk busy forever;
+    flushed at once, while no widget exists, it stayed quiet (the macOS CI diagnosis, 10 December 2026)."""
     if with_library:
         pytest.importorskip("sv_ttk")
     else:
         monkeypatch.setitem(sys.modules, "sv_ttk", None)
-    root.tk.eval("ttk::style layout LoopFrame [ttk::style layout TFrame]")
-    root.tk.eval("bind [winfo class .] <<ThemeChanged>> {+ttk::style layout LoopFrame [ttk::style layout LoopFrame]}")
+    calls = []
+    real = root.update_idletasks
+    monkeypatch.setattr(root, "update_idletasks", lambda: (calls.append(1), real()))
     theme.apply(root)
-    assert root.bind_class(root.winfo_class(), "<<ThemeChanged>>") == ""
+    assert calls
 
 
 @pytest.mark.parametrize("with_library", [True, False])
