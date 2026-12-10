@@ -138,6 +138,9 @@
   and tests Python 3.10, 3.12 and 3.13.
 
 ### Fixed
+- On macOS the window could stop responding while it was hidden: a scrolling column asked whether its
+  scroll bar was on screen to know whether it was packed, so it packed the bar again on every layout pass, and
+  each pack started another pass. It now asks whether the bar is packed. Found by the new macOS CI job.
 - When a file had both a target encoding built with the test rows and oversampling before the split, the
   rebuilt encoding was learned before the oversampling fix removed the synthetic training rows, so it averaged
   over synthetic rows too. The encoding is now rebuilt after the training rows are filtered. Audits without both
