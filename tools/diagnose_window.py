@@ -1,74 +1,110 @@
-"""Temporary diagnosis of the macOS window hang (WP10b): which events and Python callbacks keep Tk busy.
+"""Temporary diagnosis of the macOS window hang (WP10b): which part of the plain look starts Tk's event storm.
 
-Opens the window without sv-ttk (the case that hangs in CI on macOS) and with it (the case that works),
-withdrawn as in the tests, and handles events one at a time for at most 20 seconds, counting the Python
-functions that run. A stuck run prints Python's stack after 90 seconds. To be removed once the cause is fixed.
+The window without sv-ttk keeps Tk busy forever on macOS (Tk 8.6) while our own code only runs its timer; with
+sv-ttk it is quiet. Here the plain look is built up piece by piece, and for each version the window is opened
+withdrawn, as in the tests, and Tk's events are handled for at most 5 seconds. The first version that stays
+busy names the cause. A stuck run prints Python's stack after 150 seconds. To be removed once fixed.
 """
-import collections
 import faulthandler
 import sys
 import time
 
 import _tkinter
 
-faulthandler.dump_traceback_later(90, exit=True)
+faulthandler.dump_traceback_later(200, exit=True)
+sys.modules["sv_ttk"] = None                      # the plain look
+
+from tkinter import ttk  # noqa: E402
+
+from leakdeflator.gui import theme  # noqa: E402
+from leakdeflator.gui.app import App  # noqa: E402
+
+FULL = theme._plain
+SHARED = theme._our_styles
 
 
-def bare_binding() -> None:
-    """What a fresh Tk binds on its main window's class for theme changes (the suspected loop)."""
-    import tkinter
-
-    root = tkinter.Tk()
-    root.withdraw()
-    print("binding of <<ThemeChanged>> on", root.winfo_class(), "before LeakDeflator's theme:",
-          repr(root.bind_class(root.winfo_class(), "<<ThemeChanged>>")), flush=True)
-    root.destroy()
+def no_shared(style):
+    pass                                           # skip the styles both looks share
 
 
-def run(without_theme: bool) -> None:
-    saved = sys.modules.get("sv_ttk")
-    if without_theme:
-        sys.modules["sv_ttk"] = None
-    from leakdeflator.gui.app import App
+def shared_without_palette(style):
+    root = style.master
+    real = root.tk_setPalette
+    root.tk_setPalette = lambda *a, **k: None
+    try:
+        SHARED(style)
+    finally:
+        root.tk_setPalette = real
 
+
+def clam(style):
+    style.theme_use("clam")
+
+
+def root_options(style):
+    clam(style)
+    style.configure(".", foreground=theme.INK, font="LDBody", bordercolor=theme.LINE, lightcolor=theme.PANEL,
+                    darkcolor=theme.PANEL, troughcolor=theme.TRACK, focuscolor=theme.ACCENT)
+
+
+def boxes(style):
+    clam(style)
+    for name in ("TEntry", "TCombobox", "TSpinbox"):
+        style.configure(name, fieldbackground=theme.PANEL, padding=7)
+    style.map("TCombobox", fieldbackground=[("readonly", theme.PANEL), ("disabled", "#eef1f2")])
+
+
+def buttons(style):
+    clam(style)
+    style.configure("TButton", background=theme.PANEL, padding=(12, 7))
+    style.map("TButton", background=[("active", "#eef2f3"), ("disabled", "#eef1f2")],
+              foreground=[("disabled", theme.LOCKED)])
+
+
+def trees(style):
+    clam(style)
+    style.configure("Treeview", fieldbackground=theme.PANEL, background=theme.PANEL)
+    style.configure("Treeview.Heading", font="LDStrong", background="#eef1f2")
+
+
+def system_theme(style):
+    pass                                           # keep the system's theme, configure nothing
+
+
+def full_then_idle(style):
+    FULL(style)
+    style.master.update_idletasks()
+
+
+VERSIONS = [("system theme, no shared styles", system_theme, no_shared),
+            ("system theme, shared without tk_setPalette", system_theme, shared_without_palette),
+            ("system theme, nothing configured", system_theme, SHARED), ("clam only", clam, SHARED),
+            ("clam + root options", root_options, SHARED), ("clam + entry boxes", boxes, SHARED),
+            ("clam + buttons", buttons, SHARED), ("clam + tree views", trees, SHARED),
+            ("full plain look", FULL, SHARED), ("full plain look + update_idletasks", full_then_idle, SHARED),
+            ("full plain look, shared without tk_setPalette", FULL, shared_without_palette)]
+
+
+def busy(plain, shared) -> str:
+    theme._plain, theme._our_styles = plain, shared
     window = App()
     window.withdraw()
-    print(f"\n== {'without' if without_theme else 'with'} sv-ttk: look {window.look}, theme "
-          f"{window.tk.call('ttk::style', 'theme', 'use')}, screen {window.winfo_screenwidth()}x"
-          f"{window.winfo_screenheight()}, Tk {window.tk.call('info', 'patchlevel')}", flush=True)
-    calls = collections.Counter()
-
-    def profile(frame, event, arg):
-        if event == "call":
-            name = frame.f_code.co_filename.replace("\\", "/").split("/")[-1]
-            if name in ("app.py", "widgets.py", "theme.py", "__init__.py"):
-                calls[f"{name}:{frame.f_code.co_name}"] += 1
-
-    sys.setprofile(profile)
     start, handled = time.time(), 0
-    while time.time() - start < 20:
+    while time.time() - start < 5:
         if not window.tk.dooneevent(_tkinter.ALL_EVENTS | _tkinter.DONT_WAIT):
             break
         handled += 1
-    sys.setprofile(None)
-    busy = time.time() - start >= 20
-    print(f"events handled: {handled} in {time.time() - start:.1f} s; still busy after 20 s: {busy}", flush=True)
-    for name, count in calls.most_common(20):
-        print(f"  {count:8d}  {name}")
+    stuck = time.time() - start >= 5
     pending = window.tk.call("after", "info")
-    print("  pending after:", pending, flush=True)
     for job in (pending if isinstance(pending, tuple) else [pending]):
         if job:
             window.after_cancel(job)
     window.destroy()
-    if without_theme:
-        if saved is None:
-            sys.modules.pop("sv_ttk", None)
-        else:
-            sys.modules["sv_ttk"] = saved
+    return f"{'BUSY' if stuck else 'quiet'}  ({handled} events)"
 
 
-bare_binding()
-run(without_theme=False)
-run(without_theme=True)
+print("Tk", __import__("tkinter").Tcl().eval("info patchlevel"), flush=True)
+for name, plain, shared in VERSIONS:
+    print(f"{name:48s} {busy(plain, shared)}", flush=True)
+theme._plain, theme._our_styles = FULL, SHARED
 faulthandler.cancel_dump_traceback_later()
