@@ -14,6 +14,6 @@ from 0.996 to below zero, and the large positive interaction shows the two leaks
 
 Run `python run_audit.py`.
 
-**In the desktop window:** choose *Audit my own work*, data file `parkinsons_updrs.data`, *Separate split file*
-`random_split.csv`, target `motor_UPDRS` and group column `subject#`. Click *Detect leaks*, tick `total_UPDRS`,
-then *Quantify inflation*. The [user guide](../../docs/README.md)'s screenshots show this case.
+**In the desktop window:** choose the data file `parkinsons_updrs.data`, the split *In a separate file*
+`random_split.csv`, `motor_UPDRS` under *The model predicts* and `subject#` under *Rows belong to*. Click
+*Look for leaks*, tick `total_UPDRS`, then *Measure the inflation*. The [user guide](../../docs/README.md)'s screenshots show this case.

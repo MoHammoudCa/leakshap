@@ -8,25 +8,27 @@ TK_HELP = {
 }
 
 
-def missing_parts() -> tuple[bool, bool]:
-    """Whether Tk and matplotlib can be imported."""
-    has_tk = importlib.util.find_spec("_tkinter") is not None
-    has_matplotlib = importlib.util.find_spec("matplotlib") is not None
-    return has_tk, has_matplotlib
+def has_tk() -> bool:
+    """Whether this Python has Tk."""
+    return importlib.util.find_spec("_tkinter") is not None
+
+
+def has_theme() -> bool:
+    """Whether the theme library of the window (sv-ttk) is installed."""
+    return importlib.util.find_spec("sv_ttk") is not None
 
 
 def main() -> int:
-    has_tk, has_matplotlib = missing_parts()
-    if not has_tk:
+    if not has_tk():
         hint = TK_HELP.get(sys.platform, "install the Tk package for your Python")
         print("The LeakDeflator window needs Tk, which this Python does not have.", file=sys.stderr)
         print(f"To add it: {hint}", file=sys.stderr)
         print("Everything else works without it, for example: leakdeflator data.csv --split split.csv --target y",
               file=sys.stderr)
         return 1
-    if not has_matplotlib:
-        print('The results chart needs matplotlib: pip install "leakdeflator[gui]". The window opens without it.',
-              file=sys.stderr)
+    if not has_theme():
+        print('The modern look needs sv-ttk: pip install "leakdeflator[gui]". The window opens without it, '
+              "in a plainer look.", file=sys.stderr)
     from leakdeflator.gui.app import run
 
     run()

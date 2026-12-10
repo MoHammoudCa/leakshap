@@ -1,0 +1,139 @@
+"""The window's look: colours, fonts and the ttk theme under them.
+
+The window draws its own panels, buttons and step marks (see `widgets.py`) in the colours below. Boxes the user
+types in or opens (entries, drop-downs) are ttk widgets. With sv-ttk installed (it comes with
+`pip install "leakdeflator[gui]"`) they use the Sun Valley theme; without it they use a built-in theme. The
+window looks nearly the same either way, and the layout code never asks which one is in use.
+"""
+from __future__ import annotations
+
+import sys
+from tkinter import font as tkfont
+from tkinter import ttk
+
+BACKGROUND = "#f4f6f7"        # the page
+PANEL = "#ffffff"             # a panel on it
+INK = "#16202a"               # text
+HINT = "#55636e"              # quieter text
+ACCENT = "#0f766e"            # the main button, the current step, a tick
+ACCENT_DARK = "#0b534d"       # the same, pressed or as text on a light ground
+ACCENT_SOFT = "#cfe7e4"       # the ring around the current step
+ACCENT_FADED = "#9cc5c0"      # the main button when it cannot be pressed
+LINE = "#c9d2d6"              # the outline of a quiet button or a box
+RULE = "#e4e9eb"              # a thin line between two groups
+TRACK = "#eceff1"             # the empty part of a bar
+LOCKED = "#aeb9bf"            # a step that cannot be opened yet
+INFLATION = "#b4321f"         # the number leakage added, and the bar of the largest leak
+INFLATION_SOFT = "#d9765f"    # the bars of the other leaks
+FOUND_FILL, FOUND_TEXT = "#fbe3de", "#8f2716"
+NOTE_FILL = "#f4f6f7"         # a box inside a panel
+
+# The first family the computer has is used. Tk's own default is hard to read at these sizes.
+FAMILIES = {
+    "win32": ["Segoe UI Variable Text", "Segoe UI Variable", "Segoe UI"],
+    "darwin": [".AppleSystemUIFont", "SF Pro Text", "Helvetica Neue", "Helvetica"],
+    "linux": ["Inter", "Noto Sans", "Ubuntu", "Cantarell", "DejaVu Sans", "Liberation Sans", "Helvetica", "Arial"],
+}
+# name: (size in pixels, weight). Tk reads a negative size as pixels.
+FONTS = {"LDCaption": (12, "normal"), "LDKicker": (12, "bold"), "LDSmall": (13, "normal"),
+         "LDBody": (14, "normal"), "LDStrong": (14, "bold"), "LDLead": (15, "normal"), "LDButton": (15, "bold"),
+         "LDQuestion": (18, "bold"), "LDWord": (18, "bold"), "LDCount": (26, "bold"), "LDTitle": (30, "bold"),
+         "LDNumber": (34, "bold")}
+SUN_VALLEY_FONTS = ("SunValleyCaptionFont", "SunValleyBodyFont", "SunValleyBodyStrongFont",
+                    "SunValleyBodyLargeFont", "SunValleySubtitleFont", "SunValleyTitleFont",
+                    "SunValleyTitleLargeFont", "SunValleyDisplayFont")
+
+
+def has_sun_valley() -> bool:
+    try:
+        import sv_ttk  # noqa: F401
+    except ImportError:
+        return False
+    return True
+
+
+def pick_family(candidates, available) -> str | None:
+    """The first of `candidates` that is among `available`, spelled as the computer spells it.
+
+    Tk ignores the case of a family name, and some systems list every family in lower case.
+    """
+    spelled = {name.lower(): name for name in available}
+    return next((spelled[name.lower()] for name in candidates if name.lower() in spelled), None)
+
+
+def font_family(root) -> str:
+    """The family the window's text uses on this computer."""
+    platform = sys.platform if sys.platform in FAMILIES else "linux"
+    found = pick_family(FAMILIES[platform], set(tkfont.families(root)))
+    return found or tkfont.nametofont("TkDefaultFont", root=root).actual("family")
+
+
+def _make_fonts(root, family: str) -> None:
+    """Our named fonts. Made through Tk itself: a `tkfont.Font` object deletes its font when it is collected."""
+    existing = set(tkfont.names(root))
+    for name, (size, weight) in FONTS.items():
+        action = "configure" if name in existing else "create"
+        root.tk.call("font", action, name, "-family", family, "-size", -size, "-weight", weight)
+    action = "configure" if "LDLink" in existing else "create"
+    root.tk.call("font", action, "LDLink", "-family", family, "-size", -13, "-underline", 1)
+
+
+def _plain(style: ttk.Style) -> None:
+    """A built-in theme for the boxes, on a computer without sv-ttk."""
+    style.theme_use("clam" if "clam" in style.theme_names() else style.theme_use())
+    style.configure(".", foreground=INK, font="LDBody", bordercolor=LINE, lightcolor=PANEL, darkcolor=PANEL,
+                    troughcolor=TRACK, focuscolor=ACCENT)
+    for name in ("TEntry", "TCombobox", "TSpinbox"):
+        style.configure(name, fieldbackground=PANEL, padding=7)
+    style.map("TCombobox", fieldbackground=[("readonly", PANEL), ("disabled", "#eef1f2")])
+    style.configure("TButton", background=PANEL, padding=(12, 7))
+    style.map("TButton", background=[("active", "#eef2f3"), ("disabled", "#eef1f2")], foreground=[("disabled", LOCKED)])
+    style.configure("Treeview", fieldbackground=PANEL, background=PANEL)
+    style.configure("Treeview.Heading", font="LDStrong", background="#eef1f2")
+
+
+def _our_styles(style: ttk.Style) -> None:
+    """What both looks share: the page colour under every ttk widget, and a few named styles."""
+    root = style.master
+    root.tk_setPalette(background=BACKGROUND, foreground=INK, highlightColor=ACCENT, selectBackground=ACCENT,
+                       selectForeground="#ffffff")
+    root.configure(background=BACKGROUND)
+    style.configure(".", background=BACKGROUND)
+    for name in ("TFrame", "TLabel", "TRadiobutton", "TCheckbutton", "TLabelframe", "TLabelframe.Label"):
+        style.configure(name, background=BACKGROUND)
+    style.configure("Panel.TFrame", background=PANEL)
+    style.configure("Panel.TLabel", background=PANEL)
+    style.configure("Panel.TCheckbutton", background=PANEL)
+    style.configure("Head.TLabel", font="LDQuestion")
+    style.configure("Big.TLabel", font="LDQuestion")
+    style.configure("Hint.TLabel", font="LDSmall", foreground=HINT)
+    style.configure("TProgressbar", background=ACCENT, troughcolor=TRACK)
+    linespace = tkfont.nametofont("LDBody", root=root).metrics("linespace")
+    style.configure("Treeview", rowheight=max(26, linespace + 10))
+
+
+def apply(root) -> str:
+    """Give the window its look. Returns "sun-valley" or "plain"."""
+    family = font_family(root)
+    _make_fonts(root, family)
+    style = ttk.Style(root)
+    if has_sun_valley():
+        import sv_ttk
+
+        sv_ttk.set_theme("light", root)
+        # sv-ttk recolours every existing widget each time Tk announces a theme change, and Tk announces
+        # one after every style setting. That writes the theme's grey and black into each label and would
+        # paint over our own colours. Let it run once now, while no widget of ours exists, then switch it
+        # off: the colours are set below, once.
+        root.update_idletasks()
+        root.unbind_class(root.winfo_class(), "<<ThemeChanged>>")
+        for name in SUN_VALLEY_FONTS:
+            font = tkfont.nametofont(name, root=root)
+            weight = "bold" if "Semibold" in font.cget("family") or font.cget("weight") == "bold" else "normal"
+            font.configure(family=family, weight=weight)
+        look = "sun-valley"
+    else:
+        _plain(style)
+        look = "plain"
+    _our_styles(style)
+    return look

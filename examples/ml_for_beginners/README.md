@@ -27,8 +27,9 @@ python run_review.py        # about 30 seconds
 2. `run_review.py` plays the reviewer. It checks the reported 0.80 with reviewer mode and writes the report
    to `output/review/`.
 
-The same check works in the desktop window: choose *Review someone else's files*, enter 0.80 and
-`accuracy`, and pick the three files in `output/shared/` (target `cuisine`, row ID column `row_id`).
+The same check works in the desktop window: click *I am reviewing someone else's result*, enter 0.80 and
+`accuracy`, and pick the three files in `output/shared/` (the predictions under *Add predictions or the
+script*, target `cuisine`, and `row_id` as the row ID column under *Advanced options*).
 
 The rules of this case (seed, model, what counts as "reproduced") were fixed before it was first run, and
 nothing was tuned on it.

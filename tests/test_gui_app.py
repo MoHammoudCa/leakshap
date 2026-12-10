@@ -60,17 +60,16 @@ def test_window_runs_a_full_audit(app, tmp_path, monkeypatch):
     app._detect()
     wait(app)
     assert app.errors == []
-    assert str(app.notebook.select()) == str(app.findings_tab)
-    found = {app.findings_tree.item(i)["values"][0] for i in app.findings_tree.get_children()}
-    assert {"Exact duplicates", "Group leakage"} <= found
+    assert app.step == "findings"
+    assert {"exact_duplicates", "group_leakage"} <= set(app.finding_cards)
 
     app._quantify()
     wait(app)
     assert app.errors == []
     assert app.result is not None
-    assert str(app.notebook.select()) == str(app.results_tab)
-    assert len(app.shares_tree.get_children()) == len(app.result.shapley)
-    assert app.headline_vars["metric"].get() == "roc_auc"
+    assert app.step == "results"
+    assert len(app.share_bars) == len(app.result.shapley)
+    assert app.result.metric == "roc_auc" and dict(app.facts)["Metric"] == "ROC AUC"
     assert str(app.export_button.cget("state")) == "normal"
     assert str(app.sensitivity_button.cget("state")) == "normal"
 
@@ -112,7 +111,7 @@ def test_window_reviews_someone_elses_files(app, tmp_path, monkeypatch):
     app._detect()
     wait(app)
     assert app.errors == []
-    assert "stand-in model" in app.proxy_frame.cget("text")
+    assert "stand-in model" in str(app.finding_cards["target_proxy"].call.cget("text"))
     app.proxy_vars["leak"].set(True)
     app._update_fixes()
     assert "stand-in model" in app.fixes_text.get()
@@ -122,8 +121,12 @@ def test_window_reviews_someone_elses_files(app, tmp_path, monkeypatch):
     assert app.errors == []
     assert app.verdict_text.get().startswith("The reported roc_auc 0.71")
     assert app.estimand_text.get().startswith("Estimand: reviewer-filter")
-    assert app.headline_vars["reported"].get() == "0.71 (roc_auc)"
+    assert dict(app.facts)["Reported (paper)"] == "0.71 (roc_auc)"
+    (bar,) = app.share_bars                                 # one leak: nothing to compare "alone" with "last"
+    assert bar.name == "Exact duplicates" and bar.part == 1.0 and bar.note.startswith("The only leak")
     assert "Target proxies (leak), stand-in model" in app.summary.get("1.0", "end")
+    assert app.proxy_text.get().startswith("Target proxies (leak), stand-in model")
+    assert app.verdict_panel.winfo_manager() and app.proxy_panel.winfo_manager()
     assert app.copy_inputs.get() is True
 
     monkeypatch.setattr("leakdeflator.gui.app.messagebox.showinfo", lambda *a, **k: None)
@@ -147,21 +150,22 @@ def test_window_lets_the_user_drop_an_id_column(app, tmp_path):
     app._detect()
     wait(app)
     assert app.errors == []
-    boxes = {box.cget("text") for box in app.proxy_frame.winfo_children()}
-    assert boxes == {"record (ID column)", "lab (empty cells)"}
-    assert "ID leakage" not in app.fixes_text.get()
-    assert "Target encoding before the split" in app.fixes_text.get()   # needs no tick
+    assert [box.cget("text") for box in app.finding_cards["id_leakage"].boxes] == ["record"]
+    assert [box.cget("text") for box in app.finding_cards["missingness_proxy"].boxes] == ["lab"]
+    assert app.finding_cards["target_encoding"].boxes == []
+    assert app.fixes_names.get() == "Target encoding before the split"   # needs no tick
+    assert app.fixes_head.get() == "1 leak to fix"
 
     app.proxy_vars["record"].set(True)
     app._update_fixes()
-    assert "(2, 4 combinations)" in app.fixes_text.get() and "ID leakage" in app.fixes_text.get()
+    assert app.fixes_head.get() == "2 leaks to fix" and "4 combinations" in app.fixes_text.get()
+    assert app.fixes_names.get() == "ID leakage and target encoding before the split"
 
     app._quantify()
     wait(app)
     assert app.errors == []
     assert set(app.result.shapley) == {"id_leakage", "target_encoding"}
-    shares = {app.shares_tree.item(i)["values"][0] for i in app.shares_tree.get_children()}
-    assert shares == {"ID leakage", "Target encoding before the split"}
+    assert {bar.name for bar in app.share_bars} == {"ID leakage", "Target encoding before the split"}
 
 
 def test_window_reads_a_script_next_to_the_data(app, tmp_path):
@@ -189,14 +193,16 @@ def test_window_reads_a_script_next_to_the_data(app, tmp_path):
     app._detect()
     wait(app)
     assert app.errors == []
-    rows = [app.findings_tree.item(i)["values"] for i in app.findings_tree.get_children()]
-    script_rows = [row for row in rows if str(row[0]).startswith("Script: ")]
-    assert script_rows[0][:3] == ["Script: Preprocessing fitted before the split", "Yes", "line 12"]
-    assert [row[1] for row in script_rows] == ["Yes", "Yes", "Possible"]
+    assert str(app.page_titles["findings"][0].cget("text")) == "We found no leak in the data"
+    assert app.script_panel.winfo_manager()                 # the script has its own panel, apart from the data
+    assert app.script_lines[0][:3] == ("Preprocessing fitted before the split", "Found", "line 12")
+    assert [line[1] for line in app.script_lines] == ["Found", "Found", "Possible"]
 
     app._quantify()
     wait(app)
     assert app.errors == [] and "Script train.py: 2 found, 1 possible." in app.result.summary()
+    assert app.script_result_panel.winfo_manager()          # what the steps did to the score, apart from the leaks
+    assert any("Measured with the tool's own model" in line[3] for line in app.script_result_lines)
 
     app.script_path.set(str(tmp_path / "nowhere.py"))      # a wrong path is a message, not a crash
     app._detect()

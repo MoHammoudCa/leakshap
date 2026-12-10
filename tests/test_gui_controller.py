@@ -97,10 +97,23 @@ def test_full_audit_through_the_controller(tmp_path):
     pairs = ctl.interaction_rows(result)
     assert any("×" in row[0] for row in pairs)
 
-    names, values, lower, upper = ctl.chart_data(result)
-    assert len(names) == len(values) == len(lower) == len(upper) == len(result.shapley)
-    assert all(v >= 0 for v in lower + upper)
-    assert math.isclose(sum(values), result.inflation, abs_tol=1e-9)
+    bars = ctl.share_bars(result)
+    assert [bar.name for bar in bars] == [row[0] for row in shares]          # largest first, like the table
+    assert math.isclose(sum(bar.part for bar in bars), 1.0, abs_tol=1e-9)
+    assert bars[0].kind == "main" and all(bar.interval and " to " in bar.interval for bar in bars)
+    assert all(bar.note.startswith("Fixed on its own: ") for bar in bars)
+
+    assert ctl.answer_title(result) == ("Leakage inflated the score by ", ctl.fmt(result.inflation, True))
+    assert ctl.answer_lead(result) == (f"The model looked like ROC AUC {ctl.fmt(result.leaky)}. With the leaks "
+                                       f"fixed it scores {ctl.fmt(result.corrected)}.")
+    tiles = ctl.score_tiles(result)
+    assert [(t.kind, t.label, t.value) for t in tiles] == [
+        ("leaky", "Looked like", ctl.fmt(result.leaky)), ("corrected", "Really is", ctl.fmt(result.corrected)),
+        ("inflation", "Difference", ctl.fmt(result.inflation, True))]
+    assert all(" to " in t.interval for t in tiles)
+    facts = dict(ctl.result_facts(result))
+    assert facts["Metric"] == "ROC AUC" and "Intervals" in facts and "No-skill score" in facts
+    assert "Reported (paper)" not in facts and "Reproduced from the predictions file" not in facts
 
 
 def test_flagged_proxies_listed_for_confirmation(tmp_path):
@@ -130,3 +143,95 @@ def test_formatting_handles_missing_values():
     assert ctl.fmt_ci((-0.01, 0.02)) == "[-0.010, +0.020]"
     assert ctl.label("group_leakage") == "Group leakage"
     assert ctl.label("something_new") == "Something new"
+
+
+def finding(leak, detected=False, n=0, message=""):
+    from leakdeflator.core.detectors import Finding
+
+    return Finding(leak, detected, n, 0.0, message, {})
+
+
+FOUND = [
+    finding("near_duplicates", message="No test row is a near copy of a training row."),
+    finding("target_proxy", True, 1, "1 feature(s) predict the target almost on their own: 'total'."),
+    finding("temporal_leakage", message="Skipped: no time column was chosen."),
+    finding("group_leakage", True, 1199, "42 groups of 'subject#' appear in both splits."),
+    finding("oversampling", message="Not checked: oversampling only applies to classification."),
+    finding("batch_confounding", True, 2, "Train and test have different mixes of 'site'."),
+    finding("exact_duplicates", message="No test row is an exact copy of a training row."),
+]
+
+
+def test_each_leak_found_becomes_a_card():
+    cards = ctl.finding_cards(FOUND)
+    assert [card.leak for card in cards] == ["group_leakage", "target_proxy", "batch_confounding"]   # order of the fixes
+    group, proxy, batch = cards
+    assert (group.name, group.tag, group.count, group.unit) == ("Group leakage", "Found", "1,199", "test rows")
+    assert group.sentence == "42 groups of 'subject#' appear in both splits."
+    assert (proxy.count, proxy.unit) == ("1", "feature")
+    assert (batch.tag, batch.count, batch.unit) == ("Reported", "2", "values only in test")   # reported, never fixed
+
+
+def test_checks_that_found_nothing_are_clean_or_were_not_run():
+    assert [name for name, _ in ctl.clean_checks(FOUND)] == ["Near-duplicates", "Exact duplicates"]
+    assert ctl.skipped_checks(FOUND) == [
+        ("Temporal leakage", "Skipped: no time column was chosen."),
+        ("Oversampling before the split", "Not checked: oversampling only applies to classification.")]
+
+
+@pytest.mark.parametrize("findings, count, title, lead", [
+    (FOUND, 2, "We found 2 leaks", "Look at them below"),          # the batch finding is reported, not a leak to fix
+    (FOUND[:3], 1, "We found 1 leak", "Look at it below"),
+    (FOUND[:1], 0, "We found no leak", "found nothing"),
+])
+def test_the_title_of_the_findings_counts_the_leaks(findings, count, title, lead):
+    head, line = ctl.findings_title(findings)
+    assert head == title and lead in line
+    assert ctl.leak_count(findings) == count
+
+
+def test_names_are_joined_like_a_sentence():
+    assert ctl.join_names([]) == ""
+    assert ctl.join_names(["Group leakage"]) == "Group leakage"
+    assert ctl.join_names(["Group leakage", "Target proxies"]) == "Group leakage and target proxies"
+    assert ctl.join_names(["ID leakage", "Group leakage", "Near-duplicates"]) == (
+        "ID leakage, group leakage and near-duplicates")
+
+
+def test_what_happens_next_follows_the_ticked_columns(tmp_path):
+    request = ctl.AuditRequest(data_path=str(_write_case(tmp_path, proxy=True)), target="y",
+                               split_column="split", group_col="pid", n_boot=0, n_repeats=0)
+    audit = ctl.build_audit(request)
+    audit.detect()
+    head, names, text = ctl.next_step(audit, [])
+    assert head == "2 leaks to fix" and names == "Group leakage and exact duplicates"
+    assert "4 combinations" in text and "Tick a flagged feature" in text
+    head, names, text = ctl.next_step(audit, ["leaky_flag"])
+    assert head == "3 leaks to fix" and "target proxies" in names
+    assert "8 combinations" in text and "Tick a flagged feature" not in text
+
+
+def test_metric_names_read_like_words():
+    assert ctl.metric_name("r2") == "R²" and ctl.metric_name("roc_auc") == "ROC AUC"
+    assert ctl.metric_name("something_else") == "something_else"
+
+
+def test_a_result_with_nothing_fixed_says_so(tmp_path):
+    rng = np.random.default_rng(5)
+    data = pd.DataFrame({"a": rng.normal(size=240), "b": rng.normal(size=240)})
+    data["y"] = (data["a"] + data["b"] + 2 * rng.normal(size=240) > 0).astype(int)
+    data["split"] = np.where(rng.uniform(size=240) < 0.75, "train", "test")
+    data.to_csv(tmp_path / "clean.csv", index=False)
+    request = ctl.AuditRequest(data_path=str(tmp_path / "clean.csv"), target="y", split_column="split",
+                               n_boot=0, n_repeats=0)
+    audit = ctl.build_audit(request)
+    findings = audit.detect()
+    assert ctl.finding_cards(findings) == [] and ctl.findings_title(findings)[0] == "We found no leak"
+    assert ctl.next_step(audit, [])[0] == "Nothing to fix"
+
+    result = audit.quantify(n_boot=0, n_repeats=0)
+    assert ctl.answer_title(result) == ("Nothing in the data needed fixing", "")
+    assert ctl.findings_title(findings, in_script=2)[0] == "We found no leak in the data"
+    assert ctl.answer_lead(result).startswith("The model scores ROC AUC ")
+    assert ctl.share_bars(result) == []
+    assert all(tile.interval == "" for tile in ctl.score_tiles(result))       # no bootstrap was asked for

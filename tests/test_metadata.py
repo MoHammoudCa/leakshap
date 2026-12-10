@@ -66,7 +66,7 @@ def test_the_user_guide_explains_the_desktop_interface_first():
     gui = text.lower().find("leakdeflator-gui")
     command = text.find("```")
     assert gui != -1, "the guide must say how to open the desktop interface"
-    assert "Audit my own work" in text and "Review someone else's files" in text
+    assert "Look for leaks" in text and "I am reviewing someone else's result" in text     # the window's own words
     images = [t for t in relative_links(ROOT / "docs" / "README.md") if t.lower().endswith((".png", ".svg"))]
     assert images, "the guide should show the interface with screenshots"
     assert command == -1 or gui < command or text.lower().find("desktop") < command
