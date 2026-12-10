@@ -103,9 +103,9 @@ def test_full_audit_through_the_controller(tmp_path):
     assert bars[0].kind == "main" and all(bar.interval and " to " in bar.interval for bar in bars)
     assert all(bar.note.startswith("Fixed on its own: ") for bar in bars)
 
-    assert ctl.answer_title(result) == ("Leakage inflated the score by ", ctl.fmt(result.inflation, True))
-    assert ctl.answer_lead(result) == (f"The model looked like ROC AUC {ctl.fmt(result.leaky)}. With the leaks "
-                                       f"fixed it scores {ctl.fmt(result.corrected)}.")
+    assert ctl.answer_title(result) == ("With the leaks fixed, the score drops to ", ctl.fmt(result.corrected))
+    assert ctl.answer_lead(result) == (f"The model looked like ROC AUC {ctl.fmt(result.leaky)}. The leaks made the "
+                                       f"score look {ctl.fmt(abs(result.inflation))} better than it is.")
     tiles = ctl.score_tiles(result)
     assert [(t.kind, t.label, t.value) for t in tiles] == [
         ("leaky", "Looked like", ctl.fmt(result.leaky)), ("corrected", "Really is", ctl.fmt(result.corrected)),
@@ -180,8 +180,8 @@ def test_checks_that_found_nothing_are_clean_or_were_not_run():
 
 
 @pytest.mark.parametrize("findings, count, title, lead", [
-    (FOUND, 2, "We found 2 leaks", "Look at them below"),          # the batch finding is reported, not a leak to fix
-    (FOUND[:3], 1, "We found 1 leak", "Look at it below"),
+    (FOUND, 1, "We found 1 leak and 1 column to check", "Look at them below"),   # batch: reported; proxy: to check
+    (FOUND[:3], 0, "We found no leak, and 1 column to check", "look clean"),
     (FOUND[:1], 0, "We found no leak", "found nothing"),
 ])
 def test_the_title_of_the_findings_counts_the_leaks(findings, count, title, lead):

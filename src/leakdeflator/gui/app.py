@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import queue
 import sys
+from pathlib import Path
 import threading
 import traceback
 import tkinter as tk
@@ -30,6 +31,12 @@ SIDE = 190       # width of the side bar with the three steps
 PAGE_LEFT = 20   # space between the side bar and a page
 RAIL = 262       # width of the panel on the right of a page
 SPLIT_KINDS = {"column": "In a column of the data", "file": "In a separate file"}
+# The answers the findings are built from, and the options only the measurement uses (names of the window's
+# variables). A change to the first clears the findings and the answer; a change to the second, the answer only.
+AUDIT_ANSWERS = ("data_path", "split_mode", "split_column", "split_file", "predictions_path", "script_path", "target",
+                 "group_col", "time_col", "id_col", "batch_col", "date_format", "seed", "review_mode", "reported_text",
+                 "reported_metric")
+MEASURE_OPTIONS = ("metric", "model", "n_boot", "ci_method", "n_repeats")
 PAGE_TITLES = {
     "inputs": ("What should we check?", "Three short answers and LeakDeflator can start. Nothing leaves this "
                                         "computer."),
@@ -41,6 +48,9 @@ PAGE_TITLES = {
 VERDICT_COLOURS = {"not_reproduced": (theme.FOUND_FILL, theme.FOUND_TEXT),
                    "consistent": (theme.ACCENT_SOFT, theme.ACCENT_DARK),
                    "not_checked": (theme.TRACK, theme.HINT)}
+# The colours of a tag, by its word: a leak found, a column to check, or a finding that is only reported.
+TAG_COLOURS = {"Found": (theme.FOUND_FILL, theme.FOUND_TEXT), "Check": (theme.CHECK_FILL, theme.CHECK_TEXT),
+               "Possible": (theme.TRACK, theme.HINT), "Reported": (theme.TRACK, theme.HINT)}
 TILE_COLOURS = {"leaky": theme.INK, "corrected": theme.ACCENT_DARK, "inflation": theme.INFLATION}
 BAR_COLOURS = {"main": theme.INFLATION, "other": theme.INFLATION_SOFT, "lowers": theme.ACCENT}
 
@@ -62,8 +72,10 @@ class App(tk.Tk):
     def __init__(self) -> None:
         super().__init__()
         self.title("LeakDeflator: data-leakage audit")
-        self.geometry("1180x800")
-        self.minsize(980, 680)
+        width, height, smallest_width, smallest_height = ctl.initial_size(self.winfo_screenwidth(),
+                                                                          self.winfo_screenheight())
+        self.geometry(f"{width}x{height}")
+        self.minsize(smallest_width, smallest_height)
 
         self.audit = None
         self.result = None
@@ -73,6 +85,10 @@ class App(tk.Tk):
         self.cancel_event: threading.Event | None = None
         self.busy = False
         self._summary_text = ""
+        self.loaded_path = None          # the data file whose columns are in the form
+        self.audit_answers = None        # the answers the findings on screen were built from
+        self.measure_options = None      # the options the answer on screen was measured with
+        self._measuring = None           # (audit, options) of the measurement that is running
 
         self._make_vars()
         self._make_layout()
@@ -193,7 +209,9 @@ class App(tk.Tk):
     def show_step(self, name: str) -> None:
         """Put a step on screen, if its content exists."""
         if name not in self.reachable:
-            return
+            if self.step in self.reachable:
+                return
+            name = "inputs"                 # the step on screen was cleared: go back to the first one
         for other, page in self.pages.items():
             if other != name:
                 page.grid_remove()
@@ -215,8 +233,9 @@ class App(tk.Tk):
         count = sum(1 for path in files if path)
         notes = {"inputs": f"{count} file{'' if count == 1 else 's'}" if count else ""}
         if self.audit is not None:
-            found = ctl.leak_count(self.audit.findings.values())
-            notes["findings"] = f"{found} leak{'' if found == 1 else 's'}"
+            findings = list(self.audit.findings.values())
+            found, checks = ctl.leak_count(findings), ctl.check_count(findings)
+            notes["findings"] = f"{found} leak{'' if found == 1 else 's'}" + (f", {checks} to check" if checks else "")
         return notes
 
     def _file_row(self, parent, var, command):
@@ -256,6 +275,7 @@ class App(tk.Tk):
         line, self.data_entry, _ = self._file_row(answer, self.data_path, self._browse_data)
         line.pack(fill="x")
         self.data_entry.bind("<Return>", lambda _e: self._load_columns())
+        self.data_entry.bind("<FocusOut>", lambda _e: self._read_typed_path(), add="+")
         self._text(answer, font="LDSmall", colour=theme.ACCENT_DARK, textvariable=self.data_note).pack(
             anchor="w", pady=(5, 0))
 
@@ -397,19 +417,21 @@ class App(tk.Tk):
         for var in (self.predictions_path, self.script_path):
             var.trace_add("write", lambda *_: self._extras_changed())
         self.predictions_path.trace_add("write", lambda *_: self._update_hint())
+        for name in AUDIT_ANSWERS:
+            getattr(self, name).trace_add("write", lambda *_: self._answers_moved())
+        for name in MEASURE_OPTIONS:
+            getattr(self, name).trace_add("write", lambda *_: self._options_moved())
         self._split_mode_changed()
         self._review_changed()
         self._answers_changed()
 
     def _answers_changed(self) -> None:
         """Tick the questions that are answered, and repeat the answers in the side panel."""
-        from pathlib import Path
-
         data = self.data_path.get().strip()
         by_column = self.split_mode.get() == "column"
         split = self.split_column.get().strip() if by_column else self.split_file.get().strip()
         target, group = self.target.get().strip(), ctl.optional(self.group_col.get())
-        loaded = self.table_info is not None and bool(data)
+        loaded = self.table_info is not None and bool(data) and data == self.loaded_path
         for mark, done in zip(self.marks, (loaded, bool(split), bool(target))):
             mark.set(done)
         missing = "Not chosen yet"
@@ -419,6 +441,39 @@ class App(tk.Tk):
         self.summary_vars["group"].set(group or "Not set")
         self.summary_vars["mode"].set("Someone else's result" if self.review_mode.get() == "review"
                                       else "My own work")
+
+    # ----------------------------------------------------- answers that changed after the checks
+    def _values_of(self, names) -> tuple[str, ...]:
+        return tuple(str(getattr(self, name).get()).strip() for name in names)
+
+    def _answers_moved(self) -> None:
+        """An answer changed: findings built from the old answers are cleared, never shown as current."""
+        if self.audit_answers is not None and self._values_of(AUDIT_ANSWERS) != self.audit_answers:
+            self._forget_findings()
+            self.status.set(ctl.CHANGED_STATUS)
+
+    def _options_moved(self) -> None:
+        """An option of the measurement changed: the answer measured with the old options is cleared."""
+        if self.measure_options is not None and self._values_of(MEASURE_OPTIONS) != self.measure_options:
+            self._forget_answer()
+            self.status.set(ctl.OPTIONS_CHANGED_STATUS)
+
+    def _forget_answer(self) -> None:
+        self.result = self.measure_options = None
+        self._clear_answer()
+        self.reachable.discard("results")
+        self.show_step(self.step if self.step in self.reachable else "findings")
+        if not self.busy:
+            self._set_controls("normal")
+
+    def _forget_findings(self) -> None:
+        self.audit = self.audit_answers = None
+        self._forget_answer()
+        self._clear_findings()
+        for var in (self.fixes_head, self.fixes_names, self.fixes_text):
+            var.set("")
+        self.reachable = {"inputs"}
+        self.show_step("inputs")
 
     def _split_kind_chosen(self) -> None:
         """The user picked, in the drop-down, where the split is kept."""
@@ -561,8 +616,7 @@ class App(tk.Tk):
         top = tk.Frame(body, background=theme.PANEL)
         top.grid(row=0, column=0, sticky="w")
         self._text(top, info.name, "LDQuestion").pack(side="left")
-        colours = () if info.tag == "Found" else (theme.TRACK, theme.HINT)
-        Tag(top, info.tag, *colours).pack(side="left", padx=(12, 0))
+        Tag(top, info.tag, *TAG_COLOURS.get(info.tag, TAG_COLOURS["Reported"])).pack(side="left", padx=(12, 0))
         margin = 0
         if info.count:
             side = tk.Frame(body, background=theme.PANEL)
@@ -633,8 +687,9 @@ class App(tk.Tk):
         self.results_scroll.grid(row=0, column=0, sticky="nsew")
         self.results_scroll.body.columnconfigure(0, weight=1)
         head, _ = self.page_titles["results"]
-        self.answer_number = self._text(head.master, "", "LDTitle", theme.INFLATION)   # the inflation, after the words
+        self.answer_number = self._text(head.master, "", "LDTitle", theme.INFLATION)   # the fixed score, after the words
         self.answer_number.pack(side="left")
+        self.results_tab.bind("<Configure>", self._fit_answer_title, add="+")
         self._clear_answer()
 
         rail = Panel(self.rails["results"], width=RAIL)
@@ -667,6 +722,7 @@ class App(tk.Tk):
         self.facts, self.share_bars, self.bar_canvases, self.interaction_lines = [], [], [], []
         self.script_result_lines = []
         self.verdict_panel = self.proxy_panel = self.script_result_panel = self.notes_panel = None
+        self.key_panel = None
         self.sensitivity_panel = self.summary_panel = self.summary_link = self.summary = None
         self._summary_text = ""
         self.sensitivity_text.set("")
@@ -684,6 +740,7 @@ class App(tk.Tk):
         head.configure(text=words)
         self.answer_number.configure(text=number)
         lead.configure(text=ctl.answer_lead(result))
+        self._fit_answer_title()
 
         # -- a review opens with whether the published score could be reproduced
         text, status = ctl.verdict(result)
@@ -712,6 +769,15 @@ class App(tk.Tk):
             self._text(box, font="LDNumber", colour=colour, textvariable=self.tile_vars[tile.kind]).pack(anchor="w")
             self._text(box, font="LDCaption", colour=theme.HINT,
                        textvariable=self.tile_intervals[tile.kind]).pack(anchor="w")
+        # -- the warnings that change what these numbers mean, right under them
+        key, rest = ctl.key_warnings(result.warnings)
+        if key:
+            self.key_panel = Panel(panel.body, fill=theme.CHECK_FILL, radius=10, padding=14)
+            self.key_panel.pack(fill="x", pady=(14, 0))
+            for warning in key:
+                said = self._text(self.key_panel.body, warning, "LDSmall", theme.CHECK_TEXT)
+                said.pack(anchor="w", pady=(0, 2))
+                self._wrap(said, self.key_panel.body)
         self._rule(panel.body, pady=(14, 12))
         self.estimand_text.set(ctl.estimand_text(result))
         said = self._text(panel.body, font="LDSmall", colour=theme.HINT, textvariable=self.estimand_text)
@@ -772,8 +838,8 @@ class App(tk.Tk):
                 column, "What the script's steps did", "Measured apart from the leaks above, with LeakDeflator's "
                 "own model. The script itself is not run.", self.script_result_lines)
             self.script_result_panel.grid(row=4, column=0, sticky="ew", pady=(0, 16))
-        if result.warnings:
-            self.notes_panel = self._notes_panel(column, "Before you quote these numbers", result.warnings)
+        if rest:
+            self.notes_panel = self._notes_panel(column, "Before you quote these numbers", rest)
             self.notes_panel.grid(row=5, column=0, sticky="ew", pady=(0, 16))
 
         self.sensitivity_panel = Panel(column)          # shown once the preprocessing check has been run
@@ -792,6 +858,22 @@ class App(tk.Tk):
         self.summary.pack(fill="x")
         self._set_summary(self._result_summary())
         tk.Frame(column, background=theme.BACKGROUND, height=12).grid(row=9, column=0)
+
+    def _fit_answer_title(self, _event=None) -> None:
+        """Keep the answer's title inside the page: the words wrap, and the number goes under them when the two
+        do not fit on one line. On a narrow window the number is the part that must not be cut off."""
+        head, _ = self.page_titles["results"]
+        width = self.results_tab.winfo_width()
+        if width <= 1:
+            return
+        title = tkfont.nametofont("LDTitle", root=self)
+        words, number = str(head.cget("text")), str(self.answer_number.cget("text"))
+        side = "left" if not number or title.measure(words) + title.measure(number) <= width else "top"
+        if pixels(head, "wraplength") != width:
+            head.configure(wraplength=width)
+        if head.pack_info().get("side") != side:
+            head.pack_configure(side=side, anchor="w")
+            self.answer_number.pack_configure(side=side, anchor="w")
 
     def _toggle_summary(self) -> None:
         """Show or fold the summary as text that can be selected."""
@@ -874,12 +956,34 @@ class App(tk.Tk):
             self.split_file_row.pack(fill="x")
             self.split_hint.pack(anchor="w", pady=(5, 0))
 
-    def _load_columns(self) -> None:
+    def _load_columns(self, then=None) -> None:
+        """Read the data file's columns into the form; `then` runs once they are in."""
         path = self.data_path.get().strip()
         if not path:
             return
-        self._start("Reading the data file…", lambda cancel, progress: ctl.inspect_table(path),
-                    self._columns_loaded, cancellable=False)
+
+        def loaded(info) -> None:
+            self.loaded_path = path
+            self._columns_loaded(info)
+            if then is not None:
+                self.after_idle(then)       # after the task has finished, so `then` can start one of its own
+
+        self._start("Reading the data file…", lambda cancel, progress: ctl.inspect_table(path), loaded,
+                    cancellable=False)
+
+    def _path_unread(self) -> bool:
+        """Whether the data box holds a path whose columns are not in the form yet."""
+        path = self.data_path.get().strip()
+        return bool(path) and path != self.loaded_path
+
+    def _read_typed_path(self) -> None:
+        """A path typed or pasted into the data box is read when the box loses focus, without Enter."""
+        if self.busy or not self._path_unread():
+            return
+        if Path(self.data_path.get().strip()).is_file():
+            self._load_columns()
+        else:
+            self.data_note.set("No file at this path.")
 
     def _columns_loaded(self, info: ctl.TableInfo) -> None:
         self.table_info = info
@@ -951,6 +1055,9 @@ class App(tk.Tk):
         )
 
     def _detect(self) -> None:
+        if self._path_unread() and Path(self.data_path.get().strip()).is_file():
+            self._load_columns(then=self._detect)    # a typed path is read first, so the form knows its columns
+            return
         try:
             req = self.request()
             req.validate()
@@ -963,10 +1070,17 @@ class App(tk.Tk):
             findings = audit.detect(batch_col=req.batch_col, date_format=req.date_format)
             return audit, findings
 
-        self._start("Loading files and running the detectors…", work, self._detected, cancellable=False)
+        answers = self._values_of(AUDIT_ANSWERS)
+        self._start("Loading files and running the detectors…", work,
+                    lambda value: self._detected(value, answers), cancellable=False)
 
-    def _detected(self, value) -> None:
+    def _detected(self, value, answers=None) -> None:
+        if answers is not None and answers != self._values_of(AUDIT_ANSWERS):
+            self.status.set(ctl.CHANGED_STATUS)          # the answers changed while the checks ran
+            return
         self.audit, findings = value
+        self.audit_answers = answers if answers is not None else self._values_of(AUDIT_ANSWERS)
+        self.measure_options = None
         self.result = None
         self.reachable.discard("results")
         self._clear_answer()
@@ -1018,9 +1132,21 @@ class App(tk.Tk):
                 audit.proxy_side_check(n_boot=req.n_boot, model=req.model)
             return result
 
+        options = self._values_of(MEASURE_OPTIONS)
+        self._measuring = (audit, options)
         self._start("Scoring every combination of fixes…", work, self._quantified, cancellable=True)
 
     def _quantified(self, result) -> None:
+        if self._measuring is not None:
+            audit, options = self._measuring
+            self._measuring = None
+            if audit is not self.audit:
+                self.status.set(ctl.CHANGED_STATUS)      # the answers changed while measuring
+                return
+            if options != self._values_of(MEASURE_OPTIONS):
+                self.status.set(ctl.OPTIONS_CHANGED_STATUS)
+                return
+            self.measure_options = options
         self.result = result
         self._show_answer(result)
         self.copy_inputs.set(result.review is not None)
@@ -1076,6 +1202,7 @@ class App(tk.Tk):
         """Clear the files, the columns and everything found, and go back to the first step. The options
         under "Advanced options" stay as they are set."""
         self.audit = self.result = self.table_info = None
+        self.loaded_path = self.audit_answers = self.measure_options = self._measuring = None
         self.reachable = {"inputs"}
         for var in (self.data_path, self.split_file, self.split_column, self.predictions_path, self.script_path,
                     self.target, self.reported_text, self.reported_metric, self.date_format, self.data_note):

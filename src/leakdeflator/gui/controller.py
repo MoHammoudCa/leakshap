@@ -38,6 +38,23 @@ FLAG_REASONS = {
 
 # The leaks that are counted in features; the others are counted in test rows.
 COLUMN_LEAKS = ("target_proxy", "id_leakage", "missingness_proxy", "target_encoding")
+# The checks that flag columns for the user's judgement. A flag is something to check, not a leak found: a strong
+# honest feature looks the same as a proxy, and only the user can tell them apart.
+CHECK_LEAKS = tuple(FLAG_REASONS)
+
+# What the status line says when an answer changed after the checks or the measurement had run.
+CHANGED_STATUS = "Your answers changed, so the earlier findings were cleared. Look for leaks again."
+OPTIONS_CHANGED_STATUS = "An option of the measurement changed, so the earlier answer was cleared. Measure again."
+
+# How the warnings that change what the numbers mean begin, as core/audit.py writes them: too few test rows or
+# groups to trust the interval, and a fixed model that does no better than one with no skill. They are shown
+# right under the numbers; the other warnings stay at the foot of the page.
+KEY_WARNING_STARTS = ("Only ", "Over 1% of bootstrap samples", "Some combinations of fixes left too few",
+                      "The fixes remove every test row", "After the fixes, the model")
+
+# The window's first size and its smallest one, in pixels, and the room left on the screen for its frame and the
+# task bar or dock.
+WINDOW_SIZE, SMALLEST_SIZE, SCREEN_MARGIN = (1180, 800), (980, 680), (40, 100)
 # How a detector's message starts when the check could not be run.
 NOT_RUN = ("Skipped:", "Not checked:", "Cannot assess")
 METRIC_NAMES = {"r2": "R²", "roc_auc": "ROC AUC", "accuracy": "accuracy", "balanced_accuracy": "balanced accuracy",
@@ -67,6 +84,16 @@ def join_names(names) -> str:
     if len(names) < 2:
         return "".join(names)
     return ", ".join(names[:-1]) + " and " + names[-1]
+
+
+def initial_size(screen_width: int, screen_height: int) -> tuple[int, int, int, int]:
+    """The window's first width and height and its smallest ones, kept inside the screen.
+
+    On a 1366x768 laptop the usual 800 pixels would push the step's main button under the task bar.
+    """
+    width = min(WINDOW_SIZE[0], screen_width - SCREEN_MARGIN[0])
+    height = min(WINDOW_SIZE[1], screen_height - SCREEN_MARGIN[1])
+    return width, height, min(SMALLEST_SIZE[0], width), min(SMALLEST_SIZE[1], height)
 
 
 def optional(value):
@@ -265,7 +292,10 @@ def finding_cards(findings) -> list[FindingCard]:
     """A card per finding that was detected, in the order the fixes are applied."""
     cards = []
     for finding in _in_fix_order(f for f in findings if f.detected):
-        tag = "Reported" if finding.leak_type == "batch_confounding" else "Found"
+        if finding.leak_type == "batch_confounding":
+            tag = "Reported"
+        else:
+            tag = "Check" if finding.leak_type in CHECK_LEAKS else "Found"
         cards.append(FindingCard(finding.leak_type, label(finding.leak_type), tag, finding.message, *_count(finding)))
     return cards
 
@@ -282,19 +312,38 @@ def skipped_checks(findings) -> list[tuple[str, str]]:
 
 
 def leak_count(findings) -> int:
-    """How many leaks were found. Batch confounding is reported, not fixed, so it is not counted."""
-    return sum(1 for f in findings if f.detected and f.leak_type != "batch_confounding")
+    """How many leaks were found. Batch confounding is reported, not fixed, and a column flagged for the user's
+    judgement is something to check (see `check_count`), so neither is counted."""
+    return sum(1 for f in findings if f.detected and f.leak_type != "batch_confounding"
+               and f.leak_type not in CHECK_LEAKS)
+
+
+def check_count(findings) -> int:
+    """How many columns wait for the user's judgement."""
+    return sum(f.n_affected or 1 for f in findings if f.detected and f.leak_type in CHECK_LEAKS)
 
 
 def findings_title(findings, in_script: int = 0) -> tuple[str, str]:
-    """The title of the findings page and the line under it. `in_script` is how many findings the script has."""
-    count = leak_count(findings)
+    """The title of the findings page and the line under it. `in_script` is how many findings the script has.
+
+    Leaks found and columns to check are counted apart, so strong honest features are never announced as a leak.
+    """
+    count, checks = leak_count(findings), check_count(findings)
+    to_check = f"{checks} column{'' if checks == 1 else 's'} to check"
+    if count == 0 and checks:
+        head = "We found no leak in the data" if in_script else "We found no leak"
+        return f"{head}, and {to_check}", ("The rows and the split look clean. Some columns predict the target "
+                                           "very well: decide below whether each is fair to use.")
     if count == 0 and in_script:
         return "We found no leak in the data", ("The checks found nothing in the data and its split. What was read "
                                                 "in your script is below.")
     if count == 0:
         return "We found no leak", ("The checks found nothing in the data and its split. You can still measure "
                                     "the score to have it on record.")
+    if checks:
+        leaks = "1 leak" if count == 1 else f"{count} leaks"
+        return f"We found {leaks} and {to_check}", ("Nothing has been measured yet. Look at them below, and decide "
+                                                    "about the flagged columns before you measure.")
     if count == 1:
         return "We found 1 leak", "Nothing has been measured yet. Look at it below, then see what it did to the score."
     return (f"We found {count} leaks", "Nothing has been measured yet. Look at them below, then see what they "
@@ -522,19 +571,42 @@ def _inflated(result: AuditResult) -> bool:
     return bool(result.shapley) and not math.isnan(value) and round(value, 3) > 0
 
 
+# A fixed model that beats the no-skill score by less than this does no better than guessing (the same margin as
+# the "barely better than a model with no skill" warning of core/audit.py).
+NO_SKILL_MARGIN = 0.02
+
+
+def no_better_than_chance(result: AuditResult) -> bool:
+    """Whether the fixed score is no better than a model with no skill."""
+    chance, corrected = result.chance, result.corrected
+    if chance is None or corrected is None or math.isnan(chance) or math.isnan(corrected):
+        return False
+    return METRICS[result.metric].gain(corrected, chance) < NO_SKILL_MARGIN
+
+
 def answer_title(result: AuditResult) -> tuple[str, str]:
-    """The answer in one line. The second part is the number, which the page shows in its own colour."""
+    """The answer in one line. The second part is the number, which the page shows in its own colour.
+
+    When leakage inflated the score, the title leads with the score once the leaks are fixed: that is the number
+    a reader will quote. How much the leaks added goes in the line under it, because a difference on its own
+    (+1.781 on an R² scale) is easy to misread.
+    """
     if not result.shapley:
         return "Nothing in the data needed fixing", ""
     if math.isnan(result.inflation):
         return "The inflation could not be measured", ""
     if _inflated(result):
-        return "Leakage inflated the score by ", fmt(result.inflation, True)
+        if no_better_than_chance(result):
+            return "With the leaks fixed, the model is no better than guessing: ", fmt(result.corrected)
+        if METRICS[result.metric].greater_is_better:
+            return "With the leaks fixed, the score drops to ", fmt(result.corrected)
+        return "With the leaks fixed, the error rises to ", fmt(result.corrected)
     return "The leaks did not inflate the score", ""
 
 
 def answer_lead(result: AuditResult) -> str:
-    """The line under the title: the score before and after."""
+    """The line under the title: the score before and after, or, when the leaks inflated it, the score before
+    and how much better the leaks made it look."""
     metric, leaky, corrected = metric_name(result.metric), fmt(result.leaky), fmt(result.corrected)
     if result.estimand == "reviewer_surrogate":
         who, scores, later = "A stand-in model trained on their split", "scores", "it scores"
@@ -545,8 +617,19 @@ def answer_lead(result: AuditResult) -> str:
         who, scores, later = "The model", "scores", "it scores"
     if not result.shapley:
         return f"{who} {scores} {metric} {leaky}, and there was no leak in the data to fix."
+    if _inflated(result):
+        rows = " The fixed score uses the test rows that survive the fixes." if result.mode == "predictions" else ""
+        return (f"{who} looked like {metric} {leaky}.{rows} The leaks made the score look "
+                f"{fmt(abs(result.inflation))} better than it is.")
     after = "On the test rows that survive the fixes" if result.mode == "predictions" else "With the leaks fixed"
     return f"{who} looked like {metric} {leaky}. {after} {later} {corrected}."
+
+
+def key_warnings(warnings) -> tuple[list[str], list[str]]:
+    """Split the result's warnings: those that change what the numbers mean, shown right under them, and the
+    rest, shown at the foot of the page."""
+    key = [w for w in warnings if w.startswith(KEY_WARNING_STARTS)]
+    return key, [w for w in warnings if w not in key]
 
 
 def score_tiles(result: AuditResult) -> list[ScoreTile]:
