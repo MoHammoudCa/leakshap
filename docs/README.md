@@ -154,20 +154,25 @@ the same text on the page. **Start another audit** clears the window after askin
 
 ## Save the results
 
-**Export the report** writes a folder with:
+**Export the report** saves one zip file. Unzip it and open `report.html` first: it gives the answer in a
+sentence, explains each leak that was found in plain words, shows what each one cost, and says what to report.
+Everything else is in the zip's `files` folder:
 
 | File | Use |
 | --- | --- |
+| `cleaned_data.csv` | your data without the rows the fixes removed |
+| `fixed_split.csv` | a leak-free train/test split |
+| `removed_rows.csv` | each removed row and the reason |
+| `safe_pipeline.py`, `model_info_sheet.md` | a starting point for a leak-free pipeline, and a checklist for reporting it |
+| `reproduce.py` | re-runs the audit |
 | `report.json` | every number of the audit |
 | `reviewer_report.md`, `reviewer_report.html` | in a review: a one-page report to attach to your review |
-| `cleaned_data.csv` | your data without the rows the fixes removed |
-| `removed_rows.csv` | each removed row and the reason |
-| `fixed_split.csv` | a leak-free train/test split |
-| `reproduce.py` | re-runs the audit from the folder alone |
-| `safe_pipeline.py`, `model_info_sheet.md` | a starting point for a leak-free pipeline, and a checklist for reporting it |
 | `environment.txt` | the software versions used |
 
-Tick **Include the input files** to keep a copy of the inputs with the report.
+From Python, `audit.export("out/")` writes the same files into a folder, with `report.html` next to them, and
+`audit.export("audit.zip")` writes the zip. On the command line, `--out` takes either.
+
+Tick **Include the input files** to put a copy of the inputs in the zip, so `reproduce.py` runs from the zip alone. Without them, the scripts point at the input files where they are on your computer.
 
 ## What each leak means
 

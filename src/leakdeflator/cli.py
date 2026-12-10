@@ -44,7 +44,8 @@ def build_parser() -> argparse.ArgumentParser:
                         help="single-split interval: bias-corrected and accelerated (bca, default) or percentile; "
                              "the interval pooled over seed repeats is always percentile")
     parser.add_argument("--seed", type=int, default=42)
-    parser.add_argument("--out", help="folder for report.json, reproduce.py and the other exports")
+    parser.add_argument("--out", help="folder for report.html and the other exports, or a path ending in .zip "
+                        "to get everything as one zip file")
     parser.add_argument("--copy-inputs", action=argparse.BooleanOptionalAction, default=None,
                         help="copy the input files into the --out folder so it reproduces on its own "
                              "(default: yes for a review, no for your own work)")
