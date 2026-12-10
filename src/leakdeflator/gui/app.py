@@ -19,6 +19,7 @@ from types import SimpleNamespace
 from leakdeflator.core.errors import AuditCancelled, InputError, LeakDeflatorError
 from leakdeflator.gui import controller as ctl
 from leakdeflator.gui import theme
+from leakdeflator.gui.theme import px
 from leakdeflator.gui.widgets import (Bar, CheckBox, Mark, Panel, PillButton, ScrollFrame, SideSteps, Tag,
                                       TickList, pixels)
 
@@ -52,7 +53,7 @@ VERDICT_COLOURS = {"not_reproduced": (theme.FOUND_FILL, theme.FOUND_TEXT),
 TAG_COLOURS = {"Found": (theme.FOUND_FILL, theme.FOUND_TEXT), "Check": (theme.CHECK_FILL, theme.CHECK_TEXT),
                "Possible": (theme.TRACK, theme.HINT), "Reported": (theme.TRACK, theme.HINT)}
 TILE_COLOURS = {"leaky": theme.INK, "corrected": theme.ACCENT_DARK, "inflation": theme.INFLATION}
-BAR_COLOURS = {"main": theme.INFLATION, "other": theme.INFLATION_SOFT, "lowers": theme.ACCENT}
+BAR_COLOURS = {"main": theme.INFLATION, "other": theme.INFLATION_SOFT, "lowers": theme.LOWERS}
 
 
 def enable_dpi_awareness() -> None:
@@ -72,10 +73,6 @@ class App(tk.Tk):
     def __init__(self) -> None:
         super().__init__()
         self.title("LeakDeflator: data-leakage audit")
-        width, height, smallest_width, smallest_height = ctl.initial_size(self.winfo_screenwidth(),
-                                                                          self.winfo_screenheight())
-        self.geometry(f"{width}x{height}")
-        self.minsize(smallest_width, smallest_height)
 
         self.audit = None
         self.result = None
@@ -91,7 +88,12 @@ class App(tk.Tk):
         self._measuring = None           # (audit, options) of the measurement that is running
 
         self._make_vars()
-        self._make_layout()
+        self._make_layout()             # sets the theme, and with it the scale of the window
+        width, height, smallest_width, smallest_height = ctl.initial_size(
+            self.winfo_screenwidth(), self.winfo_screenheight(), theme.SCALE)
+        self.geometry(f"{width}x{height}")
+        self.minsize(smallest_width, smallest_height)
+        self._bind_keys()
         self._set_controls("normal")
         self.protocol("WM_DELETE_WINDOW", self._on_close)
         self.after(POLL_MS, self._poll)
@@ -139,7 +141,7 @@ class App(tk.Tk):
         self.rowconfigure(0, weight=1)
 
         # The side bar: the tool's name and the three steps.
-        side = tk.Frame(self, background=theme.BACKGROUND, width=SIDE)
+        side = tk.Frame(self, background=theme.BACKGROUND, width=px(SIDE))
         side.grid(row=0, column=0, rowspan=2, sticky="ns")
         side.grid_propagate(False)
         word = tk.Frame(side, background=theme.BACKGROUND)
@@ -173,6 +175,8 @@ class App(tk.Tk):
             bodies[name] = tk.Frame(page, background=theme.BACKGROUND)
             bodies[name].grid(row=2, column=0, sticky="nsew", padx=(PAGE_LEFT, 0))
             self._wrap(lead, bodies[name])        # a long line under the title runs on, it is not cut
+            if name != "results":                 # the answer's title is fitted with its number, see below
+                self._wrap(head, bodies[name])
             self.rails[name] = tk.Frame(page, background=theme.BACKGROUND)
             self.rails[name].grid(row=0, column=1, rowspan=3, sticky="n", padx=(30, EDGE), pady=(28, 0))
             self.pages[name], self.page_titles[name] = page, (head, lead)
@@ -241,11 +245,34 @@ class App(tk.Tk):
     def _file_row(self, parent, var, command):
         """A path box with its 'Choose file' button."""
         line = tk.Frame(parent, background=parent.cget("background"))
-        entry = ttk.Entry(line, textvariable=var)
-        entry.pack(side="left", fill="x", expand=True, padx=(0, 10), ipady=4)
         button = ttk.Button(line, text="Choose file", command=command)
-        button.pack(side="left", ipady=3)
+        button.pack(side="right", ipady=3)              # packed first, so a narrow row shrinks the box, not it
+        entry = ttk.Entry(line, textvariable=var, width=8)
+        entry.pack(side="left", fill="x", expand=True, padx=(0, 10), ipady=4)
         return line, entry, button
+
+    def _stack_when_narrow(self, holder, parts, gap: int = 12) -> None:
+        """Lay `parts` (widget, fill) side by side in `holder`, or one under the other when `holder` is narrower
+        than their widths together. Nothing is then cut off at the smallest window size."""
+        def fit(_event=None) -> None:
+            width = holder.winfo_width()
+            if width <= 1:
+                return
+            need = sum(widget.winfo_reqwidth() for widget, _ in parts) + gap * (len(parts) - 1)
+            side = "left" if need <= width else "top"
+            if parts[0][0].winfo_manager() and parts[0][0].pack_info().get("side") == side:
+                return
+            for position, (widget, fill) in enumerate(parts):
+                last = position == len(parts) - 1
+                widget.pack_forget()
+                if side == "left":
+                    widget.pack(side="left", anchor="w", fill="x" if fill else None, expand=bool(fill),
+                                padx=(0, 0 if last else gap))
+                else:
+                    widget.pack(side="top", anchor="w", fill="x" if fill else None, pady=(0, 0 if last else 8))
+
+        holder.bind("<Configure>", fit, add="+")
+        fit()
 
     def _question(self, parent, number: int, text: str) -> tk.Frame:
         """A numbered question. Returns the frame its answer goes into; the mark turns into a tick later."""
@@ -286,15 +313,15 @@ class App(tk.Tk):
         self.split_kind = tk.StringVar(value=SPLIT_KINDS["column"])
         kind = ttk.Combobox(line, textvariable=self.split_kind, values=list(SPLIT_KINDS.values()),
                             state="readonly", width=22)
-        kind.pack(side="left", padx=(0, 10), ipady=4)
         kind.bind("<<ComboboxSelected>>", lambda _e: self._split_kind_chosen())
         self.split_holder = tk.Frame(line, background=theme.BACKGROUND)     # the one split field that applies
-        self.split_holder.pack(side="left", fill="x", expand=True)
+        self._stack_when_narrow(line, [(kind, False), (self.split_holder, True)], gap=10)
         self.split_combo = ttk.Combobox(self.split_holder, textvariable=self.split_column, state="readonly")
         self.split_file_row, self.split_entry, self.split_button = self._file_row(
             self.split_holder, self.split_file, self._browse_split)
         self.split_hint = self._text(answer, "A split file needs the columns 'row_id' and 'split'; the labels "
                                              "are 'train' and 'test'.", "LDSmall", theme.HINT)
+        self._wrap(self.split_hint, answer)
 
         # -- 3. the columns
         answer = self._question(main, 3, "Which column does the model predict?")
@@ -312,41 +339,45 @@ class App(tk.Tk):
             self.role_combos[key] = combo
         hint = tk.Frame(answer, background=theme.BACKGROUND)
         hint.pack(anchor="w", pady=(8, 0))
-        self._text(hint, "The second box says which rows belong together, such as one patient.", "LDSmall",
-                   theme.HINT).pack(side="left")
+        words = self._text(hint, "The second box says which rows belong together, such as one patient.", "LDSmall",
+                           theme.HINT)
+        words.pack(side="left")
         self.suggest_button = PillButton(hint, "Suggest it for me", self._suggest_groups, height=30, pad=12,
                                          font="LDSmall")
         self.suggest_button.pack(side="left", padx=(8, 0))
+        self._wrap(words, answer, margin=self.suggest_button.winfo_reqwidth() + 16)
         self.suggest_label = self._text(answer, "", "LDSmall", theme.HINT)
         self.suggest_label.pack(anchor="w")
+        self._wrap(self.suggest_label, answer)
 
         # -- the rarer things, each behind a button
         more = tk.Frame(main, background=theme.BACKGROUND)
         more.pack(fill="x", padx=(46, 0))
         more.columnconfigure(0, weight=1)           # rows: buttons, review, extra files, the advanced button, its options
         buttons = tk.Frame(more, background=theme.BACKGROUND)
-        buttons.grid(row=0, column=0, sticky="w")
+        buttons.grid(row=0, column=0, sticky="ew")
         self.review_button = PillButton(buttons, "I am reviewing someone else's result", self._toggle_review,
                                         kind="toggle", height=42)
-        self.review_button.pack(side="left", padx=(0, 12))
         self.extras_button = PillButton(buttons, "Add predictions or the script", self._toggle_extras,
                                         kind="toggle", height=42)
-        self.extras_button.pack(side="left")
+        self._stack_when_narrow(buttons, [(self.review_button, False), (self.extras_button, False)])
         self.advanced_button = PillButton(more, "Advanced options", self.toggle_advanced, kind="toggle",
                                           height=42)             # on its own line: three do not fit side by side
         self.advanced_button.grid(row=3, column=0, sticky="w", pady=(12, 0))
 
         self.reported_row = tk.Frame(more, background=theme.BACKGROUND)      # shown in a review only
-        self._text(self.reported_row, "Reported score", "LDStrong").pack(side="left")
-        self.reported_entry = ttk.Entry(self.reported_row, textvariable=self.reported_text, width=10)
-        self.reported_entry.pack(side="left", padx=(8, 20), ipady=3)
-        self._text(self.reported_row, "Reported metric", "LDStrong").pack(side="left")
-        self.reported_combo = ttk.Combobox(self.reported_row, textvariable=self.reported_metric,
-                                           values=ctl.REPORTED_METRIC_CHOICES, state="readonly", width=18)
+        score = tk.Frame(self.reported_row, background=theme.BACKGROUND)
+        self._text(score, "Reported score", "LDStrong").pack(side="left")
+        self.reported_entry = ttk.Entry(score, textvariable=self.reported_text, width=10)
+        self.reported_entry.pack(side="left", padx=(8, 0), ipady=3)
+        which = tk.Frame(self.reported_row, background=theme.BACKGROUND)
+        self._text(which, "Reported metric", "LDStrong").pack(side="left")
+        self.reported_combo = self._labelled_combo(which, self.reported_metric, "metric",
+                                                   ctl.REPORTED_METRIC_CHOICES, width=18)
         self.reported_combo.pack(side="left", padx=(8, 0), ipady=3)
+        self._stack_when_narrow(self.reported_row, [(score, False), (which, False)], gap=20)
 
         self.extras_row = tk.Frame(more, background=theme.BACKGROUND)        # predictions and the script
-        self.extras_row.columnconfigure((0, 1), weight=1, uniform="extras")
         self.extras_shown = False
         fields = (("Predictions file", self.predictions_path, self._browse_predictions,
                    "With predictions ('row_id', 'prediction', optional 'score'), LeakDeflator scores that model "
@@ -354,44 +385,60 @@ class App(tk.Tk):
                   ("Script or notebook", self.script_path, self._browse_script,
                    "The code that produced the result (.py or .ipynb). It is read, never run, for leaks that "
                    "only the code shows, such as a scaler fitted before the split."))
-        entries = []
-        for position, (caption, var, command, help_text) in enumerate(fields):
+        entries, cells = [], []
+        for caption, var, command, help_text in fields:
             cell = tk.Frame(self.extras_row, background=theme.BACKGROUND)
-            cell.grid(row=0, column=position, sticky="new", padx=(0, 8) if position == 0 else (8, 0))
             self._text(cell, caption, "LDStrong").pack(anchor="w", pady=(0, 4))
             line, entry, _ = self._file_row(cell, var, command)
             line.pack(fill="x")
-            self._text(cell, help_text, "LDSmall", theme.HINT, wraplength=270).pack(anchor="w", pady=(4, 0))
+            said = self._text(cell, help_text, "LDSmall", theme.HINT, wraplength=px(270))
+            said.pack(anchor="w", pady=(4, 0))
+            self._wrap(said, cell)
             entries.append(entry)
+            cells.append((cell, True))
         self.predictions_entry, self.script_entry = entries
+        self._stack_when_narrow(self.extras_row, cells, gap=16)
 
         self.advanced_open = False
         self.advanced_body = tk.Frame(more, background=theme.BACKGROUND)
         body = self.advanced_body
-        body.columnconfigure((0, 1, 2), weight=1, uniform="advanced")
+        body.columnconfigure((0, 1), weight=1, uniform="advanced")
         self.role_combos["time"] = ttk.Combobox(body, textvariable=self.time_col, state="readonly")
         self.role_combos["id"] = ttk.Combobox(body, textvariable=self.id_col, state="readonly")
         self.role_combos["batch"] = ttk.Combobox(body, textvariable=self.batch_col, state="readonly")
-        self.date_format_entry = ttk.Entry(body, textvariable=self.date_format)
-        self.metric_combo = ttk.Combobox(body, textvariable=self.metric, values=ctl.METRIC_CHOICES, state="readonly")
-        self.model_combo = ttk.Combobox(body, textvariable=self.model, values=ctl.MODEL_CHOICES, state="readonly")
-        self.n_boot_box = ttk.Spinbox(body, from_=0, to=10000, increment=100, textvariable=self.n_boot)
-        self.ci_combo = ttk.Combobox(body, textvariable=self.ci_method, values=ctl.CI_METHOD_CHOICES,
-                                     state="readonly")
-        self.n_repeats_box = ttk.Spinbox(body, from_=0, to=50, textvariable=self.n_repeats)
-        self.seed_box = ttk.Spinbox(body, from_=0, to=2 ** 31 - 1, textvariable=self.seed)
+        for key in ("time", "id", "batch"):
+            self.role_combos[key].configure(width=10)
+        self.date_format_entry = ttk.Entry(body, textvariable=self.date_format, width=10)
+        self.metric_combo = self._labelled_combo(body, self.metric, "metric", ctl.METRIC_CHOICES, width=10)
+        self.model_combo = self._labelled_combo(body, self.model, "model", ctl.MODEL_CHOICES, width=10)
+        self.n_boot_box = ttk.Spinbox(body, from_=0, to=10000, increment=100, textvariable=self.n_boot, width=8)
+        self.ci_combo = self._labelled_combo(body, self.ci_method, "ci_method", ctl.CI_METHOD_CHOICES, width=10)
+        self.n_repeats_box = ttk.Spinbox(body, from_=0, to=50, textvariable=self.n_repeats, width=8)
+        self.seed_box = ttk.Spinbox(body, from_=0, to=2 ** 31 - 1, textvariable=self.seed, width=8)
+        note = self._text(body, "For experts. The defaults are right for most audits.", "LDSmall", theme.HINT)
+        note.grid(row=0, column=0, columnspan=2, sticky="w", pady=(4, 0))
         fields = [("Time column", self.role_combos["time"]), ("Row ID column", self.role_combos["id"]),
                   ("Batch or site column (reported)", self.role_combos["batch"]),
-                  ("Date format, such as %d/%m/%Y", self.date_format_entry),
+                  ("Date format, e.g. %d/%m/%Y", self.date_format_entry),
                   ("Metric", self.metric_combo), ("Reference model", self.model_combo),
-                  ("Bootstrap samples", self.n_boot_box), ("Interval method", self.ci_combo),
-                  ("Seed repeats", self.n_repeats_box), ("Random seed", self.seed_box)]
-        for i, (caption, widget) in enumerate(fields):
-            row, col = (i // 3) * 2, i % 3
-            pad = (0 if col == 0 else 6, 0 if col == 2 else 6)
-            self._text(body, caption, "LDCaption", theme.HINT).grid(row=row, column=col, sticky="w", padx=pad,
-                                                                    pady=(10, 2))
+                  ("Bootstrap samples (for the ranges)", self.n_boot_box), ("Interval method", self.ci_combo),
+                  ("Repeats with other random splits", self.n_repeats_box), ("Random seed", self.seed_box)]
+        captions = []
+        for i, (caption, widget) in enumerate(fields):          # two columns: a value is never cut short
+            row, col = 1 + (i // 2) * 2, i % 2
+            pad = (0, 8) if col == 0 else (8, 0)
+            label = self._text(body, caption, "LDCaption", theme.HINT)
+            label.grid(row=row, column=col, sticky="w", padx=pad, pady=(10, 2))
             widget.grid(row=row + 1, column=col, sticky="ew", padx=pad, ipady=3)
+            captions.append(label)
+
+        def wrap_captions(event) -> None:            # a caption runs on to a second line, it is not cut
+            width = max(60, event.width // 2 - 12)
+            for label in captions:
+                if pixels(label, "wraplength") != width:
+                    label.configure(wraplength=width)
+
+        body.bind("<Configure>", wrap_captions, add="+")
 
         # -- the panel that repeats the answers
         rail = Panel(self.rails["inputs"], width=RAIL)
@@ -401,13 +448,13 @@ class App(tk.Tk):
         for caption, key in (("Data", "data"), ("Split", "split"), ("Predicts", "target"),
                              ("Rows belong to", "group")):
             self._text(rail.body, caption, "LDCaption", theme.HINT).pack(anchor="w")
-            self._text(rail.body, font="LDStrong", textvariable=self.summary_vars[key], wraplength=RAIL - 48).pack(
-                anchor="w", pady=(0, 12))
+            self._text(rail.body, font="LDStrong", textvariable=self.summary_vars[key],
+                       wraplength=px(RAIL - 48)).pack(anchor="w", pady=(0, 12))
         tk.Frame(rail.body, background=theme.RULE, height=1).pack(fill="x", pady=(2, 12))
         self._text(rail.body, "Auditing", "LDCaption", theme.HINT).pack(anchor="w")
         self._text(rail.body, font="LDStrong", textvariable=self.summary_vars["mode"]).pack(anchor="w")
         self._text(rail.body, font="LDCaption", colour=theme.HINT, textvariable=self.estimand_hint,
-                   wraplength=RAIL - 48).pack(anchor="w", pady=(2, 0))
+                   wraplength=px(RAIL - 48)).pack(anchor="w", pady=(2, 0))
 
         self.detect_button = PillButton(self.actions["inputs"], "Look for leaks", self._detect, kind="primary",
                                         height=48, pad=28)
@@ -426,6 +473,21 @@ class App(tk.Tk):
         self._split_mode_changed()
         self._review_changed()
         self._answers_changed()
+
+    def _labelled_combo(self, parent, code_var, kind: str, codes, **options) -> ttk.Combobox:
+        """A drop-down that shows words ("Gradient boosting (default)") while `code_var` keeps the code.
+
+        The words are written into the drop-down itself, not through a second variable: the code variable is
+        the one place the choice is kept, and the drop-down follows it."""
+        combo = ttk.Combobox(parent, values=[ctl.choice_label(kind, c) for c in codes], state="readonly", **options)
+
+        def show(*_) -> None:
+            combo.set(ctl.choice_label(kind, code_var.get()))
+
+        combo.bind("<<ComboboxSelected>>", lambda _e: code_var.set(ctl.choice_code(kind, combo.get())))
+        code_var.trace_add("write", show)
+        show()
+        return combo
 
     def _answers_changed(self) -> None:
         """Tick the questions that are answered, and repeat the answers in the side panel."""
@@ -528,10 +590,10 @@ class App(tk.Tk):
         self.fixes_title = self._text(rail.body, font="LDQuestion", textvariable=self.fixes_head)
         self.fixes_title.pack(anchor="w")
         self.fixes_list = self._text(rail.body, font="LDSmall", colour=theme.HINT, textvariable=self.fixes_names,
-                                     wraplength=RAIL - 48)       # packed only while there is a leak to name
+                                     wraplength=px(RAIL - 48))       # packed only while there is a leak to name
         self._rule(rail.body, pady=12)
         self._text(rail.body, font="LDSmall", colour=theme.HINT, textvariable=self.fixes_text,
-                   wraplength=RAIL - 48).pack(anchor="w")
+                   wraplength=px(RAIL - 48)).pack(anchor="w")
 
         PillButton(self.backs["findings"], "Back to set up", lambda: self.show_step("inputs")).pack(
             side="left", padx=(0, 14))
@@ -711,11 +773,11 @@ class App(tk.Tk):
         self.copy_inputs_box = CheckBox(body, "Include the input files", self.copy_inputs)
         self.copy_inputs_box.pack(anchor="w", pady=(16, 0))
         self._text(body, "A copy of them goes into the zip.", "LDCaption", theme.HINT,
-                   wraplength=RAIL - 48).pack(anchor="w", pady=(2, 0))
+                   wraplength=px(RAIL - 48)).pack(anchor="w", pady=(2, 0))
         self._rule(body, pady=14)
         self._text(body, "Saves one zip file. Inside, report.html explains the result; the cleaned data and a "
                          "script that reproduces the audit are in its files folder.", "LDSmall", theme.HINT,
-                   wraplength=RAIL - 48).pack(anchor="w")
+                   wraplength=px(RAIL - 48)).pack(anchor="w")
         self.restart_button = PillButton(body, "Start another audit", self._restart, height=46)
         self.restart_button.pack(fill="x", pady=(14, 0))
 
@@ -729,7 +791,8 @@ class App(tk.Tk):
         self.facts, self.share_bars, self.bar_canvases, self.interaction_lines = [], [], [], []
         self.script_result_lines = []
         self.verdict_panel = self.proxy_panel = self.script_result_panel = self.notes_panel = None
-        self.key_panel = None
+        self.key_panel = self.details_box = self.details_toggle = None
+        self.combination_text = ""
         self.sensitivity_panel = self.summary_panel = self.summary_button = self.summary = None
         self._summary_text = ""
         self.sensitivity_text.set("")
@@ -790,8 +853,16 @@ class App(tk.Tk):
         said = self._text(panel.body, font="LDSmall", colour=theme.HINT, textvariable=self.estimand_text)
         said.pack(anchor="w", pady=(0, 6))
         self._wrap(said, panel.body)
+        # the same in the paper's terms, folded until asked for
+        self.details_toggle = PillButton(panel.body, "Details", self._toggle_details_box, kind="toggle", height=32,
+                                         pad=12, font="LDSmall")
+        self.details_toggle.pack(anchor="w", pady=(2, 0))
+        self.details_box = tk.Frame(panel.body, background=theme.PANEL)
+        detail = self._text(self.details_box, ctl.estimand_detail(result), "LDCaption", theme.HINT)
+        detail.pack(anchor="w", pady=(6, 4))
+        self._wrap(detail, panel.body)
         self.facts = ctl.result_facts(result)
-        table = tk.Frame(panel.body, background=theme.PANEL)
+        table = tk.Frame(self.details_box, background=theme.PANEL)
         table.pack(fill="x")
         table.columnconfigure(1, weight=1)
         caption = tkfont.nametofont("LDCaption", root=self)
@@ -808,6 +879,11 @@ class App(tk.Tk):
         panel.grid(row=2, column=0, sticky="ew", pady=(0, 16))
         body = panel.body
         self._text(body, "Where the difference comes from", "LDQuestion").pack(anchor="w")
+        self.combination_text = ctl.combination_sentence(result)
+        if self.combination_text:            # leaks that mask or overlap change how the bars read: say so first
+            said = self._text(body, self.combination_text, "LDBody")
+            said.pack(anchor="w", pady=(8, 0))
+            self._wrap(said, body)
         self.share_bars = ctl.share_bars(result)
         if not self.share_bars:
             self._text(body, "No leak was fixed, so there is no difference to split.", "LDSmall", theme.HINT).pack(
@@ -818,7 +894,7 @@ class App(tk.Tk):
             self._text(top, bar.name, "LDStrong").pack(side="left")
             self._text(top, bar.interval, "LDBody", theme.HINT).pack(side="right")
             self._text(top, bar.share, "LDStrong").pack(side="right", padx=(0, 10))
-            drawn = Bar(body, bar.part, BAR_COLOURS[bar.kind])
+            drawn = Bar(body, bar.part, BAR_COLOURS[bar.kind], diverging=bar.diverging)
             drawn.pack(fill="x", pady=(8, 6))
             self.bar_canvases.append(drawn)
             said = self._text(body, bar.note, "LDSmall", theme.HINT)
@@ -883,6 +959,15 @@ class App(tk.Tk):
             head.pack_configure(side=side, anchor="w")
             self.answer_number.pack_configure(side=side, anchor="w")
 
+    def _toggle_details_box(self) -> None:
+        """Show or fold the answer's details: the estimand, the metric, the intervals and the no-skill score."""
+        if self.details_box.winfo_manager():
+            self.details_box.pack_forget()
+            self.details_toggle.configure(text="Details", selected=False)
+        else:
+            self.details_box.pack(fill="x", after=self.details_toggle)
+            self.details_toggle.configure(text="Hide details", selected=True)
+
     def _toggle_summary(self) -> None:
         """Show or fold the summary as text that can be selected."""
         if self.summary_panel.winfo_manager():
@@ -907,6 +992,12 @@ class App(tk.Tk):
         # window is narrow it is the line that gives way, not a button.
         self.status_label = self._text(bar, font="LDBody", colour=theme.HINT, textvariable=self.status)
         self.status_label.pack(side="left", fill="x", expand=True)
+
+        def wrap_status(event) -> None:     # a long status runs on to a second line, never under the button
+            if pixels(self.status_label, "wraplength") != event.width:
+                self.status_label.configure(wraplength=max(1, event.width))
+
+        self.status_label.bind("<Configure>", wrap_status, add="+")
 
     # ---------------------------------------------------------------- browsing
     def _browse_data(self) -> None:
@@ -1013,7 +1104,11 @@ class App(tk.Tk):
         for var in (self.group_col, self.time_col, self.id_col, self.batch_col):
             if var.get() not in optional:
                 var.set(ctl.NONE)
-        self.data_note.set(f"{info.n_rows:,} rows and {len(columns)} columns read")
+        note = f"{info.n_rows:,} rows and {len(columns)} columns read"
+        if "row_id" in columns and ctl.optional(self.id_col.get()) is None:
+            self.id_col.set("row_id")          # what a split or predictions file's 'row_id' refers to
+            note += "; rows are matched by their 'row_id' column (Advanced options)"
+        self.data_note.set(note)
         self._answers_changed()
         self.status.set(f"Loaded {info.n_rows} rows and {len(columns)} columns. Choose the target column.")
 
@@ -1075,12 +1170,14 @@ class App(tk.Tk):
 
         def work(cancel, progress):
             audit = ctl.build_audit(req)
-            findings = audit.detect(batch_col=req.batch_col, date_format=req.date_format)
+            progress(0.05, "Files read. Running the checks…")
+            findings = audit.detect(batch_col=req.batch_col, date_format=req.date_format,
+                                    progress=lambda f, m: progress(0.05 + 0.95 * f, m), cancel=cancel)
             return audit, findings
 
         answers = self._values_of(AUDIT_ANSWERS)
         self._start("Loading files and running the detectors…", work,
-                    lambda value: self._detected(value, answers), cancellable=False)
+                    lambda value: self._detected(value, answers), cancellable=True)
 
     def _detected(self, value, answers=None) -> None:
         if answers is not None and answers != self._values_of(AUDIT_ANSWERS):
@@ -1361,6 +1458,26 @@ class App(tk.Tk):
 
     def _error(self, text: str) -> None:
         messagebox.showerror("LeakDeflator", text, parent=self)
+
+    def _bind_keys(self) -> None:
+        """Keys for the window: Ctrl+Enter (Cmd+Enter on macOS) runs the step's main button, Escape cancels a
+        running task, and Ctrl+1, 2, 3 open a step that can be opened."""
+        def bind(sequence, action) -> None:
+            try:
+                self.bind(sequence, lambda _e: action(), add="+")
+            except tk.TclError:              # a modifier this platform does not have
+                pass
+
+        # Command exists on macOS only; elsewhere Tk may read it as Control and run each key twice.
+        for modifier in ("Command",) if sys.platform == "darwin" else ("Control",):
+            bind(f"<{modifier}-Return>", self._main_action)
+            for number, step in enumerate(PAGE_TITLES, start=1):
+                bind(f"<{modifier}-Key-{number}>", lambda step=step: self.show_step(step))
+        bind("<Escape>", lambda: self._cancel() if self.busy else None)
+
+    def _main_action(self) -> None:
+        {"inputs": self.detect_button, "findings": self.quantify_button,
+         "results": self.export_button}[self.step].invoke()
 
     def _on_close(self) -> None:
         if self.cancel_event is not None:

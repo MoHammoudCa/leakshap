@@ -22,7 +22,7 @@ from leakdeflator.core.detectors import (
     TargetProxyDetector,
     TemporalLeakageDetector,
 )
-from leakdeflator.core.errors import InputError
+from leakdeflator.core.errors import AuditCancelled, InputError
 from leakdeflator.core.evaluate import chance_score, detect_task, fit_predict, get_metric
 from leakdeflator.core.game import GameResult, base_state, make_players, run_game, step
 from leakdeflator.core.sensitivity import StepEffect, effect_sentence, preprocessing_sensitivity, step_effect
@@ -511,7 +511,7 @@ class Audit:
         return "predictions" if self.predictions is not None else "retrain"
 
     def detect(self, near_ratio: float | None = None, temporal_gap: float = 0.0, batch_col=None,
-               date_format: str | None = None) -> list:
+               date_format: str | None = None, progress=None, cancel=None) -> list:
         """Run every detector that applies. No model is trained here.
 
         `near_ratio` is how close a test row must be to a training row to count as a near
@@ -523,6 +523,10 @@ class Audit:
         reported but not fixed. `date_format` (such as "%d/%m/%Y") says how the time
         column's text dates are written; without it, ISO dates are read first and
         day/month or month/day is decided from the data.
+
+        `progress(fraction, message)` is called after each check and `cancel` (a
+        `threading.Event`) is checked before each one, as in `quantify`; a set event raises
+        `AuditCancelled`. Neither changes what is found.
         """
         if batch_col is not None and batch_col not in self.state.data.columns:
             raise InputError(f"The batch column '{batch_col}' is not in the data.")
@@ -556,7 +560,9 @@ class Audit:
         self.detectors = {d.leak_type: d for d in detectors}
         self.findings = {}
         claimed: set[str] = set()
-        for detector in detectors:
+        for done, detector in enumerate(detectors):
+            if cancel is not None and cancel.is_set():
+                raise AuditCancelled()
             if isinstance(detector, ColumnDropDetector):
                 detector.exclude = frozenset(claimed)
             if isinstance(detector, HiddenGroupDetector):
@@ -565,6 +571,9 @@ class Audit:
             self.findings[detector.leak_type] = finding
             if detector.leak_type in COLUMN_LEAKS:
                 claimed.update(finding.details["flagged"])
+            if progress is not None:
+                progress((done + 1) / len(detectors), f"Checked {detector.leak_type.replace('_', ' ')} "
+                                                     f"({done + 1} of {len(detectors)})")
         if batch_col is not None:
             self.findings["batch_confounding"] = batch_confounding(self.state, batch_col)
         self.settings["near_ratio"] = near.ratio

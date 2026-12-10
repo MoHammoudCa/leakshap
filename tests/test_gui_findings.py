@@ -80,8 +80,8 @@ def test_a_flagged_column_is_ticked_inside_the_panel_of_its_leak(app, tmp_path):
     assert (card.info.count, card.info.unit) == ("1", "feature")
     (box,) = card.boxes
     assert isinstance(box, CheckBox) and box.cget("text") == "leaky_flag"
-    assert "Would this column be known at the moment of prediction?" in text_of(card.call)
-    assert app.fixes_head.get() == "2 leaks to fix" and "Tick a flagged feature" in app.fixes_text.get()
+    assert "Leave this column out only if it would not be known" in text_of(card.call)
+    assert app.fixes_head.get() == "2 leaks to fix" and "Tick a column on the left" in app.fixes_text.get()
 
     box.toggle()                                              # the user's call
     assert app.proxy_vars["leaky_flag"].get() is True and app.confirmed_proxies() == ["leaky_flag"]

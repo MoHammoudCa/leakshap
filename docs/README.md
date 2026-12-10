@@ -71,9 +71,10 @@ right repeats your answers.
    candidates. Without it, LeakDeflator searches for a hidden one itself.
 4. If you have the model's predictions or the script that made the result, click **Add predictions or the
    script**. A time column, a row-ID column and the settings of the analysis are under **Advanced options**;
-   leave them as they are unless you have a reason to change them.
+   leave them as they are unless you have a reason to change them. When the data has a column named `row_id`,
+   it is chosen as the row-ID column by itself, so a split or predictions file is matched on it.
 5. Click **Look for leaks**. A path typed or pasted into the data box is read when you leave the box, or at the
-   latest when you click.
+   latest when you click. The checks report their progress at the bottom, and **Cancel** stops them.
 
 If you change an answer after the checks have run, their findings and any answer measured from them are
 cleared, and **Look for leaks** runs them again on the new answers. Changing only a setting of the measurement
@@ -91,9 +92,10 @@ looks the same as a leak until you say which it is. The checks that found nothin
 Some leaks flag columns that only you can judge: a **target proxy** predicts the target almost on its own, a
 record number should say nothing about the target, and a column's empty cells can give the answer away.
 LeakDeflator never removes such a column by itself. Each one has a tick box under **Your call**, inside the
-panel of the leak that flagged it. **Tick a flagged column only if it would not be available, or would not
-look the same, when the model is used.** The panel on the right says how many leaks will be fixed with your
-ticks. Then click **Measure the inflation**.
+panel of the leak that flagged it. A tick always means *leave this column out*. **Tick a flagged column only if
+it would not be available, or would not look the same, when the model is used.** The panel on the right says
+how many leaks will be fixed with your ticks, and which checks are waiting for your call. Then click **Measure
+the inflation**.
 
 If you added a script, what was read in it has a panel of its own: those findings are reported and, where
 possible, measured apart; they are not among the fixes.
@@ -143,14 +145,15 @@ What the corrected score describes depends on what you have:
 | On the page | What it means |
 | --- | --- |
 | Looked like | the score with the leaks still in |
-| Really is (in a review: With the leaks fixed) | the score after every fix |
+| With the leaks fixed | the score after every fix |
 | Difference | the inflation: how much the leaks added. Near 0 means the leaks did not change the score. |
 | The range under a number | its 95% interval: where the number would likely fall if the data were drawn again. An interval that includes 0 means the inflation may be zero. |
 | The bar of a leak | its part of the inflation (its Shapley share); the shares add up to the inflation. The longest bar is the leak that matters most. |
 | Fixed on its own | the change when only this leak is fixed |
 | Added when the others are already fixed | the change this fix still makes after every other leak is fixed |
-| How the leaks combine | the interaction of two leaks. A large value means they hide or strengthen each other, so fixing one alone tells you little. |
-| No-skill score | what a model that learned nothing would score, for comparison |
+| How the leaks combine | the interaction of two leaks. A large value means they hide or strengthen each other, so fixing one alone tells you little. When it is large, a sentence above the bars says so. |
+| A bar to the left of a centre line | a fix that raised the score: that leak made the model look worse, not better |
+| Details (folded) | what the scores describe in the paper's terms (the estimand), the metric, how the intervals were made, and the no-skill score: what a model that learned nothing would score |
 
 When a number rests on fewer than 10 independent units (for example 9 patients), its interval is less exact.
 That warning, and the one for a fixed model that does no better than one with no skill, sit in an amber box
@@ -163,6 +166,13 @@ of its own, not part of the shares.
 
 **Copy the summary** puts the result on the clipboard as plain text; **Show the summary as plain text** shows
 the same text on the page. **Start another audit** clears the window after asking.
+
+**Keys.** Ctrl+Enter (Cmd+Enter on macOS) presses the step's main button, Escape cancels what is running, and
+Ctrl+1, 2 or 3 opens a step that is open to you. Tab moves between the fields and buttons; Space or Enter
+presses a button or ticks a box.
+
+**Text size.** On Windows the window follows the display scaling (for example 150%). To set the size by hand on
+any computer, start it with the environment variable `LEAKDEFLATOR_UI_SCALE`, for example `1.25`.
 
 ## Save the results
 
