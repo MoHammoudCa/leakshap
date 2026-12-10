@@ -219,11 +219,13 @@ def copy_input_files(audit, folder: Path) -> dict:
     return sources
 
 
-def export_run(audit, folder: Path, copy_inputs: bool | None = None) -> list[Path]:
-    """Write the reproducibility files, the safe pipeline script and the model info sheet.
+def export_run(audit, folder: Path, copy_inputs: bool | None = None, relative: bool = True,
+               summary: bool = True) -> list[Path]:
+    """Write report.html, the reproducibility files, the safe pipeline script and the model info sheet.
 
     With `copy_inputs`, the input files are copied into the export folder first, so the
-    folder alone reproduces the audit.
+    folder alone reproduces the audit. With `relative=False` the scripts name the input files by
+    their absolute paths, which is what a zip needs when the inputs are not inside it.
     """
     from leakdeflator.io.templates import model_info_sheet, safe_pipeline_script
 
@@ -249,12 +251,13 @@ def export_run(audit, folder: Path, copy_inputs: bool | None = None) -> list[Pat
     lines += ["", "pip freeze:", pip_freeze()]
     environment_path.write_text("\n".join(lines), encoding="utf-8")
 
-    script_path.write_text(reproduce_script(audit, folder, sources), encoding="utf-8")
+    script_folder = folder if relative or copy_inputs else None
+    script_path.write_text(reproduce_script(audit, script_folder, sources), encoding="utf-8")
     fixed_split_frame(audit).to_csv(split_path, index=False)
 
     pipeline_path = folder / "safe_pipeline.py"
     sheet_path = folder / "model_info_sheet.md"
-    pipeline_path.write_text(safe_pipeline_script(audit, folder, sources), encoding="utf-8")
+    pipeline_path.write_text(safe_pipeline_script(audit, script_folder, sources), encoding="utf-8")
     sheet_path.write_text(model_info_sheet(audit), encoding="utf-8")
     positions, removed = replay(audit)
     cleaned_path, removed_path = folder / "cleaned_data.csv", folder / "removed_rows.csv"
@@ -264,4 +267,41 @@ def export_run(audit, folder: Path, copy_inputs: bool | None = None) -> list[Pat
              removed_path]
     if review is not None:
         paths += write_reviewer_report(audit, folder, copied=copy_inputs)
+    if summary:
+        from leakdeflator.io.summary import write_summary
+
+        names = {p.name for p in paths} | ({"inputs"} if (folder / "inputs").is_dir() else set())
+        paths.insert(0, write_summary(audit, folder / "report.html", names))
     return paths
+
+
+def export_zip(audit, zip_path: Path, copy_inputs: bool | None = None) -> Path:
+    """Write the whole export as one zip file.
+
+    Inside the zip, report.html sits at the top, where it is the first thing anyone sees, and
+    every other file is in files/. The zip is built in a temporary folder and moved into place
+    at the end, so a failed export never leaves half a zip behind.
+    """
+    import tempfile
+    import zipfile
+
+    from leakdeflator.io.summary import write_summary
+
+    zip_path = Path(zip_path).resolve()
+    if zip_path.suffix.lower() != ".zip":
+        zip_path = zip_path.with_name(zip_path.name + ".zip")
+    zip_path.parent.mkdir(parents=True, exist_ok=True)
+    top = zip_path.stem
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp) / top
+        files = root / "files"
+        paths = export_run(audit, files, copy_inputs=copy_inputs, relative=False, summary=False)
+        names = {p.name for p in paths} | ({"inputs"} if (files / "inputs").is_dir() else set())
+        write_summary(audit, root / "report.html", names, prefix="files/")
+        partial = Path(tmp) / "export.zip"
+        with zipfile.ZipFile(partial, "w", zipfile.ZIP_DEFLATED) as archive:
+            for path in sorted(root.rglob("*")):
+                if path.is_file():
+                    archive.write(path, path.relative_to(root.parent).as_posix())
+        shutil.move(str(partial), zip_path)
+    return zip_path

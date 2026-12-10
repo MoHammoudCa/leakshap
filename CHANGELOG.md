@@ -3,6 +3,15 @@
 ## [Unreleased]
 
 ### Changed
+- **Export the report** in the window now saves one zip file instead of writing eight or more loose files into
+  a folder. Inside the zip, `report.html` is on top and everything else is in `files/`.
+- Every export now has `report.html`, a plain-language report: the answer in a sentence, the score before and
+  after the fixes, what to report, each leak explained for someone who has never heard of it, what each leak
+  cost, the checks that found nothing, and a table of the other files saying when each is needed. Warnings
+  that change how far the numbers can be trusted are shown near the top; settings and interval notes sit in a
+  collapsed technical section. Until now an own-work audit exported no readable report at all.
+- `Audit.export()` and `--out` write a zip when the path ends in `.zip`. In a zip without the input files,
+  `reproduce.py` and `safe_pipeline.py` name the inputs by their absolute paths.
 - The repository moved to https://github.com/leakdeflator/leakdeflator (10 December 2026); the old address
   redirects. To update a clone: `git remote set-url origin https://github.com/leakdeflator/leakdeflator.git`.
   The citation file, the package metadata (now with the issue tracker), the README and the user guide use the

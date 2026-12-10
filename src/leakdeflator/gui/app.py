@@ -655,11 +655,12 @@ class App(tk.Tk):
         self.sensitivity_button.pack(fill="x", pady=(12, 0))
         self.copy_inputs_box = CheckBox(body, "Include the input files", self.copy_inputs)
         self.copy_inputs_box.pack(anchor="w", pady=(16, 0))
-        self._text(body, "A copy of them goes into the report folder.", "LDCaption", theme.HINT,
+        self._text(body, "A copy of them goes into the zip.", "LDCaption", theme.HINT,
                    wraplength=RAIL - 48).pack(anchor="w", pady=(2, 0))
         self._rule(body, pady=14)
-        self._text(body, "The report holds every number here, the cleaned data and a script that reproduces the "
-                         "audit.", "LDSmall", theme.HINT, wraplength=RAIL - 48).pack(anchor="w")
+        self._text(body, "Saves one zip file. Inside, report.html explains the result; the cleaned data and a "
+                         "script that reproduces the audit are in its files folder.", "LDSmall", theme.HINT,
+                   wraplength=RAIL - 48).pack(anchor="w")
         self.restart_button = PillButton(body, "Start another audit", self._restart, height=46)
         self.restart_button.pack(fill="x", pady=(14, 0))
 
@@ -1111,20 +1112,27 @@ class App(tk.Tk):
     def _export(self) -> None:
         if self.result is None:
             return
-        folder = filedialog.askdirectory(title="Choose a folder for the report")
-        if folder:
-            self.export_to(folder)
+        target = filedialog.asksaveasfilename(title="Save the report", defaultextension=".zip",
+                                              initialfile=ctl.export_name(self.audit),
+                                              filetypes=[("Zip file", "*.zip")])
+        if target:
+            if not target.lower().endswith(".zip"):
+                target += ".zip"
+            self.export_to(target)
 
-    def export_to(self, folder) -> None:
+    def export_to(self, target) -> None:
+        """Write the report to `target`: one zip file if it ends in .zip, a folder otherwise."""
         audit, copy_inputs = self.audit, self.copy_inputs.get()
-        self._start("Writing the report…", lambda cancel, progress: audit.export(folder, copy_inputs=copy_inputs),
+        self._start("Writing the report…", lambda cancel, progress: audit.export(target, copy_inputs=copy_inputs),
                     self._exported, cancellable=False)
 
     def _exported(self, paths) -> None:
-        names = "\n".join(f"  {p.name}" for p in paths)
-        self.status.set(f"Report saved to {paths[0].parent}" if paths else "Nothing was written.")
-        if paths:
-            messagebox.showinfo("Report saved", f"Saved in {paths[0].parent}:\n{names}", parent=self)
+        if not paths:
+            self.status.set("Nothing was written.")
+            return
+        title, message = ctl.exported_message(paths)
+        self.status.set(title)
+        messagebox.showinfo(title, message, parent=self)
 
     # ------------------------------------------------------- background tasks
     def _start(self, message, work, on_done, cancellable: bool) -> None:
