@@ -1,0 +1,13 @@
+dataset,seed,flagged_columns_dropped,fired_in_comparison,fired,metric,inflation,ci_low,ci_high
+breast_cancer,0,False,"{""findings"": [""target_proxy""]}",target_proxy (5 columns),roc_auc,0.0,0.0,0.0
+breast_cancer,0,True,"{""findings"": [""target_proxy""]}",target_proxy (5 columns),roc_auc,0.008051529790660261,0.0008051529790660261,0.018786902844873832
+breast_cancer,1,False,"{""findings"": [""target_proxy""]}",target_proxy (5 columns),roc_auc,0.0,0.0,0.0
+breast_cancer,1,True,"{""findings"": [""target_proxy""]}",target_proxy (5 columns),roc_auc,-0.0018181818181818299,-0.00841477272727268,0.0031818181818181746
+breast_cancer,2,False,"{""findings"": [""target_proxy""]}",target_proxy (7 columns),roc_auc,0.0,0.0,0.0
+breast_cancer,2,True,"{""findings"": [""target_proxy""]}",target_proxy (7 columns),roc_auc,0.0024461839530331986,-0.0022015655577298787,0.009295499021526488
+har,0,False,"{""findings"": [""target_proxy""]}",target_proxy (2 columns),roc_auc,0.0,0.0,0.0
+har,0,True,"{""findings"": [""target_proxy""]}",target_proxy (2 columns),roc_auc,0.00024437927663745196,-0.0056650246305418595,0.005456349206349187
+har,2,False,"{""findings"": [""target_proxy""]}",target_proxy (3 columns),roc_auc,0.0,0.0,0.0
+har,2,True,"{""findings"": [""target_proxy""]}",target_proxy (3 columns),roc_auc,-0.0034188034188034067,-0.03523366772693903,0.02044334975369455
+abalone,2,False,"{""findings"": [""near_duplicates""]}",near_duplicates (1 rows),r2,0.018769552384999444,0.0,0.0669704990777645
+abalone,2,True,"{""findings"": [""near_duplicates""]}",near_duplicates (1 rows),r2,0.018769552384999444,0.0,0.0669704990777645
