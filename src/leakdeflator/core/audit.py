@@ -892,19 +892,26 @@ class Audit:
         return self.sensitivity
 
     def export(self, folder, copy_inputs: bool | None = None) -> list[Path]:
-        """Write report.json, environment.txt, reproduce.py, fixed_split.csv, safe_pipeline.py, model_info_sheet.md,
-        cleaned_data.csv (the data without the rows the fixes remove) and removed_rows.csv (those rows and why).
+        """Write report.html, report.json, environment.txt, reproduce.py, fixed_split.csv, safe_pipeline.py,
+        model_info_sheet.md, cleaned_data.csv (the data without the rows the fixes remove) and
+        removed_rows.csv (those rows and why).
 
         The scripts find the input files relative to `folder`, so the export still works after
         the data and the folder are moved together. With `copy_inputs`, the input files are
         copied into `folder/inputs` (each copy checked against its SHA-256), so the folder alone
         reproduces the audit; by default reviews copy them and own-work audits do not. A review
-        also writes reviewer_report.md and reviewer_report.html.
+        also writes reviewer_report.md and reviewer_report.html. report.html explains the result in
+        plain words and is the file to open first.
+
+        If `folder` ends in .zip, everything is written into that one zip file instead: report.html
+        at the top and the other files in files/. The list then holds only the zip.
         """
-        from leakdeflator.io.repro import export_run
+        from leakdeflator.io.repro import export_run, export_zip
 
         if self.result is None:
             raise InputError("Run quantify() before exporting.")
+        if str(folder).lower().endswith(".zip"):
+            return [export_zip(self, Path(folder), copy_inputs=copy_inputs)]
         return export_run(self, Path(folder), copy_inputs=copy_inputs)
 
 

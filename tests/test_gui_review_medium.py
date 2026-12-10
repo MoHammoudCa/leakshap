@@ -31,7 +31,7 @@ from leakdeflator import Audit  # noqa: E402
 from leakdeflator.core.errors import AuditCancelled  # noqa: E402
 from leakdeflator.gui import controller as ctl  # noqa: E402
 from leakdeflator.gui import theme  # noqa: E402
-from leakdeflator.gui.widgets import CheckBox, Link, PillButton  # noqa: E402
+from leakdeflator.gui.widgets import CheckBox, PillButton  # noqa: E402
 
 
 def measure(app, n_boot="50"):
@@ -301,7 +301,7 @@ def test_u21_a_lowering_share_is_grey_not_the_accent():
 
 
 # ------------------------------------------------------------------------------------------ U25. keyboard
-def test_u25_tick_boxes_and_links_show_keyboard_focus(app):
+def test_u25_tick_boxes_show_keyboard_focus(app):
     holder = tk.Toplevel(app)
     box = CheckBox(holder, "a column", tk.BooleanVar(value=False))
     box.pack()
@@ -311,8 +311,7 @@ def test_u25_tick_boxes_and_links_show_keyboard_focus(app):
     assert box.find_withtag("focus")
     box.event_generate("<Return>")
     assert box.variable.get() is True
-    link = app.advanced_link
-    assert isinstance(link, Link) and int(float(str(link.cget("highlightthickness")))) >= 2
+    assert isinstance(app.advanced_button, PillButton) and int(app.advanced_button.cget("takefocus")) == 1
 
 
 def test_u25_keys_run_the_main_button_cancel_and_open_steps(app, tmp_path):

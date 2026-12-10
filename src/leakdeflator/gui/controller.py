@@ -765,3 +765,24 @@ def sensitivity_text(sensitivity) -> str:
         lines.append("Every feature was kept, so only imputation and scaling differ.")
     lines.append("This is a sensitivity check with LeakDeflator's own model, not a detection of the original pipeline.")
     return "\n".join(lines)
+
+
+def export_name(audit: Audit) -> str:
+    """The file name the save dialog suggests: "LeakDeflator report parkinsons_updrs 2026-12-10.zip"."""
+    from datetime import date
+
+    data = audit.sources.get("data") if audit is not None else None
+    stem = Path(data).stem if isinstance(data, str) else ""
+    stem = "".join(c if c.isalnum() or c in "-_" else "_" for c in stem)[:40]
+    return " ".join(part for part in ("LeakDeflator report", stem, date.today().isoformat()) if part) + ".zip"
+
+
+def exported_message(paths) -> tuple[str, str]:
+    """The title and text of the message shown once the report is written."""
+    first = Path(paths[0])
+    if first.suffix == ".zip":
+        return ("Report saved", f"Saved {first.name} in {first.parent}.\n\nUnzip it and open report.html first: it "
+                "explains the result in plain words. The other files are in the files folder, and the report "
+                "says what each one is for.")
+    return ("Report saved", f"Saved in {first.parent}.\n\nOpen report.html first: it explains the result in "
+            "plain words and says what each of the other files is for.")

@@ -80,7 +80,7 @@ def test_export_and_reproduce(tmp_path):
     audit.preprocessing_sensitivity(n_boot=50)
     out = case / "out"
     paths = audit.export(out)
-    assert {p.name for p in paths} == {"report.json", "environment.txt", "reproduce.py", "fixed_split.csv",
+    assert {p.name for p in paths} == {"report.html", "report.json", "environment.txt", "reproduce.py", "fixed_split.csv",
                                        "safe_pipeline.py", "model_info_sheet.md",
                                        "cleaned_data.csv", "removed_rows.csv"}
     safe = subprocess.run([sys.executable, str(out / "safe_pipeline.py")], capture_output=True, text=True, timeout=300)

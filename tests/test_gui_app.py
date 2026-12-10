@@ -81,6 +81,13 @@ def test_window_runs_a_full_audit(app, tmp_path, monkeypatch):
     report = json.loads((out / "report.json").read_text())
     assert report["results"]["scores"]["corrected"] == pytest.approx(app.result.corrected)
 
+    zipped = tmp_path / "report.zip"                       # what the Export button now saves
+    app.export_to(zipped)
+    wait(app)
+    import zipfile
+    names = zipfile.ZipFile(zipped).namelist()
+    assert "report/report.html" in names and "report/files/report.json" in names
+
 
 def test_window_reviews_someone_elses_files(app, tmp_path, monkeypatch):
     import pandas as pd
