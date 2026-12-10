@@ -78,14 +78,9 @@ def _make_fonts(root, family: str) -> None:
     root.tk.call("font", action, "LDLink", "-family", family, "-size", -13, "-underline", 1)
 
 
-# On macOS the plain look keeps the system's own theme (aqua). Switching it to "clam" there made Tk's
-# `update()` never return in CI (10 December 2026); the boxes then look like the system's, which is fine.
-MACOS = sys.platform == "darwin"
-
-
 def _plain(style: ttk.Style) -> None:
     """A built-in theme for the boxes, on a computer without sv-ttk."""
-    if not MACOS and "clam" in style.theme_names():
+    if "clam" in style.theme_names():
         style.theme_use("clam")
     style.configure(".", foreground=INK, font="LDBody", bordercolor=LINE, lightcolor=PANEL, darkcolor=PANEL,
                     troughcolor=TRACK, focuscolor=ACCENT)
@@ -139,6 +134,11 @@ def apply(root) -> str:
             font.configure(family=family, weight=weight)
         look = "sun-valley"
     else:
+        # Tk 8.6 on macOS binds the root's class so that each theme change re-sets the font chooser's style
+        # layout, which is itself a theme change: an endless stream of events, and `update()` never returns
+        # (found by the macOS CI job, 10 December 2026). The window has no font chooser, so the binding goes,
+        # as it does above for the Sun Valley theme.
+        root.unbind_class(root.winfo_class(), "<<ThemeChanged>>")
         _plain(style)
         look = "plain"
     _our_styles(style)

@@ -14,6 +14,17 @@ import _tkinter
 faulthandler.dump_traceback_later(90, exit=True)
 
 
+def bare_binding() -> None:
+    """What a fresh Tk binds on its main window's class for theme changes (the suspected loop)."""
+    import tkinter
+
+    root = tkinter.Tk()
+    root.withdraw()
+    print("binding of <<ThemeChanged>> on", root.winfo_class(), "before LeakDeflator's theme:",
+          repr(root.bind_class(root.winfo_class(), "<<ThemeChanged>>")), flush=True)
+    root.destroy()
+
+
 def run(without_theme: bool) -> None:
     saved = sys.modules.get("sv_ttk")
     if without_theme:
@@ -57,6 +68,7 @@ def run(without_theme: bool) -> None:
             sys.modules["sv_ttk"] = saved
 
 
+bare_binding()
 run(without_theme=False)
 run(without_theme=True)
 faulthandler.cancel_dump_traceback_later()

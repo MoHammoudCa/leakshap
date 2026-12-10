@@ -44,18 +44,23 @@ def test_without_it_the_window_falls_back_to_a_built_in_theme(root, no_sun_valle
     assert ttk.Style(root).theme_use() in ttk.Style(root).theme_names()
 
 
-def test_on_macos_the_plain_look_keeps_the_system_theme(root, no_sun_valley, monkeypatch):
-    """Switching macOS's own theme to "clam" made Tk's update() hang there; the plain look keeps it."""
-    before = ttk.Style(root).theme_use()
-    monkeypatch.setattr(theme, "MACOS", True)
-    assert theme.apply(root) == "plain"
-    assert ttk.Style(root).theme_use() == before
-
-
-def test_elsewhere_the_plain_look_uses_clam(root, no_sun_valley, monkeypatch):
-    monkeypatch.setattr(theme, "MACOS", False)
+def test_the_plain_look_uses_clam(root, no_sun_valley):
     theme.apply(root)
     assert ttk.Style(root).theme_use() == "clam"
+
+
+@pytest.mark.parametrize("with_library", [True, False])
+def test_neither_look_keeps_a_theme_change_handler_on_the_window(root, monkeypatch, with_library):
+    """Tk 8.6 on macOS binds the root's class so that every theme change re-sets the font chooser's layout, a
+    theme change itself: with that binding left in, the plain look's `update()` never returned there."""
+    if with_library:
+        pytest.importorskip("sv_ttk")
+    else:
+        monkeypatch.setitem(sys.modules, "sv_ttk", None)
+    root.tk.eval("ttk::style layout LoopFrame [ttk::style layout TFrame]")
+    root.tk.eval("bind [winfo class .] <<ThemeChanged>> {+ttk::style layout LoopFrame [ttk::style layout LoopFrame]}")
+    theme.apply(root)
+    assert root.bind_class(root.winfo_class(), "<<ThemeChanged>>") == ""
 
 
 @pytest.mark.parametrize("with_library", [True, False])
