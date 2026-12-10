@@ -78,9 +78,15 @@ def _make_fonts(root, family: str) -> None:
     root.tk.call("font", action, "LDLink", "-family", family, "-size", -13, "-underline", 1)
 
 
+# On macOS the plain look keeps the system's own theme (aqua). Switching it to "clam" there made Tk's
+# `update()` never return in CI (10 December 2026); the boxes then look like the system's, which is fine.
+MACOS = sys.platform == "darwin"
+
+
 def _plain(style: ttk.Style) -> None:
     """A built-in theme for the boxes, on a computer without sv-ttk."""
-    style.theme_use("clam" if "clam" in style.theme_names() else style.theme_use())
+    if not MACOS and "clam" in style.theme_names():
+        style.theme_use("clam")
     style.configure(".", foreground=INK, font="LDBody", bordercolor=LINE, lightcolor=PANEL, darkcolor=PANEL,
                     troughcolor=TRACK, focuscolor=ACCENT)
     for name in ("TEntry", "TCombobox", "TSpinbox"):

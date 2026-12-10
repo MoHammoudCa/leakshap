@@ -44,6 +44,20 @@ def test_without_it_the_window_falls_back_to_a_built_in_theme(root, no_sun_valle
     assert ttk.Style(root).theme_use() in ttk.Style(root).theme_names()
 
 
+def test_on_macos_the_plain_look_keeps_the_system_theme(root, no_sun_valley, monkeypatch):
+    """Switching macOS's own theme to "clam" made Tk's update() hang there; the plain look keeps it."""
+    before = ttk.Style(root).theme_use()
+    monkeypatch.setattr(theme, "MACOS", True)
+    assert theme.apply(root) == "plain"
+    assert ttk.Style(root).theme_use() == before
+
+
+def test_elsewhere_the_plain_look_uses_clam(root, no_sun_valley, monkeypatch):
+    monkeypatch.setattr(theme, "MACOS", False)
+    theme.apply(root)
+    assert ttk.Style(root).theme_use() == "clam"
+
+
 @pytest.mark.parametrize("with_library", [True, False])
 def test_both_looks_have_the_same_fonts_and_page_colour(root, monkeypatch, with_library):
     if with_library:

@@ -138,6 +138,8 @@
   and tests Python 3.10, 3.12 and 3.13.
 
 ### Fixed
+- On macOS without `sv-ttk`, the window keeps the system's own look for its boxes instead of switching to
+  Tk's "clam" theme. The switch made the window stop responding there (found by the macOS CI job).
 - On macOS the window could stop responding while it was hidden: a scrolling column asked whether its
   scroll bar was on screen to know whether it was packed, so it packed the bar again on every layout pass, and
   each pack started another pass. It now asks whether the bar is packed. Found by the new macOS CI job.
