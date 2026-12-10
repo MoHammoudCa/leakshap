@@ -75,8 +75,6 @@ def _make_fonts(root, family: str) -> None:
     for name, (size, weight) in FONTS.items():
         action = "configure" if name in existing else "create"
         root.tk.call("font", action, name, "-family", family, "-size", -size, "-weight", weight)
-    action = "configure" if "LDLink" in existing else "create"
-    root.tk.call("font", action, "LDLink", "-family", family, "-size", -13, "-underline", 1)
 
 
 def _plain(style: ttk.Style) -> None:

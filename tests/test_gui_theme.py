@@ -52,7 +52,7 @@ def test_both_looks_have_the_same_fonts_and_page_colour(root, monkeypatch, with_
         monkeypatch.setitem(sys.modules, "sv_ttk", None)
     theme.apply(root)
     names = set(tkfont.names(root))
-    assert set(theme.FONTS) | {"LDLink"} <= names
+    assert set(theme.FONTS) <= names and "LDLink" not in names
     style = ttk.Style(root)
     assert style.lookup("TFrame", "background") == theme.BACKGROUND
     assert style.lookup("TLabel", "background") == theme.BACKGROUND

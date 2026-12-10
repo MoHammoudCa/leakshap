@@ -19,7 +19,7 @@ from types import SimpleNamespace
 from leakdeflator.core.errors import AuditCancelled, InputError, LeakDeflatorError
 from leakdeflator.gui import controller as ctl
 from leakdeflator.gui import theme
-from leakdeflator.gui.widgets import (Bar, CheckBox, Link, Mark, Panel, PillButton, ScrollFrame, SideSteps, Tag,
+from leakdeflator.gui.widgets import (Bar, CheckBox, Mark, Panel, PillButton, ScrollFrame, SideSteps, Tag,
                                       TickList, pixels)
 
 DATA_TYPES = [("Data files", "*.csv *.tsv *.txt *.data *.dat *.xlsx *.xls *.parquet"), ("All files", "*.*")]
@@ -314,15 +314,16 @@ class App(tk.Tk):
         hint.pack(anchor="w", pady=(8, 0))
         self._text(hint, "The second box says which rows belong together, such as one patient.", "LDSmall",
                    theme.HINT).pack(side="left")
-        self.suggest_button = Link(hint, "Suggest it for me", self._suggest_groups)
-        self.suggest_button.pack(side="left", padx=(6, 0))
+        self.suggest_button = PillButton(hint, "Suggest it for me", self._suggest_groups, height=30, pad=12,
+                                         font="LDSmall")
+        self.suggest_button.pack(side="left", padx=(8, 0))
         self.suggest_label = self._text(answer, "", "LDSmall", theme.HINT)
         self.suggest_label.pack(anchor="w")
 
         # -- the rarer things, each behind a button
         more = tk.Frame(main, background=theme.BACKGROUND)
         more.pack(fill="x", padx=(46, 0))
-        more.columnconfigure(0, weight=1)           # rows: buttons, review, extra files, the link, its options
+        more.columnconfigure(0, weight=1)           # rows: buttons, review, extra files, the advanced button, its options
         buttons = tk.Frame(more, background=theme.BACKGROUND)
         buttons.grid(row=0, column=0, sticky="w")
         self.review_button = PillButton(buttons, "I am reviewing someone else's result", self._toggle_review,
@@ -331,8 +332,9 @@ class App(tk.Tk):
         self.extras_button = PillButton(buttons, "Add predictions or the script", self._toggle_extras,
                                         kind="toggle", height=42)
         self.extras_button.pack(side="left")
-        self.advanced_link = Link(more, "Advanced options", self.toggle_advanced)
-        self.advanced_link.grid(row=3, column=0, sticky="w", pady=(12, 0))
+        self.advanced_button = PillButton(more, "Advanced options", self.toggle_advanced, kind="toggle",
+                                          height=42)             # on its own line: three do not fit side by side
+        self.advanced_button.grid(row=3, column=0, sticky="w", pady=(12, 0))
 
         self.reported_row = tk.Frame(more, background=theme.BACKGROUND)      # shown in a review only
         self._text(self.reported_row, "Reported score", "LDStrong").pack(side="left")
@@ -504,8 +506,9 @@ class App(tk.Tk):
     def toggle_advanced(self) -> None:
         """Show or fold the options that are rarely changed."""
         self.advanced_open = not self.advanced_open
+        self.advanced_button.configure(selected=self.advanced_open)
         if self.advanced_open:
-            self.advanced_body.grid(row=4, column=0, sticky="ew", pady=(4, 20))
+            self.advanced_body.grid(row=4, column=0, sticky="ew", pady=(16, 20))
         else:
             self.advanced_body.grid_remove()
 
@@ -542,7 +545,7 @@ class App(tk.Tk):
         self.proxy_vars = {}
         self.finding_cards = {}                  # leak -> its panel, what it shows and its tick boxes
         self.clean_names, self.skipped_names, self.script_lines = [], [], []
-        self.check_details = self.details_link = self.script_panel = self.warnings_panel = None
+        self.check_details = self.details_button = self.script_panel = self.warnings_panel = None
         head, lead = self.page_titles["findings"]
         head.configure(text=PAGE_TITLES["findings"][0])
         lead.configure(text=PAGE_TITLES["findings"][1])
@@ -590,8 +593,9 @@ class App(tk.Tk):
             words.grid(row=row + 1, column=0, sticky="w", pady=(4, 0))
             self._wrap(words, column)
         if clean or skipped:
-            self.details_link = Link(column, "What each check said", self._toggle_details)
-            self.details_link.grid(row=row + 2, column=0, sticky="w", pady=(8, 0))
+            self.details_button = PillButton(column, "What each check said", self._toggle_details, kind="toggle",
+                                             height=36, pad=14)
+            self.details_button.grid(row=row + 2, column=0, sticky="w", pady=(10, 0))
             self.check_details = Panel(column, padding=18)
             for name, message in clean + skipped:
                 self._text(self.check_details.body, name, "LDStrong").pack(anchor="w")
@@ -602,11 +606,13 @@ class App(tk.Tk):
 
     def _toggle_details(self) -> None:
         """Show or fold what each clean or skipped check said."""
-        if self.check_details.winfo_manager():
-            self.check_details.grid_remove()
-        else:
-            self.check_details.grid(row=self.details_link.grid_info()["row"] + 1, column=0, sticky="ew",
+        show = not self.check_details.winfo_manager()
+        self.details_button.configure(selected=show)
+        if show:
+            self.check_details.grid(row=self.details_button.grid_info()["row"] + 1, column=0, sticky="ew",
                                     pady=(10, 0))
+        else:
+            self.check_details.grid_remove()
 
     def _finding_card(self, parent, info, columns, stand_in: bool):
         """The panel of one leak: its name, what was seen, how much, and the columns that need the user's word."""
@@ -704,13 +710,14 @@ class App(tk.Tk):
         self.sensitivity_button.pack(fill="x", pady=(12, 0))
         self.copy_inputs_box = CheckBox(body, "Include the input files", self.copy_inputs)
         self.copy_inputs_box.pack(anchor="w", pady=(16, 0))
-        self._text(body, "A copy of them goes into the report folder.", "LDCaption", theme.HINT,
+        self._text(body, "A copy of them goes into the zip.", "LDCaption", theme.HINT,
                    wraplength=RAIL - 48).pack(anchor="w", pady=(2, 0))
         self._rule(body, pady=14)
-        self._text(body, "The report holds every number here, the cleaned data and a script that reproduces the "
-                         "audit.", "LDSmall", theme.HINT, wraplength=RAIL - 48).pack(anchor="w")
-        self.restart_link = Link(body, "Start another audit", self._restart)
-        self.restart_link.pack(anchor="w", pady=(12, 0))
+        self._text(body, "Saves one zip file. Inside, report.html explains the result; the cleaned data and a "
+                         "script that reproduces the audit are in its files folder.", "LDSmall", theme.HINT,
+                   wraplength=RAIL - 48).pack(anchor="w")
+        self.restart_button = PillButton(body, "Start another audit", self._restart, height=46)
+        self.restart_button.pack(fill="x", pady=(14, 0))
 
         PillButton(self.backs["results"], "Back to what we find", lambda: self.show_step("findings")).pack(
             side="left", padx=(0, 14))
@@ -723,7 +730,7 @@ class App(tk.Tk):
         self.script_result_lines = []
         self.verdict_panel = self.proxy_panel = self.script_result_panel = self.notes_panel = None
         self.key_panel = None
-        self.sensitivity_panel = self.summary_panel = self.summary_link = self.summary = None
+        self.sensitivity_panel = self.summary_panel = self.summary_button = self.summary = None
         self._summary_text = ""
         self.sensitivity_text.set("")
         head, lead = self.page_titles["results"]
@@ -849,8 +856,9 @@ class App(tk.Tk):
         said.pack(anchor="w")
         self._wrap(said, self.sensitivity_panel.body)
 
-        self.summary_link = Link(column, "Show the summary as plain text", self._toggle_summary)
-        self.summary_link.grid(row=7, column=0, sticky="w", pady=(0, 10))
+        self.summary_button = PillButton(column, "Show the summary as plain text", self._toggle_summary,
+                                         kind="toggle", height=36, pad=14)
+        self.summary_button.grid(row=7, column=0, sticky="w", pady=(0, 10))
         self.summary_panel = Panel(column, padding=18)
         self.summary = tk.Text(self.summary_panel.body, height=6, wrap="word", relief="flat", borderwidth=0,
                                highlightthickness=0, font="LDSmall", background=theme.PANEL,
@@ -879,10 +887,10 @@ class App(tk.Tk):
         """Show or fold the summary as text that can be selected."""
         if self.summary_panel.winfo_manager():
             self.summary_panel.grid_remove()
-            self.summary_link.configure(text="Show the summary as plain text")
+            self.summary_button.configure(text="Show the summary as plain text", selected=False)
         else:
             self.summary_panel.grid(row=8, column=0, sticky="ew", pady=(0, 16))
-            self.summary_link.configure(text="Hide the plain-text summary")
+            self.summary_button.configure(text="Hide the plain-text summary", selected=True)
 
     def _make_footer(self) -> None:
         """The foot of the window: the way back, what is happening, and the step's main button."""
@@ -1231,20 +1239,27 @@ class App(tk.Tk):
     def _export(self) -> None:
         if self.result is None:
             return
-        folder = filedialog.askdirectory(title="Choose a folder for the report")
-        if folder:
-            self.export_to(folder)
+        target = filedialog.asksaveasfilename(title="Save the report", defaultextension=".zip",
+                                              initialfile=ctl.export_name(self.audit),
+                                              filetypes=[("Zip file", "*.zip")])
+        if target:
+            if not target.lower().endswith(".zip"):
+                target += ".zip"
+            self.export_to(target)
 
-    def export_to(self, folder) -> None:
+    def export_to(self, target) -> None:
+        """Write the report to `target`: one zip file if it ends in .zip, a folder otherwise."""
         audit, copy_inputs = self.audit, self.copy_inputs.get()
-        self._start("Writing the report…", lambda cancel, progress: audit.export(folder, copy_inputs=copy_inputs),
+        self._start("Writing the report…", lambda cancel, progress: audit.export(target, copy_inputs=copy_inputs),
                     self._exported, cancellable=False)
 
     def _exported(self, paths) -> None:
-        names = "\n".join(f"  {p.name}" for p in paths)
-        self.status.set(f"Report saved to {paths[0].parent}" if paths else "Nothing was written.")
-        if paths:
-            messagebox.showinfo("Report saved", f"Saved in {paths[0].parent}:\n{names}", parent=self)
+        if not paths:
+            self.status.set("Nothing was written.")
+            return
+        title, message = ctl.exported_message(paths)
+        self.status.set(title)
+        messagebox.showinfo(title, message, parent=self)
 
     # ------------------------------------------------------- background tasks
     def _start(self, message, work, on_done, cancellable: bool) -> None:
@@ -1331,7 +1346,7 @@ class App(tk.Tk):
 
     def _set_controls(self, state: str) -> None:
         for button in (self.detect_button, self.quantify_button, self.export_button, self.copy_button,
-                       self.sensitivity_button, self.suggest_button, self.restart_link):
+                       self.sensitivity_button, self.suggest_button, self.restart_button):
             button.configure(state=state)
         if state == "normal" and (self.result is None or self.result.mode != "retrain"):
             self.sensitivity_button.configure(state="disabled")

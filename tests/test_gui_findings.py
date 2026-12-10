@@ -56,11 +56,11 @@ def test_checks_that_found_nothing_are_named_not_listed(app, tmp_path):
     assert "Near-duplicates" in app.clean_names and "Group leakage" not in app.clean_names
     assert app.skipped_names == []                            # every check that applies could be run
     assert not app.check_details.winfo_manager()              # what each check said is folded away
-    app.details_link.invoke()
+    app.details_button.invoke()
     assert app.check_details.winfo_manager()
     said = "\n".join(text_of(w) for w in app.check_details.body.winfo_children())
     assert "No test row is a near copy of a training row." in said
-    app.details_link.invoke()
+    app.details_button.invoke()
     assert not app.check_details.winfo_manager()
 
 

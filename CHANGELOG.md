@@ -21,6 +21,15 @@
     skill) are shown in a box right under the three numbers;
   - the window opens no larger than the screen (on a 1366x768 laptop, 1180x668), and the answer's number moves
     under its words instead of being cut off at the smallest size.
+- **Export the report** in the window now saves one zip file instead of writing eight or more loose files into
+  a folder. Inside the zip, `report.html` is on top and everything else is in `files/`.
+- Every export now has `report.html`, a plain-language report: the answer in a sentence, the score before and
+  after the fixes, what to report, each leak explained for someone who has never heard of it, what each leak
+  cost, the checks that found nothing, and a table of the other files saying when each is needed. Warnings
+  that change how far the numbers can be trusted are shown near the top; settings and interval notes sit in a
+  collapsed technical section. Until now an own-work audit exported no readable report at all.
+- `Audit.export()` and `--out` write a zip when the path ends in `.zip`. In a zip without the input files,
+  `reproduce.py` and `safe_pipeline.py` name the inputs by their absolute paths.
 - The repository moved to https://github.com/leakdeflator/leakdeflator (10 December 2026); the old address
   redirects. To update a clone: `git remote set-url origin https://github.com/leakdeflator/leakdeflator.git`.
   The citation file, the package metadata (now with the issue tracker), the README and the user guide use the
@@ -31,6 +40,9 @@
   is stopped after 30 minutes.
 - The user guide explains how the near-copy and hidden-group checks decide, what can be set by hand, and when
   they fail.
+- Everything that can be clicked in the desktop window is a button. "Advanced options", "Suggest it for me",
+  "What each check said", "Show the summary as plain text" and "Start another audit" were underlined links.
+  The three that fold something open stay filled while it is open.
 - The desktop window has a new design. The three steps (set up, what we find, the answer) are down a side
   bar, with a tick on finished ones and a short note of what each holds.
   - Set up asks three plain questions (where the data is, how it was split, which column the model
