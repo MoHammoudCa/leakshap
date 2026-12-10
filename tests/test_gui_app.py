@@ -14,6 +14,7 @@ from gui_support import import_tkinter, start_window
 import_tkinter(module_level=True)   # skip (or fail, when required) without Tkinter
 
 from test_gui_controller import _write_case  # noqa: E402
+from leakdeflator.gui import controller as ctl  # noqa: E402
 
 
 @pytest.fixture
@@ -120,7 +121,8 @@ def test_window_reviews_someone_elses_files(app, tmp_path, monkeypatch):
     wait(app)
     assert app.errors == []
     assert app.verdict_text.get().startswith("The reported roc_auc 0.71")
-    assert app.estimand_text.get().startswith("Estimand: reviewer-filter")
+    assert app.estimand_text.get().startswith("Their own predictions")
+    assert ctl.estimand_detail(app.result).startswith("Estimand: reviewer-filter")
     assert dict(app.facts)["Reported (paper)"] == "0.71 (roc_auc)"
     (bar,) = app.share_bars                                 # one leak: nothing to compare "alone" with "last"
     assert bar.name == "Exact duplicates" and bar.part == 1.0 and bar.note.startswith("The only leak")

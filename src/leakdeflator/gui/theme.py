@@ -7,6 +7,7 @@ window looks nearly the same either way, and the layout code never asks which on
 """
 from __future__ import annotations
 
+import os
 import sys
 from tkinter import font as tkfont
 from tkinter import ttk
@@ -27,6 +28,7 @@ INFLATION = "#b4321f"         # the number leakage added, and the bar of the lar
 INFLATION_SOFT = "#d9765f"    # the bars of the other leaks
 FOUND_FILL, FOUND_TEXT = "#fbe3de", "#8f2716"
 CHECK_FILL, CHECK_TEXT = "#fdf0d5", "#7a4d00"   # a column waiting for the user's call; a warning to read first
+LOWERS = "#8b979e"            # the bar of a fix that raised the score: neither inflation nor the accent
 NOTE_FILL = "#f4f6f7"         # a box inside a panel
 
 # The first family the computer has is used. Tk's own default is hard to read at these sizes.
@@ -40,6 +42,35 @@ FONTS = {"LDCaption": (12, "normal"), "LDKicker": (12, "bold"), "LDSmall": (13, 
          "LDBody": (14, "normal"), "LDStrong": (14, "bold"), "LDLead": (15, "normal"), "LDButton": (15, "bold"),
          "LDQuestion": (18, "bold"), "LDWord": (18, "bold"), "LDCount": (26, "bold"), "LDTitle": (30, "bold"),
          "LDNumber": (34, "bold")}
+# How much larger than at 96 pixels per inch the window is drawn (see `ui_scale`). Set by `apply`.
+SCALE = 1.0
+SCALE_VARIABLE = "LEAKDEFLATOR_UI_SCALE"
+
+
+def ui_scale(root) -> float:
+    """How much to enlarge the window's text and the sizes that hold it.
+
+    Fonts and sizes are set in pixels. Windows draws them at that size even at 150% or 200% scaling, so they
+    look a third to a half smaller there: on Windows the scale is the screen's pixels per inch over 96, never
+    below 1. macOS scales by itself (Tk reports 72 pixels per inch there, which must not shrink the window) and
+    Linux is left at 1. The environment variable LEAKDEFLATOR_UI_SCALE sets the scale by hand.
+    """
+    chosen = os.environ.get(SCALE_VARIABLE, "").strip()
+    if chosen:
+        try:
+            return max(0.5, min(4.0, float(chosen)))
+        except ValueError:
+            pass
+    if sys.platform == "win32":
+        return max(1.0, round(root.winfo_fpixels("1i") / 96, 2))
+    return 1.0
+
+
+def px(size: float) -> int:
+    """A size in pixels at the window's scale."""
+    return int(round(size * SCALE))
+
+
 SUN_VALLEY_FONTS = ("SunValleyCaptionFont", "SunValleyBodyFont", "SunValleyBodyStrongFont",
                     "SunValleyBodyLargeFont", "SunValleySubtitleFont", "SunValleyTitleFont",
                     "SunValleyTitleLargeFont", "SunValleyDisplayFont")
@@ -74,9 +105,9 @@ def _make_fonts(root, family: str) -> None:
     existing = set(tkfont.names(root))
     for name, (size, weight) in FONTS.items():
         action = "configure" if name in existing else "create"
-        root.tk.call("font", action, name, "-family", family, "-size", -size, "-weight", weight)
+        root.tk.call("font", action, name, "-family", family, "-size", -px(size), "-weight", weight)
     action = "configure" if "LDLink" in existing else "create"
-    root.tk.call("font", action, "LDLink", "-family", family, "-size", -13, "-underline", 1)
+    root.tk.call("font", action, "LDLink", "-family", family, "-size", -px(13), "-underline", 1)
 
 
 def _plain(style: ttk.Style) -> None:
@@ -110,7 +141,7 @@ def _our_styles(style: ttk.Style) -> None:
     style.configure("Hint.TLabel", font="LDSmall", foreground=HINT)
     style.configure("TProgressbar", background=ACCENT, troughcolor=TRACK)
     linespace = tkfont.nametofont("LDBody", root=root).metrics("linespace")
-    style.configure("Treeview", rowheight=max(26, linespace + 10))
+    style.configure("Treeview", rowheight=max(px(26), linespace + 10))
 
 
 WHEEL_CLASSES = ("TCombobox", "TSpinbox")
@@ -134,6 +165,8 @@ def keep_the_wheel_for_the_page(root) -> None:
 
 def apply(root) -> str:
     """Give the window its look. Returns "sun-valley" or "plain"."""
+    global SCALE
+    SCALE = ui_scale(root)
     family = font_family(root)
     _make_fonts(root, family)
     style = ttk.Style(root)

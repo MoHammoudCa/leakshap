@@ -64,6 +64,29 @@ METRIC_CHOICES = ["auto", *METRICS]
 REPORTED_METRIC_CHOICES = list(METRICS)
 MODEL_CHOICES = ["boosting", "linear"]
 CI_METHOD_CHOICES = ["bca", "percentile"]
+# What the drop-downs show for each choice; the form keeps the code underneath.
+CHOICE_LABELS = {
+    "metric": {"auto": "Automatic (from the task)", "roc_auc": "ROC AUC", "accuracy": "Accuracy",
+               "balanced_accuracy": "Balanced accuracy", "f1": "F1", "r2": "R²",
+               "mae": "MAE (mean absolute error)", "rmse": "RMSE (root mean squared error)"},
+    "model": {"boosting": "Gradient boosting (default)", "linear": "Linear model"},
+    "ci_method": {"bca": "Bias-corrected, BCa (default)", "percentile": "Percentile"},
+}
+
+
+def choice_label(kind: str, code: str) -> str:
+    """The words a drop-down shows for a code ("" stays "")."""
+    if not code:
+        return ""
+    return CHOICE_LABELS.get(kind, {}).get(code, metric_name(code) if kind == "metric" else code)
+
+
+def choice_code(kind: str, words: str) -> str:
+    """The code behind the words a drop-down shows."""
+    for code, label in CHOICE_LABELS.get(kind, {}).items():
+        if label == words:
+            return code
+    return words
 
 
 def label(leak_type: str) -> str:
@@ -86,14 +109,16 @@ def join_names(names) -> str:
     return ", ".join(names[:-1]) + " and " + names[-1]
 
 
-def initial_size(screen_width: int, screen_height: int) -> tuple[int, int, int, int]:
+def initial_size(screen_width: int, screen_height: int, scale: float = 1.0) -> tuple[int, int, int, int]:
     """The window's first width and height and its smallest ones, kept inside the screen.
 
-    On a 1366x768 laptop the usual 800 pixels would push the step's main button under the task bar.
+    On a 1366x768 laptop the usual 800 pixels would push the step's main button under the task bar. `scale`
+    enlarges the sizes on high-resolution screens (see `theme.ui_scale`); the screen still caps them.
     """
-    width = min(WINDOW_SIZE[0], screen_width - SCREEN_MARGIN[0])
-    height = min(WINDOW_SIZE[1], screen_height - SCREEN_MARGIN[1])
-    return width, height, min(SMALLEST_SIZE[0], width), min(SMALLEST_SIZE[1], height)
+    width = min(round(WINDOW_SIZE[0] * scale), screen_width - SCREEN_MARGIN[0])
+    height = min(round(WINDOW_SIZE[1] * scale), screen_height - SCREEN_MARGIN[1])
+    return (width, height, min(round(SMALLEST_SIZE[0] * scale), width),
+            min(round(SMALLEST_SIZE[1] * scale), height))
 
 
 def optional(value):
@@ -223,8 +248,22 @@ def estimand_hint(review: bool, has_predictions: bool) -> str:
     return "Own work: LeakDeflator's reference model is retrained after every fix."
 
 
+PLAIN_ESTIMANDS = {
+    "own_work": "Scored with LeakDeflator's own model, retrained after each fix.",
+    "reviewer_filter": "Their own predictions, scored only on the test rows that survive the fixes; nothing is "
+                       "retrained.",
+    "reviewer_surrogate": "A stand-in model trained on their split, then on the fixed one; it is not their model.",
+}
+RANGES_SENTENCE = "The small ranges show how far each number could move by chance."
+
+
 def estimand_text(result: AuditResult) -> str:
-    """The estimand line at the top of the results."""
+    """What the three numbers describe, in one plain sentence under them."""
+    return f"{PLAIN_ESTIMANDS[result.estimand]} {RANGES_SENTENCE}"
+
+
+def estimand_detail(result: AuditResult) -> str:
+    """The same in the paper's terms, for the folded details."""
     return f"Estimand: {ESTIMANDS[result.estimand]}."
 
 
@@ -364,20 +403,23 @@ def next_step(audit: Audit, ticked) -> tuple[str, str, str]:
         head = f"{count} leaks to fix"
         text = (f"LeakDeflator works out the score with each leak fixed, alone and together: {2 ** count} "
                 "combinations. That is how it tells how much each leak accounts for.")
-    waiting = [column for column in audit.flagged_columns() if column not in set(ticked)]
+    owner = audit.flagged_columns()
+    waiting = [column for column in owner if column not in set(ticked)]
     if ticked and audit.estimand == "reviewer_filter":
         text += " The ticked features are checked separately with a stand-in model, outside the shares."
     elif waiting:
-        text += " Tick a flagged feature on the left to count it in."
+        leaks = join_names(label(leak) for leak in dict.fromkeys(owner[column] for column in waiting))
+        leaks = leaks if leaks.split()[0].isupper() else leaks[0].lower() + leaks[1:]
+        text += f" Waiting for your call: {leaks}. Tick a column on the left to count it in."
     return head, join_names(label(name) for name in fixes), text
 
 
 # What the user is asked about the columns a leak flagged: the matter, then what a tick does. Each is worded
 # for one column and for several.
 CALLS = {
-    "target_proxy": (("Would this column be known at the moment of prediction?",
-                      "Would these columns be known at the moment of prediction?"),
-                     ("Tick it if not, and it is left out.", "Tick the ones that would not, and they are left out.")),
+    "target_proxy": (("Leave this column out only if it would not be known when the model is used.",
+                      "Leave a column out only if it would not be known when the model is used."),
+                     ("Tick it to leave it out.", "Tick the ones to leave out.")),
     "id_leakage": (("A record number should say nothing about the target, but this one predicts it.",
                     "A record number should say nothing about the target, but these predict it."),
                    ("Tick it to leave it out.", "Tick the ones to leave out.")),
@@ -558,6 +600,7 @@ class ShareBar:
     part: float      # the length of the bar, as a part of all the leaks together
     kind: str        # "main" for the largest, "other", or "lowers" for a share below zero
     note: str
+    diverging: bool = False   # drawn from a centre line, `part` signed, when some share is below zero
 
 
 def _span(ci, signed: bool = False) -> str:
@@ -635,7 +678,7 @@ def key_warnings(warnings) -> tuple[list[str], list[str]]:
 def score_tiles(result: AuditResult) -> list[ScoreTile]:
     """The score with the leaks, the score without them, and the difference."""
     boot = result.interval
-    fixed = "Really is" if result.estimand == "own_work" else "With the leaks fixed"
+    fixed = "With the leaks fixed"
     return [
         ScoreTile("leaky", "Looked like", fmt(result.leaky), _span(boot.leaky_ci) if boot else ""),
         ScoreTile("corrected", fixed, fmt(result.corrected), _span(boot.corrected_ci) if boot else ""),
@@ -660,11 +703,17 @@ def result_facts(result: AuditResult) -> list[tuple[str, str]]:
 def share_bars(result: AuditResult) -> list[ShareBar]:
     """One bar per leak, largest first. The lengths add up to one."""
     boot = result.interval
-    total = sum(abs(value) for value in result.shapley.values() if not math.isnan(value))
+    values = [value for value in result.shapley.values() if not math.isnan(value)]
+    total = sum(abs(value) for value in values)
+    largest = max((abs(value) for value in values), default=0.0)
+    diverging = any(value < 0 for value in values)
     bars = []
     for position, (name, value) in enumerate(sorted(result.shapley.items(), key=lambda item: -abs(item[1]))):
         missing = math.isnan(value)
-        part = 0.0 if missing or not total else abs(value) / total
+        if diverging:                   # from a centre line, against the largest share, keeping the sign
+            part = 0.0 if missing or not largest else value / largest
+        else:
+            part = 0.0 if missing or not total else abs(value) / total
         kind = "lowers" if not missing and value < 0 else ("main" if position == 0 else "other")
         if len(result.shapley) == 1:             # alone and last are the same thing, and both are the share
             note = "The only leak that was fixed, so the whole difference is its own."
@@ -672,8 +721,30 @@ def share_bars(result: AuditResult) -> list[ShareBar]:
             note = (f"Fixed on its own: {fmt(result.game.alone.get(name), True)}. Added when the others are "
                     f"already fixed: {fmt(result.game.leave_one_out.get(name), True)}.")
         bars.append(ShareBar(label(name), fmt(value, True), _span(boot.shapley_ci.get(name), True) if boot else "",
-                             part, kind, note))
+                             part, kind, note, diverging))
     return bars
+
+
+# An interaction this large, against the whole inflation, changes how the bars read and gets a sentence.
+STRONG_INTERACTION = 0.5
+
+
+def _lower_first(name: str) -> str:
+    return name if name.split()[0].isupper() else name[0].lower() + name[1:]
+
+
+def combination_sentence(result: AuditResult) -> str:
+    """One sentence when two leaks mask each other or overlap strongly, or ""."""
+    if not result.interactions or result.inflation is None or math.isnan(result.inflation):
+        return ""
+    (a, b), value = max(result.interactions.items(), key=lambda item: abs(item[1]))
+    if math.isnan(value) or abs(value) < STRONG_INTERACTION * abs(result.inflation) or not result.inflation:
+        return ""
+    if value > 0:
+        return (f"Fixing {_lower_first(label(a))} or {_lower_first(label(b))} alone barely changes the score; "
+                "the inflation shows when both are fixed.")
+    return (f"{label(a)} and {_lower_first(label(b))} overlap: fixing either one already removes most of what "
+            "both did.")
 
 
 def interaction_lines(result: AuditResult) -> list[str]:

@@ -8,6 +8,7 @@ from tkinter import font as tkfont
 from tkinter import ttk
 
 from leakdeflator.gui import theme
+from leakdeflator.gui.theme import px
 
 STEPS = (("inputs", "Set up"), ("findings", "What we find"), ("results", "The answer"))
 
@@ -65,8 +66,9 @@ class Panel(tk.Canvas):
     """A rounded box. Put its content in `.body`; the panel grows to the height of what is inside."""
 
     def __init__(self, master, fill=theme.PANEL, radius=14, padding=22, width=0) -> None:
+        radius, padding = px(radius), px(padding)
         super().__init__(master, highlightthickness=0, background=background_of(master), height=10,
-                         width=width or 10)
+                         width=px(width) if width else 10)
         self.fill, self.radius, self.padding = fill, radius, padding
         self.body = tk.Frame(self, background=fill)
         self.window = self.create_window(padding, padding, window=self.body, anchor="nw")
@@ -114,6 +116,7 @@ class PillButton(tk.Canvas):
 
     def __init__(self, master, text, command=None, kind="outline", height=44, pad=18, font=None) -> None:
         self.font = tkfont.nametofont(font or ("LDButton" if kind == "primary" else "LDBody"), root=master)
+        height, pad = px(height), px(pad)
         super().__init__(master, highlightthickness=0, background=background_of(master), height=height,
                          width=self.font.measure(text) + 2 * pad, takefocus=1)
         self.kind, self.text, self.command, self.pad = kind, text, command, pad
@@ -186,7 +189,7 @@ class SideSteps(tk.Canvas):
     ROW, DOT = 60, 14
 
     def __init__(self, master, on_select) -> None:
-        super().__init__(master, width=170, height=self.ROW * len(STEPS), highlightthickness=0,
+        super().__init__(master, width=px(170), height=px(self.ROW * len(STEPS)), highlightthickness=0,
                          background=background_of(master))
         self.on_select = on_select
         self.notes: dict[str, str] = {}
@@ -207,31 +210,37 @@ class SideSteps(tk.Canvas):
         self.delete("all")
         dot = self.DOT
         for position, (name, title) in enumerate(STEPS):
-            state = self.states[name]
-            top = 8 + position * self.ROW
-            tag = f"step-{name}"
-            reachable = state in ("done", "open")
-            if position < len(STEPS) - 1:
-                self.create_line(11, top + dot, 11, top + self.ROW, width=2,
-                                 fill=theme.ACCENT if state == "done" else "#d5dcdf")
-            if state == "current":
-                self.create_oval(0, top - 4, 22, top + dot + 4, fill=theme.ACCENT_SOFT, outline="", tags=tag)
-                self.create_oval(4, top, 4 + dot, top + dot, fill=theme.ACCENT, outline=theme.ACCENT, tags=tag)
-            elif state == "done":
-                self.create_oval(3, top - 1, 19, top + 15, fill=theme.ACCENT, outline=theme.ACCENT, tags=tag)
-                draw_tick(self, 3, top - 1, 16, tags=tag)
-            else:
-                self.create_oval(5, top + 1, 17, top + 13, width=2, tags=tag,
-                                 outline=theme.ACCENT if state == "open" else theme.LOCKED)
-            ink = theme.INK if state != "locked" else theme.HINT
-            self.create_text(30, top - 3, text=title, anchor="nw", fill=ink, tags=tag,
-                             font="LDStrong" if state == "current" else "LDBody")
-            later = "Last" if position == len(STEPS) - 1 else "Next"
-            note = "Now" if state == "current" else (self.notes.get(name) or ("Done" if reachable else later))
-            self.create_text(30, top + 15, text=note, anchor="nw", fill=theme.HINT, font="LDCaption", tags=tag)
-            self.tag_bind(tag, "<Button-1>", lambda _event, step=name: self.click(step))
-            self.tag_bind(tag, "<Enter>", lambda _event, hand=reachable: self.configure(cursor="hand2" if hand else ""))
-            self.tag_bind(tag, "<Leave>", lambda _event: self.configure(cursor=""))
+            self._draw_step(position, name, title, dot)
+        if theme.SCALE != 1.0:
+            self.scale("all", 0, 0, theme.SCALE, theme.SCALE)   # shapes; the text grows with its font
+
+    def _draw_step(self, position, name, title, dot) -> None:
+        """One step of the side bar, drawn in pixels at scale 1."""
+        state = self.states[name]
+        top = 8 + position * self.ROW
+        tag = f"step-{name}"
+        reachable = state in ("done", "open")
+        if position < len(STEPS) - 1:
+            self.create_line(11, top + dot, 11, top + self.ROW, width=2,
+                             fill=theme.ACCENT if state == "done" else "#d5dcdf")
+        if state == "current":
+            self.create_oval(0, top - 4, 22, top + dot + 4, fill=theme.ACCENT_SOFT, outline="", tags=tag)
+            self.create_oval(4, top, 4 + dot, top + dot, fill=theme.ACCENT, outline=theme.ACCENT, tags=tag)
+        elif state == "done":
+            self.create_oval(3, top - 1, 19, top + 15, fill=theme.ACCENT, outline=theme.ACCENT, tags=tag)
+            draw_tick(self, 3, top - 1, 16, tags=tag)
+        else:
+            self.create_oval(5, top + 1, 17, top + 13, width=2, tags=tag,
+                             outline=theme.ACCENT if state == "open" else theme.LOCKED)
+        ink = theme.INK if state != "locked" else theme.HINT
+        self.create_text(30, top - 3, text=title, anchor="nw", fill=ink, tags=tag,
+                         font="LDStrong" if state == "current" else "LDBody")
+        later = "Last" if position == len(STEPS) - 1 else "Next"
+        note = "Now" if state == "current" else (self.notes.get(name) or ("Done" if reachable else later))
+        self.create_text(30, top + 15, text=note, anchor="nw", fill=theme.HINT, font="LDCaption", tags=tag)
+        self.tag_bind(tag, "<Button-1>", lambda _event, step=name: self.click(step))
+        self.tag_bind(tag, "<Enter>", lambda _event, hand=reachable: self.configure(cursor="hand2" if hand else ""))
+        self.tag_bind(tag, "<Leave>", lambda _event: self.configure(cursor=""))
 
 
 class Mark(tk.Canvas):
@@ -240,7 +249,7 @@ class Mark(tk.Canvas):
     SIZE = 30
 
     def __init__(self, master, number: int) -> None:
-        super().__init__(master, width=self.SIZE + 2, height=self.SIZE + 2, highlightthickness=0,
+        super().__init__(master, width=px(self.SIZE + 2), height=px(self.SIZE + 2), highlightthickness=0,
                          background=background_of(master))
         self.number, self.done = number, False
         self._draw()
@@ -252,7 +261,7 @@ class Mark(tk.Canvas):
 
     def _draw(self) -> None:
         self.delete("all")
-        size = self.SIZE
+        size = px(self.SIZE)
         if self.done:
             self.create_oval(1, 1, size, size, fill=theme.ACCENT, outline=theme.ACCENT)
             draw_tick(self, 1, 1, size - 1)
@@ -268,11 +277,15 @@ class CheckBox(tk.Canvas):
 
     def __init__(self, master, text, variable: tk.BooleanVar, command=None) -> None:
         self.font = tkfont.nametofont("LDStrong", root=master)
-        super().__init__(master, highlightthickness=0, background=background_of(master), height=self.BOX + 4,
-                         width=self.BOX + 14 + self.font.measure(text), takefocus=1, cursor="hand2")
+        box = px(self.BOX)
+        super().__init__(master, highlightthickness=0, background=background_of(master), height=box + px(6),
+                         width=box + px(16) + self.font.measure(text), takefocus=1, cursor="hand2")
         self.text, self.variable, self.command = text, variable, command
         self.bind("<Button-1>", lambda _e: self.toggle())
         self.bind("<space>", lambda _e: self.toggle())
+        self.bind("<Return>", lambda _e: self.toggle())
+        self.bind("<FocusIn>", lambda _e: self._draw())
+        self.bind("<FocusOut>", lambda _e: self._draw())
         self._trace = variable.trace_add("write", lambda *_: self._draw())
         self.bind("<Destroy>", lambda _e: self._forget())
         self._draw()
@@ -295,13 +308,18 @@ class CheckBox(tk.Canvas):
         if not self.winfo_exists():
             return
         self.delete("all")
-        box = self.BOX
+        box, edge = px(self.BOX), px(2)
+        if self.focus_displayof() is self:            # a ring for keyboard users, as on the buttons
+            rounded(self, 0, 0, box + edge * 2, box + edge * 2 + 1, px(7), fill="", outline=theme.ACCENT, width=2,
+                    tags="focus")
         if self.variable.get():
-            rounded(self, 1, 2, box + 1, box + 2, 5, fill=theme.ACCENT, outline=theme.ACCENT)
-            draw_tick(self, 1, 2, box)
+            rounded(self, edge, edge + 1, box + edge, box + edge + 1, px(5), fill=theme.ACCENT, outline=theme.ACCENT)
+            draw_tick(self, edge, edge + 1, box)
         else:
-            rounded(self, 2, 3, box, box + 1, 5, fill=theme.PANEL, outline="#8b979e", width=2)
-        self.create_text(box + 12, box / 2 + 2, text=self.text, anchor="w", font=self.font, fill=theme.INK)
+            rounded(self, edge + 1, edge + 2, box + edge - 1, box + edge, px(5), fill=theme.PANEL, outline="#8b979e",
+                    width=2)
+        self.create_text(box + px(14), box / 2 + edge + 1, text=self.text, anchor="w", font=self.font,
+                         fill=theme.INK)
 
 
 class Tag(tk.Canvas):
@@ -311,30 +329,43 @@ class Tag(tk.Canvas):
 
     def __init__(self, master, text, fill=theme.FOUND_FILL, ink=theme.FOUND_TEXT) -> None:
         font = tkfont.nametofont("LDKicker", root=master)
-        width = font.measure(text) + 20
-        super().__init__(master, width=width, height=self.HEIGHT, highlightthickness=0,
+        width, height = font.measure(text) + px(20), px(self.HEIGHT)
+        super().__init__(master, width=width, height=height, highlightthickness=0,
                          background=background_of(master))
         self.text = text
-        rounded(self, 0, 0, width, self.HEIGHT, 8, fill=fill, outline="")
-        self.create_text(width / 2, self.HEIGHT / 2, text=text, font=font, fill=ink)
+        rounded(self, 0, 0, width, height, px(8), fill=fill, outline="")
+        self.create_text(width / 2, height / 2, text=text, font=font, fill=ink)
 
     def cget(self, key):
         return self.text if key == "text" else super().cget(key)
 
 
 class Bar(tk.Canvas):
-    """A rounded bar filled up to `part` (0 to 1) of its length."""
+    """A rounded bar filled up to `part` (0 to 1) of its length.
 
-    def __init__(self, master, part: float, colour=theme.INFLATION, height=12) -> None:
-        super().__init__(master, height=height, width=40, highlightthickness=0, background=background_of(master))
-        self.part, self.colour = max(0.0, min(1.0, part)), colour
+    A `diverging` bar is drawn from a centre line: `part` runs from -1 to 1, to the right for a value above zero
+    and to the left for one below.
+    """
+
+    def __init__(self, master, part: float, colour=theme.INFLATION, height=12, diverging: bool = False) -> None:
+        super().__init__(master, height=px(height), width=40, highlightthickness=0, background=background_of(master))
+        low = -1.0 if diverging else 0.0
+        self.part, self.colour, self.diverging = max(low, min(1.0, part)), colour, diverging
         self.bind("<Configure>", lambda _e: self._draw())
 
     def _draw(self) -> None:
         self.delete("all")
         width, height = self.winfo_width(), self.winfo_height()
         rounded(self, 0, 0, width, height, height / 2, fill=theme.TRACK, outline="")
-        if self.part > 0:                                  # a share too small to see still gets a dot
+        if self.diverging:
+            middle = width / 2
+            reach = max(height / 2, abs(self.part) * middle) if self.part else 0
+            if self.part > 0:
+                rounded(self, middle, 0, middle + reach, height, height / 2, fill=self.colour, outline="")
+            elif self.part < 0:
+                rounded(self, middle - reach, 0, middle, height, height / 2, fill=self.colour, outline="")
+            self.create_line(middle, -2, middle, height + 2, fill=theme.HINT, width=2, tags="centre")
+        elif self.part > 0:                                # a share too small to see still gets a dot
             rounded(self, 0, 0, max(height, width * self.part), height, height / 2, fill=self.colour, outline="")
 
 
@@ -344,9 +375,10 @@ class TickList(tk.Canvas):
     LINE, TICK, GAP = 26, 15, 18
 
     def __init__(self, master, lead: str, names) -> None:
-        super().__init__(master, height=self.LINE, width=40, highlightthickness=0,
+        super().__init__(master, height=px(self.LINE), width=40, highlightthickness=0,
                          background=background_of(master))
         self.lead, self.names = lead, list(names)
+        self.line, self.tick, self.gap = px(self.LINE), px(self.TICK), px(self.GAP)
         self.bold = tkfont.nametofont("LDStrong", root=master)
         self.plain = tkfont.nametofont("LDBody", root=master)
         self.bind("<Configure>", lambda _e: self._draw())
@@ -355,16 +387,16 @@ class TickList(tk.Canvas):
         self.delete("all")
         width = max(self.winfo_width(), 40)
         self.create_text(0, 2, text=self.lead, anchor="nw", font=self.bold, fill=theme.INK)
-        x, y = self.bold.measure(self.lead) + self.GAP, 0
+        x, y = self.bold.measure(self.lead) + self.gap, 0
         for name in self.names:
-            wide = self.TICK + 6 + self.plain.measure(name)
+            wide = self.tick + px(6) + self.plain.measure(name)
             if x > 0 and x + wide > width:                 # no room left on this line
-                x, y = 0, y + self.LINE
-            draw_tick(self, x, y + 3, self.TICK, colour=theme.ACCENT)
-            self.create_text(x + self.TICK + 6, y + 2, text=name, anchor="nw", font=self.plain, fill=theme.HINT)
-            x += wide + self.GAP
-        if pixels(self, "height") != y + self.LINE:
-            self.configure(height=y + self.LINE)
+                x, y = 0, y + self.line
+            draw_tick(self, x, y + px(3), self.tick, colour=theme.ACCENT)
+            self.create_text(x + self.tick + px(6), y + 2, text=name, anchor="nw", font=self.plain, fill=theme.HINT)
+            x += wide + self.gap
+        if pixels(self, "height") != y + self.line:
+            self.configure(height=y + self.line)
 
 
 class Link(tk.Label):
@@ -373,10 +405,12 @@ class Link(tk.Label):
     def __init__(self, master, text, command) -> None:
         super().__init__(master, text=text, font="LDLink", foreground=theme.ACCENT, cursor="hand2",
                          background=background_of(master), disabledforeground=theme.LOCKED,
-                         activeforeground=theme.ACCENT_DARK, takefocus=1)
+                         activeforeground=theme.ACCENT_DARK, takefocus=1, highlightthickness=2,
+                         highlightcolor=theme.ACCENT, highlightbackground=background_of(master))
         self.command = command
         self.bind("<Button-1>", lambda _e: self.invoke())
         self.bind("<Return>", lambda _e: self.invoke())
+        self.bind("<space>", lambda _e: self.invoke())
 
     def invoke(self) -> None:
         if str(self.cget("state")) != "disabled":

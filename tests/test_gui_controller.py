@@ -108,7 +108,7 @@ def test_full_audit_through_the_controller(tmp_path):
                                        f"score look {ctl.fmt(abs(result.inflation))} better than it is.")
     tiles = ctl.score_tiles(result)
     assert [(t.kind, t.label, t.value) for t in tiles] == [
-        ("leaky", "Looked like", ctl.fmt(result.leaky)), ("corrected", "Really is", ctl.fmt(result.corrected)),
+        ("leaky", "Looked like", ctl.fmt(result.leaky)), ("corrected", "With the leaks fixed", ctl.fmt(result.corrected)),
         ("inflation", "Difference", ctl.fmt(result.inflation, True))]
     assert all(" to " in t.interval for t in tiles)
     facts = dict(ctl.result_facts(result))
@@ -205,10 +205,10 @@ def test_what_happens_next_follows_the_ticked_columns(tmp_path):
     audit.detect()
     head, names, text = ctl.next_step(audit, [])
     assert head == "2 leaks to fix" and names == "Group leakage and exact duplicates"
-    assert "4 combinations" in text and "Tick a flagged feature" in text
+    assert "4 combinations" in text and "Tick a column on the left" in text
     head, names, text = ctl.next_step(audit, ["leaky_flag"])
     assert head == "3 leaks to fix" and "target proxies" in names
-    assert "8 combinations" in text and "Tick a flagged feature" not in text
+    assert "8 combinations" in text and "Tick a column on the left" not in text
 
 
 def test_metric_names_read_like_words():
