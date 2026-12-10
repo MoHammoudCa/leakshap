@@ -53,9 +53,10 @@
   The citation file, the package metadata (now with the issue tracker), the README and the user guide use the
   new address.
 - CI also runs on macOS (Python 3.12, the window tests included), since macOS is named as supported. Until
-  its window tests pass there, the macOS job reports without blocking a merge. In CI a test that runs over
-  5 minutes now fails with a trace of where it stopped (`pytest-timeout`, new in the `dev` extra), and a job
-  is stopped after 30 minutes.
+  its window tests are seen to pass there, the macOS job reports without blocking a merge. In CI a test that
+  runs over 5 minutes now fails with a trace of where it stopped (`pytest-timeout`, new in the `dev` extra),
+  and a job is stopped after 30 minutes. CI uses the Node.js 24 versions of the checkout and Python set-up
+  steps (`actions/checkout@v6`, `actions/setup-python@v6`), since GitHub retires Node.js 20.
 - The user guide explains how the near-copy and hidden-group checks decide, what can be set by hand, and when
   they fail.
 - Everything that can be clicked in the desktop window is a button. "Advanced options", "Suggest it for me",
@@ -186,6 +187,11 @@
   and tests Python 3.10, 3.12 and 3.13.
 
 ### Fixed
+- On macOS without `sv-ttk`, the window stopped responding: Tk 8.6 kept itself busy with events forever when
+  its pending theme work was still waiting as the window was built. The plain look now lets Tk finish that work
+  before any widget exists, as the Sun Valley look already did (found by the macOS CI job; a step-by-step
+  diagnosis on the runner found this the only quiet variant). Not yet confirmed by a full macOS run: GitHub
+  had no free Mac runner when this was merged.
 - On macOS the window could stop responding while it was hidden: a scrolling column asked whether its
   scroll bar was on screen to know whether it was packed, so it packed the bar again on every layout pass, and
   each pack started another pass. It now asks whether the bar is packed. Found by the new macOS CI job.
@@ -223,6 +229,18 @@
   coverage import numpy early. The source is now the folder `src/leakshap/core` in pyproject.toml, CI and README.
 
 ### Added
+- The evidence asked for by Dr. Kadry's review of the first report draft (WP10b), with every table built by
+  `benchmarks/review_assets.py` into `results/review/review_tables.md`:
+  - each LeakBench row records the effect of the duplicate filters beside removing as many random test rows,
+    and the spread of the clean score across leak-free splits;
+  - `benchmarks/run_lodo.py` chooses the near-copy bar and the proxy rule again with each dataset held out
+    (it keeps the shipped values in every fold);
+  - LeakBench can use another model for the audit and the truth; `detection_linear` repeats the judged runs
+    with a linear model;
+  - `examples/parkinsons/grouped_cv.py` checks the corrected score by grouped cross-validation over all
+    patients, with RMSE in UPDRS points;
+  - `benchmarks/runtime.py` times audits as leaks are added; `benchmarks/false_alarms.py` audits again the
+    clean comparison cases that raised an alarm.
 - `ROADMAP.md`: the shared task list of the project (what is done, what comes next in order, the working
   rules, the fixed decisions and the known limits), linked from the README.
 - **Script checks** (`leakdeflator.script`): LeakDeflator reads the script or notebook that produced a

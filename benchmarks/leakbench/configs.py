@@ -71,6 +71,11 @@ CONFIGS = {
     # noise sweep of the near copies.
     "detection": {"datasets": NAMES, "first_seed": 200, "seeds": 10, "n_boot": 500, "n_repeats": 5, "sweep": True,
                   "interactions": True, "checks": True, "near_sweep": True},
+    # Dr. Kadry's review (A3; WP10b, W3): the judged runs again with a second model family, linear (Ridge or
+    # logistic regression), for both the audit and the truth. Detection does not change.
+    "detection_linear": {"datasets": NAMES, "first_seed": 200, "seeds": 10, "n_boot": 500, "n_repeats": 5,
+                         "interactions": True, "model": "linear"},
+    "linear_quick": {"datasets": ["synthetic"], "seeds": 2, "n_boot": 50, "model": "linear"},
 }
 
 
