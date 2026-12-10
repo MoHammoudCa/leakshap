@@ -3,10 +3,15 @@ from __future__ import annotations
 
 import itertools
 import time
+from contextlib import contextmanager
+from functools import partial
+from unittest.mock import patch
 
 import numpy as np
 
 from leakdeflator import Audit
+from leakdeflator.core import audit as audit_module
+from leakdeflator.core.detectors import TargetProxyDetector
 
 from .configs import scenario_name
 from .datasets import TARGET
@@ -14,6 +19,8 @@ from .oracle import true_score, truth_spread
 from .population import removal_control
 from .plant import STRENGTH, build
 
+
+DEFAULT_ALONE_MIN = TargetProxyDetector().alone_min
 
 LEAK_NAMES = {"dup": "exact_duplicates", "near": "near_duplicates", "group": "group_leakage",
               "hidden": "hidden_groups", "temporal": "temporal_leakage", "proxy": "target_proxy",
@@ -44,22 +51,36 @@ def covered(low: float, high: float, truth: float):
     return bool(low <= truth <= high) if np.isfinite(low) and np.isfinite(high) else np.nan
 
 
+@contextmanager
+def proxy_rule(alone_min):
+    """The proxy check with another `alone_min` (WP10b, W2: re-auditing under a fold's choice)."""
+    if alone_min == DEFAULT_ALONE_MIN:
+        yield
+        return
+    with patch.object(audit_module, "TargetProxyDetector", partial(TargetProxyDetector, alone_min=alone_min)):
+        yield
+
+
 def run_one(dataset: str, leaks: dict, seed: int, n_boot: int, natural: bool = False,
-            n_repeats: int = 0) -> dict:
+            n_repeats: int = 0, model: str = "boosting", near_ratio: float | None = None,
+            alone_min: float | None = DEFAULT_ALONE_MIN) -> dict:
+    """One audit. `model` is the reference model for the audit and the truth (WP10b, W3); `near_ratio` and
+    `alone_min` replace the two tuned thresholds (WP10b, W2); left out, the tool's own values are used."""
     built = build(dataset, leaks, seed, natural)
     started = time.time()
     audit = Audit.from_files(built.data, split=built.split, target=TARGET, group_col=built.group_col,
                              time_col=built.time_col, seed=seed, task=built.task)
-    findings = {f.leak_type: f for f in audit.detect()}
+    with proxy_rule(alone_min):
+        findings = {f.leak_type: f for f in audit.detect(near_ratio=near_ratio)}
     proxy = findings.get("target_proxy")
     flagged = list(proxy.details.get("flagged", [])) if proxy else []
     # the user of the benchmark knows what was planted: every planted column a check asks about is dropped
     planted = set(built.proxies) | set(built.columns.values())
     audit.confirm_proxies([c for c in audit.flagged_columns() if c in planted])
-    result = audit.quantify(n_boot=n_boot, n_repeats=n_repeats)
+    result = audit.quantify(n_boot=n_boot, n_repeats=n_repeats, model=model)
     game = result.game
     # the twin never has the natural leak: on the natural variant the truth covers both leaks
-    clean, truth_splits = true_score(dataset, leaks, seed, natural=False)
+    clean, truth_splits = true_score(dataset, leaks, seed, natural=False, model=model)
     truth = result.leaky - clean
     low, high = result.inflation_ci if result.inflation_ci else (np.nan, np.nan)
     single = result.bootstrap.inflation_ci if result.bootstrap is not None else (np.nan, np.nan)
@@ -105,7 +126,8 @@ def run_one(dataset: str, leaks: dict, seed: int, n_boot: int, natural: bool = F
     # the change of test rows between combinations (WP10b, W1): a random-removal band beside each row filter,
     # and the clean score's spread across the leak-free splits that the truth of a re-split averages
     row.update(removal_control(game, built.task, seed))
-    row["truth_split_sd"] = truth_spread(dataset, leaks, seed)
+    row["truth_split_sd"] = truth_spread(dataset, leaks, seed, model=model)
+    row["model"] = model
     row.update(planted_proxy_scores(audit, proxy) if "proxy" in leaks else
                {"proxy_alone": np.nan, "proxy_full": np.nan, "proxy_without": np.nan})
     row["detected_natural"] = [c for c in built.proxies if c != "proxy" and c in flagged] if natural else []
