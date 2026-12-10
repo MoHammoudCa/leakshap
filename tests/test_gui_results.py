@@ -71,7 +71,7 @@ def test_what_to_take_away_is_on_the_right(answered, monkeypatch):
     assert app.clipboard_get() == app.result.summary()
     assert app.summary.get("1.0", "end").strip() == app.result.summary()
     assert not app.summary_panel.winfo_manager()                  # the plain text is folded away until asked for
-    app.summary_link.invoke()
+    app.summary_button.invoke()
     assert app.summary_panel.winfo_manager()
 
 
@@ -89,11 +89,11 @@ def test_the_preprocessing_check_gets_its_own_panel(answered):
 def test_starting_another_audit_asks_first_then_clears_the_window(answered, monkeypatch):
     app = answered
     monkeypatch.setattr("leakdeflator.gui.app.messagebox.askokcancel", lambda *a, **k: False)
-    app.restart_link.invoke()                     # "Cancel": the result on screen is not thrown away by a slip
+    app.restart_button.invoke()                     # "Cancel": the result on screen is not thrown away by a slip
     assert app.step == "results" and app.result is not None
 
     monkeypatch.setattr("leakdeflator.gui.app.messagebox.askokcancel", lambda *a, **k: True)
-    app.restart_link.invoke()
+    app.restart_button.invoke()
     assert app.step == "inputs" and app.reachable == {"inputs"}
     assert app.audit is None and app.result is None
     assert app.data_path.get() == "" and app.target.get() == "" and app.group_col.get() == ctl.NONE

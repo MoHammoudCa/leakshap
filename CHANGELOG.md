@@ -22,6 +22,9 @@
   is stopped after 30 minutes.
 - The user guide explains how the near-copy and hidden-group checks decide, what can be set by hand, and when
   they fail.
+- Everything that can be clicked in the desktop window is a button. "Advanced options", "Suggest it for me",
+  "What each check said", "Show the summary as plain text" and "Start another audit" were underlined links.
+  The three that fold something open stay filled while it is open.
 - The desktop window has a new design. The three steps (set up, what we find, the answer) are down a side
   bar, with a tick on finished ones and a short note of what each holds.
   - Set up asks three plain questions (where the data is, how it was split, which column the model
