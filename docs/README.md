@@ -181,6 +181,31 @@ Tick **Include the input files** to keep a copy of the inputs with the report.
 | Target proxy | a column gives away the answer | your decision on each flagged column |
 | Oversampling before the split | synthetic rows (SMOTE) made from test rows are in training, or the reverse | nothing |
 
+### How two of the checks decide
+
+**Near duplicates.** The numeric columns are first put on one scale, using the mean and spread of the training
+rows. For each test row, LeakDeflator finds the closest training row; rows are only compared with rows that have
+the same values in the text columns. A test row is a near copy when that distance is below a bar: 0.10 times the
+typical distance between neighbouring training rows when the data has at least six numeric columns, and 0.05
+with fewer, because with few columns unrelated rows land close to each other by chance. With one or two numeric
+columns the window also asks you to look at the rows before removing them. Exact copies are counted separately,
+as exact duplicates. The bars were set on simulated data and on our benchmark's development runs, then judged on
+held-back runs. On that benchmark, near copies were flagged in 9% of the runs that had none planted, almost all
+of them in data oversampled with SMOTE, whose synthetic rows are themselves close to real ones. From Python,
+`audit.detect(near_ratio=0.05)` sets the bar by hand.
+
+**Hidden groups.** When you give no group column, LeakDeflator looks for one or two columns with few distinct
+values that together act as an unmarked ID, such as age and sex for repeated visits of the same patient. A
+candidate counts when rows that share its value are each other's closest row in the other columns at least three
+times more often than chance, and much more often than rows with nearby but different values, which rules out
+smooth measurements such as neighbouring pixels. Columns that only say when a row was measured (weekday, month,
+hour) are not candidates. The best candidate becomes the group column, and the rows are split again so that no
+group is on both sides. The search fails when the ID is not in the data at all, when it takes more than two
+columns, or when the rows of different people look too alike; on our benchmark it found half of the planted
+hidden groups. So when you know the group column, give it: that is always better than the search. A found key
+can also join several people into one group; the fix is then stricter than needed, and the corrected score is
+on the cautious side.
+
 ## Limits
 
 LeakDeflator reads data and split files, not code. So it does not see:
@@ -193,7 +218,7 @@ LeakDeflator reads data and split files, not code. So it does not see:
 It also has known detection limits, measured on our benchmark (LeakBench):
 
 - it finds hidden groups in about half of the cases;
-- it finds target proxies in 70% of cases, fewer in weak regression models;
+- it finds target proxies in about four cases out of five (78%);
 - near copies are missed in very tightly packed data;
 - its oversampling check needs numeric features, and cannot assess a table made only of 0/1 columns.
 
