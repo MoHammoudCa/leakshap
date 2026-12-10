@@ -82,8 +82,11 @@ def test_u4_u5_nothing_on_set_up_is_cut_off_at_the_smallest_size(app, tmp_path):
 
 
 def test_u4_the_two_buttons_sit_side_by_side_when_there_is_room(app):
-    show_at(app, "1400x860")
-    assert app.review_button.winfo_rooty() == app.extras_button.winfo_rooty()
+    show_at(app, f"{min(1400, app.winfo_screenwidth() - 40)}x{min(860, app.winfo_screenheight() - 100)}")
+    holder = app.review_button.master
+    room = holder.winfo_width() >= app.review_button.winfo_reqwidth() + app.extras_button.winfo_reqwidth() + 12
+    same_row = app.review_button.winfo_rooty() == app.extras_button.winfo_rooty()
+    assert same_row == room                                   # side by side exactly when both fit
 
 
 def test_u4_hints_wrap_with_the_column(app, tmp_path):

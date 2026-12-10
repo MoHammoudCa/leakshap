@@ -475,13 +475,18 @@ class App(tk.Tk):
         self._answers_changed()
 
     def _labelled_combo(self, parent, code_var, kind: str, codes, **options) -> ttk.Combobox:
-        """A drop-down that shows words ("Gradient boosting (default)") while `code_var` keeps the code."""
-        shown = tk.StringVar(value=ctl.choice_label(kind, code_var.get()))
-        combo = ttk.Combobox(parent, textvariable=shown, values=[ctl.choice_label(kind, c) for c in codes],
-                             state="readonly", **options)
-        combo.bind("<<ComboboxSelected>>", lambda _e: code_var.set(ctl.choice_code(kind, shown.get())))
-        code_var.trace_add("write", lambda *_: shown.set(ctl.choice_label(kind, code_var.get())))
-        combo.shown = shown
+        """A drop-down that shows words ("Gradient boosting (default)") while `code_var` keeps the code.
+
+        The words are written into the drop-down itself, not through a second variable: the code variable is
+        the one place the choice is kept, and the drop-down follows it."""
+        combo = ttk.Combobox(parent, values=[ctl.choice_label(kind, c) for c in codes], state="readonly", **options)
+
+        def show(*_) -> None:
+            combo.set(ctl.choice_label(kind, code_var.get()))
+
+        combo.bind("<<ComboboxSelected>>", lambda _e: code_var.set(ctl.choice_code(kind, combo.get())))
+        code_var.trace_add("write", show)
+        show()
         return combo
 
     def _answers_changed(self) -> None:
@@ -1463,7 +1468,8 @@ class App(tk.Tk):
             except tk.TclError:              # a modifier this platform does not have
                 pass
 
-        for modifier in ("Control", "Command"):
+        # Command exists on macOS only; elsewhere Tk may read it as Control and run each key twice.
+        for modifier in ("Command",) if sys.platform == "darwin" else ("Control",):
             bind(f"<{modifier}-Return>", self._main_action)
             for number, step in enumerate(PAGE_TITLES, start=1):
                 bind(f"<{modifier}-Key-{number}>", lambda step=step: self.show_step(step))
