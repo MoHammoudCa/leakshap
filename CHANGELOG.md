@@ -2,7 +2,25 @@
 
 ## [Unreleased]
 
+### Fixed
+- In a review, the boxes for the reported score and its metric were not shown in the window (since #27): the
+  row had no width of its own, so its fields were never laid out.
+
 ### Changed
+- The desktop window, the low items of the review of 10 December 2026 (*Window review fixes plan v3*); no
+  number changes, and `AuditResult.summary()`, the command line and the exported files keep their wording:
+  - the side panel of the first step says who is audited and which answers are still missing, instead of
+    repeating the form; the reported score says how to write it ("e.g. 0.80 or 80%");
+  - a mistake in the form is written in red under its question (no pop-up), and closing the window while a
+    step runs asks first;
+  - a check's sentence is tidied for display, in the window and in `report.html`: "1 feature predicts", "1,199
+    test rows", and no advice that the "Your call" box repeats;
+  - the preprocessing button says what it does, and why it is off when predictions are scored;
+  - the copied summary opens with the page's title and uses the page's names for leaks and the metric; after
+    an export, **Open the report's folder** shows where it was saved;
+  - opening a step sets the status line to what that step waits for;
+  - the bars of smaller leaks, the bar of a fix that raised the score and the outlines of quiet buttons and
+    empty tick boxes are darker, to reach 3:1 against what they sit on.
 - The desktop window, after a review of its use (10 December 2026, *Window review fixes plan v1*); no number,
   export or command-line output changes:
   - the mouse wheel scrolls the page and no longer changes a drop-down or a number box under the pointer
