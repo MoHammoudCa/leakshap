@@ -42,6 +42,12 @@ PARTIAL = "comparison.partial.jsonl"
 LEAKDEFLATOR = {"exact_duplicates": "overlap", "near_duplicates": "overlap", "group_leakage": "group",
                 "hidden_groups": "group", "temporal_leakage": "time", "target_proxy": "proxy",
                 "oversampling": "oversampling"}
+# LeakDeflator's script check -> categories (E2, decided 12 December 2026, fixed before the run): on the script
+# cases LeakDeflator also gets the script, as a user would give it, and every rule it reports counts, at either
+# of its levels ("found" or "possible"), as every other tool's findings count at any severity.
+SCRIPT_RULES = {"S1": "preprocessing", "S2": "preprocessing", "S3": "preprocessing", "S6": "preprocessing",
+                "S7": "preprocessing", "S4": "oversampling", "S5": "oversampling", "S11": "multi_test",
+                "S12": "group", "S13": "time", "S14": "proxy", "S16": "overlap"}   # any other rule -> "other"
 DATA_TOOLS = ["leakdeflator", "deepchecks", "bioleak", "leakr", "borg"]
 R_TOOLS = {"bioleak": bioleak, "leakr": leakr_, "borg": borg_}
 CODE_TOOLS = ["yang", "leakagedetector"]
@@ -80,19 +86,30 @@ def parse_scenario(name: str) -> dict:
     return {} if name == "clean" else dict(part.split(":") for part in name.split("+"))
 
 
+def script_categories(rules) -> set[str]:
+    """The categories of the script check's rules (S1 ... S16), by SCRIPT_RULES."""
+    return {SCRIPT_RULES.get(rule, "other") for rule in rules}
+
+
 def run_leakdeflator(case: Path, meta: dict) -> dict:
+    """Detection on the data and split; on a script case (a folder with script.py) the script is given too."""
     start = time.time()
     frame = pd.read_csv(case / "data.csv")
     split = frame.pop(SPLIT)
     if meta.get("time_col"):
         frame[meta["time_col"]] = pd.to_datetime(frame[meta["time_col"]])
+    script = case / "script.py"
     audit = Audit.from_files(frame, split=split, target=TARGET, group_col=meta.get("group_col"),
                              time_col=meta.get("time_col"), seed=0,
-                             task=meta["task"])
+                             task=meta["task"], script=script if script.exists() else None)
     findings = [f for f in audit.detect() if f.detected]
     reported = sorted({LEAKDEFLATOR[f.leak_type] for f in findings if f.leak_type in LEAKDEFLATOR})
+    rules = sorted({linked.finding.rule for linked in audit.script_findings}, key=lambda r: int(r[1:]))
+    if rules:
+        reported = sorted(set(reported) | script_categories(rules))
     proxy = next((f for f in findings if f.leak_type == "target_proxy"), None)
     return {"status": "ok", "reported": reported, "findings": sorted(f.leak_type for f in findings),
+            "script_rules": rules,
             "proxy_columns": sorted(proxy.details.get("flagged", [])) if proxy else [],
             "seconds": round(time.time() - start, 2)}
 
