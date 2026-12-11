@@ -191,8 +191,7 @@ def apply(root) -> str:
         # Tk handles a theme change later, when it is idle. On macOS (Tk 8.6), when that work was still
         # pending as the window's widgets were built, Tk kept itself busy with events forever and `update()`
         # never returned (found by the macOS CI job, 10 December 2026). Doing it now, while no widget of ours
-        # exists, as the Sun Valley branch above does, kept it quiet in a diagnosis on the runner (the full
-        # macOS test run is still to confirm it, see ROADMAP).
+        # exists, as the Sun Valley branch above does, keeps it quiet (confirmed by the macOS CI job).
         root.update_idletasks()
         look = "plain"
     _our_styles(style)
