@@ -83,7 +83,7 @@ def test_u2_look_for_leaks_reads_a_path_that_was_not_read(app, tmp_path):
     wait(app)
     app.update()
     assert "y" in app.role_combos["target"].cget("values")     # the file was read first
-    assert app.errors == ["Choose the target column."]         # and the message is now true
+    assert app.form_error == ("target", "Choose the target column.")   # and the message is now true
     assert app.step == "inputs"
 
 
@@ -366,7 +366,7 @@ def test_u24_the_window_fits_the_screen(screen, size):
 
 
 def test_u24_the_window_opens_no_larger_than_the_screen(app):
-    width, height, _, _ = ctl.initial_size(app.winfo_screenwidth(), app.winfo_screenheight())
+    width, height, _, _ = ctl.initial_size(app.winfo_screenwidth(), app.winfo_screenheight(), theme.SCALE)
     app.deiconify()
     app.update()
     assert app.winfo_width() <= width and app.winfo_height() <= height

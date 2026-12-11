@@ -225,7 +225,8 @@ def test_bad_input_shows_a_message_not_a_crash(app, tmp_path):
     app._detect()          # the typed path is read first, then the form is checked
     wait(app)
     app.update()
-    assert app.errors and "target" in app.errors[0]
+    assert app.errors == []                                 # written in the form, not in a pop-up
+    assert app.form_error is not None and "target" in app.form_error[1]
     assert not app.busy
 
 

@@ -344,9 +344,11 @@ def test_u25_tick_boxes_show_keyboard_focus(app):
 
 def test_u25_keys_run_the_main_button_cancel_and_open_steps(app, tmp_path):
     app.deiconify()
+    runs, run = [], app.detect_button.command
+    app.detect_button.configure(command=lambda: (runs.append(1), run()))
     press(app, "Return")
-    assert app.errors == ["Choose a data file."]               # the step's main button ran
-    app.errors.clear()
+    assert runs == [1]                                         # the step's main button ran, once
+    assert app.form_error == ("data", "Choose a data file.")   # written in the form, not in a pop-up
     detect(app, _write_case(tmp_path), group="pid")
     press(app, "Key-1")
     assert app.step == "inputs"

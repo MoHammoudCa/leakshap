@@ -89,6 +89,8 @@ class App(tk.Tk):
         self.audit_answers = None        # the answers the findings on screen were built from
         self.measure_options = None      # the options the answer on screen was measured with
         self._measuring = None           # (audit, options) of the measurement that is running
+        self.form_error = None           # (where, message) of the mistake written in the form, if any
+        self.exported_folder = None      # where the last report was saved
 
         self._make_vars()
         self._make_layout()             # sets the theme, and with it the scale of the window
@@ -126,7 +128,7 @@ class App(tk.Tk):
         self.n_repeats = tk.StringVar(value="5")
         self.seed = tk.StringVar(value="42")
         self.data_note = tk.StringVar()          # what was read from the data file
-        self.status = tk.StringVar(value="Start with your data file.")
+        self.status = tk.StringVar(value=ctl.START_STATUS)
         self.progress = tk.DoubleVar(value=0.0)
         self.fixes_head = tk.StringVar()          # "2 leaks to fix"
         self.fixes_names = tk.StringVar()         # the leaks by name
@@ -135,6 +137,7 @@ class App(tk.Tk):
         self.estimand_text = tk.StringVar()
         self.proxy_text = tk.StringVar()
         self.sensitivity_text = tk.StringVar()
+        self.sensitivity_hint = tk.StringVar(value=ctl.SENSITIVITY_HINT)
         self.copy_inputs = tk.BooleanVar(value=False)
 
     # ----------------------------------------------------------------- layout
@@ -229,8 +232,16 @@ class App(tk.Tk):
                     row.pack(side="left")
                 else:
                     row.pack_forget()
-        self.step = name
+        moved, self.step = name != self.step, name
         self.header.set(name, self.reachable, self._step_notes())
+        if moved and not self.busy:         # the line says what this step waits for, not what another one said
+            self.status.set(self._resting_status(name))
+
+    def _resting_status(self, step: str) -> str:
+        stand_in = self.audit is not None and self.audit.estimand == "reviewer_filter"
+        return ctl.resting_status(step, loaded=self.table_info is not None, checked=self.audit is not None,
+                                  flagged=bool(self.proxy_vars), stand_in=stand_in,
+                                  ready=bool(self.marks) and all(mark.done for mark in self.marks))
 
     def _step_notes(self) -> dict[str, str]:
         """The short note under each finished step in the side bar: what it holds."""
@@ -254,28 +265,46 @@ class App(tk.Tk):
         entry.pack(side="left", fill="x", expand=True, padx=(0, 10), ipady=4)
         return line, entry, button
 
-    def _stack_when_narrow(self, holder, parts, gap: int = 12) -> None:
+    def _stack_when_narrow(self, holder, parts, gap: int = 12, anchor: str = "w"):
         """Lay `parts` (widget, fill) side by side in `holder`, or one under the other when `holder` is narrower
-        than their widths together. Nothing is then cut off at the smallest window size."""
+        than their widths together. Nothing is then cut off at the smallest window size. `anchor` says how
+        parts of different heights line up side by side. Returns the function that does the fitting.
+
+        The parts are stacked only when the window decides the holder's width. While the form's scroll area has
+        no width of its own (a hidden window on Windows, a window that is not laid out yet), the holder is as
+        wide as its content asks, so stacking would change the very width it is judged by, and the layout would
+        go back and forth without end. As a second guard, a holder that still flips four times at one window
+        width stays stacked until the window is resized.
+        """
+        seen = {"window": None, "flips": 0}
+
         def fit(_event=None) -> None:
             width = holder.winfo_width()
-            if width <= 1:
-                return
             need = sum(widget.winfo_reqwidth() for widget, _ in parts) + gap * (len(parts) - 1)
-            side = "left" if need <= width else "top"
-            if parts[0][0].winfo_manager() and parts[0][0].pack_info().get("side") == side:
+            window = self.winfo_width()
+            if window != seen["window"]:
+                seen.update(window=window, flips=0)
+            sized = self.inputs_scroll.canvas.winfo_width() > 1
+            side = "left" if width <= 1 or not sized or need <= width else "top"
+            packed = parts[0][0].winfo_manager() and parts[0][0].pack_info().get("side")
+            if packed == side:
                 return
+            if packed:                                   # a change of mind, not the first layout
+                if side == "left" and seen["flips"] >= 4:
+                    return
+                seen["flips"] += 1
             for position, (widget, fill) in enumerate(parts):
                 last = position == len(parts) - 1
                 widget.pack_forget()
                 if side == "left":
-                    widget.pack(side="left", anchor="w", fill="x" if fill else None, expand=bool(fill),
+                    widget.pack(side="left", anchor=anchor, fill="x" if fill else None, expand=bool(fill),
                                 padx=(0, 0 if last else gap))
                 else:
                     widget.pack(side="top", anchor="w", fill="x" if fill else None, pady=(0, 0 if last else 8))
 
         holder.bind("<Configure>", fit, add="+")
         fit()
+        return fit
 
     def _question(self, parent, number: int, text: str) -> tk.Frame:
         """A numbered question. Returns the frame its answer goes into; the mark turns into a tick later."""
@@ -291,11 +320,17 @@ class App(tk.Tk):
         self.questions.append(label)
         return answer
 
+    def _form_note(self, parent) -> tk.Label:
+        """A line in red for a mistake in the form. It is put on screen by `_form_error` only."""
+        note = self._text(parent, "", "LDSmall", theme.FOUND_TEXT)
+        self._wrap(note, parent)
+        return note
+
     def _make_inputs(self) -> None:
         page = self.inputs_tab
         page.columnconfigure(0, weight=1)
         page.rowconfigure(0, weight=1)
-        column = ScrollFrame(page)
+        column = self.inputs_scroll = ScrollFrame(page)
         column.grid(row=0, column=0, sticky="nsew")
         main = column.body
         self.marks, self.questions = [], []
@@ -306,6 +341,7 @@ class App(tk.Tk):
         line.pack(fill="x")
         self.data_entry.bind("<Return>", lambda _e: self._load_columns())
         self.data_entry.bind("<FocusOut>", lambda _e: self._read_typed_path(), add="+")
+        self.form_notes = {"data": self._form_note(answer)}
         self._text(answer, font="LDSmall", colour=theme.ACCENT_DARK, textvariable=self.data_note).pack(
             anchor="w", pady=(5, 0))
 
@@ -325,6 +361,7 @@ class App(tk.Tk):
         self.split_hint = self._text(answer, "A split file needs the columns 'row_id' and 'split'; the labels "
                                              "are 'train' and 'test'.", "LDSmall", theme.HINT)
         self._wrap(self.split_hint, answer)
+        self.form_notes["split"] = self._form_note(answer)
 
         # -- 3. the columns
         answer = self._question(main, 3, "Which column does the model predict?")
@@ -352,11 +389,13 @@ class App(tk.Tk):
         self.suggest_label = self._text(answer, "", "LDSmall", theme.HINT)
         self.suggest_label.pack(anchor="w")
         self._wrap(self.suggest_label, answer)
+        self.form_notes["target"] = self._form_note(answer)
 
         # -- the rarer things, each behind a button
         more = tk.Frame(main, background=theme.BACKGROUND)
         more.pack(fill="x", padx=(46, 0))
-        more.columnconfigure(0, weight=1)           # rows: buttons, review, extra files, the advanced button, its options
+        more.columnconfigure(0, weight=1)           # rows: buttons, review, extra files, the advanced button, a
+        self.form_notes["more"] = self._form_note(more)     # note in red for a mistake in these, the options
         buttons = tk.Frame(more, background=theme.BACKGROUND)
         buttons.grid(row=0, column=0, sticky="ew")
         self.review_button = PillButton(buttons, "I am reviewing someone else's result", self._toggle_review,
@@ -370,15 +409,19 @@ class App(tk.Tk):
 
         self.reported_row = tk.Frame(more, background=theme.BACKGROUND)      # shown in a review only
         score = tk.Frame(self.reported_row, background=theme.BACKGROUND)
-        self._text(score, "Reported score", "LDStrong").pack(side="left")
+        self._text(score, "Reported score", "LDStrong").grid(row=0, column=0, sticky="w")
         self.reported_entry = ttk.Entry(score, textvariable=self.reported_text, width=10)
-        self.reported_entry.pack(side="left", padx=(8, 0), ipady=3)
+        self.reported_entry.grid(row=0, column=1, sticky="w", padx=(8, 0), ipady=3)
+        # Under the box, not beside it: beside it the row is wider than the smallest window.
+        self.reported_hint = self._text(score, "e.g. 0.80 or 80%", "LDCaption", theme.HINT)
+        self.reported_hint.grid(row=1, column=1, sticky="w", padx=(8, 0), pady=(2, 0))
         which = tk.Frame(self.reported_row, background=theme.BACKGROUND)
         self._text(which, "Reported metric", "LDStrong").pack(side="left")
         self.reported_combo = self._labelled_combo(which, self.reported_metric, "metric",
                                                    ctl.REPORTED_METRIC_CHOICES, width=18)
         self.reported_combo.pack(side="left", padx=(8, 0), ipady=3)
-        self._stack_when_narrow(self.reported_row, [(score, False), (which, False)], gap=20)
+        # By their tops: the score has its hint under it, and the two boxes should stay on one line.
+        self._stack_when_narrow(self.reported_row, [(score, False), (which, False)], gap=20, anchor="nw")
 
         self.extras_row = tk.Frame(more, background=theme.BACKGROUND)        # predictions and the script
         self.extras_shown = False
@@ -443,21 +486,22 @@ class App(tk.Tk):
 
         body.bind("<Configure>", wrap_captions, add="+")
 
-        # -- the panel that repeats the answers
+        # -- the side panel: what is not on the page (who is audited, what the scores will describe) and what
+        # the form still lacks. It does not repeat the answers; the ticks on the questions show those.
         rail = Panel(self.rails["inputs"], width=RAIL)
         rail.pack()
-        self._text(rail.body, "YOUR AUDIT SO FAR", "LDKicker", theme.HINT).pack(anchor="w", pady=(0, 12))
-        self.summary_vars = {key: tk.StringVar() for key in ("data", "split", "target", "group", "mode")}
-        for caption, key in (("Data", "data"), ("Split", "split"), ("Predicts", "target"),
-                             ("Rows belong to", "group")):
-            self._text(rail.body, caption, "LDCaption", theme.HINT).pack(anchor="w")
-            self._text(rail.body, font="LDStrong", textvariable=self.summary_vars[key],
-                       wraplength=px(RAIL - 48)).pack(anchor="w", pady=(0, 12))
-        tk.Frame(rail.body, background=theme.RULE, height=1).pack(fill="x", pady=(2, 12))
+        self._text(rail.body, "YOUR AUDIT", "LDKicker", theme.HINT).pack(anchor="w", pady=(0, 12))
+        self.summary_vars = {key: tk.StringVar() for key in ("mode", "needed", "group")}
         self._text(rail.body, "Auditing", "LDCaption", theme.HINT).pack(anchor="w")
         self._text(rail.body, font="LDStrong", textvariable=self.summary_vars["mode"]).pack(anchor="w")
         self._text(rail.body, font="LDCaption", colour=theme.HINT, textvariable=self.estimand_hint,
                    wraplength=px(RAIL - 48)).pack(anchor="w", pady=(2, 0))
+        tk.Frame(rail.body, background=theme.RULE, height=1).pack(fill="x", pady=12)
+        self._text(rail.body, "Before you start", "LDCaption", theme.HINT).pack(anchor="w")
+        self._text(rail.body, font="LDStrong", textvariable=self.summary_vars["needed"],
+                   wraplength=px(RAIL - 48)).pack(anchor="w", pady=(2, 0))
+        self.group_note = self._text(rail.body, font="LDCaption", colour=theme.HINT,
+                                     textvariable=self.summary_vars["group"], wraplength=px(RAIL - 48))
 
         self.detect_button = PillButton(self.actions["inputs"], "Look for leaks", self._detect, kind="primary",
                                         height=48, pad=28)
@@ -473,6 +517,8 @@ class App(tk.Tk):
             getattr(self, name).trace_add("write", lambda *_: self._answers_moved())
         for name in MEASURE_OPTIONS:
             getattr(self, name).trace_add("write", lambda *_: self._options_moved())
+        for name in AUDIT_ANSWERS + MEASURE_OPTIONS:      # a mistake's note goes once an answer changes
+            getattr(self, name).trace_add("write", lambda *_: self._clear_form_error())
         self._split_mode_changed()
         self._review_changed()
         self._answers_changed()
@@ -493,7 +539,7 @@ class App(tk.Tk):
         return combo
 
     def _answers_changed(self) -> None:
-        """Tick the questions that are answered, and repeat the answers in the side panel."""
+        """Tick the questions that are answered, and say in the side panel what the form still lacks."""
         data = self.data_path.get().strip()
         by_column = self.split_mode.get() == "column"
         split = self.split_column.get().strip() if by_column else self.split_file.get().strip()
@@ -501,13 +547,63 @@ class App(tk.Tk):
         loaded = self.table_info is not None and bool(data) and data == self.loaded_path
         for mark, done in zip(self.marks, (loaded, bool(split), bool(target))):
             mark.set(done)
-        missing = "Not chosen yet"
-        self.summary_vars["data"].set(Path(data).name if data else missing)
-        self.summary_vars["split"].set((f"Column '{split}'" if by_column else Path(split).name) if split else missing)
-        self.summary_vars["target"].set(target or missing)
-        self.summary_vars["group"].set(group or "Not set")
+        self.summary_vars["needed"].set(ctl.still_needed(loaded, bool(split), bool(target)))
+        self.summary_vars["group"].set(ctl.NO_GROUP_NOTE if loaded and group is None else "")
+        if self.summary_vars["group"].get():
+            self.group_note.pack(anchor="w", pady=(8, 0))
+        else:
+            self.group_note.pack_forget()
         self.summary_vars["mode"].set("Someone else's result" if self.review_mode.get() == "review"
                                       else "My own work")
+        waiting = (ctl.START_STATUS, ctl.ANSWERING_STATUS, ctl.READY_STATUS)
+        if self.step == "inputs" and not self.busy and self.status.get() in waiting:
+            self.status.set(self._resting_status("inputs"))     # "ready" once the third answer is in
+
+    # ------------------------------------------------------------ a mistake in the form
+    # Where each kind of mistake is written: under its question, or under the rarer fields (which are opened).
+    FORM_PLACES = {"data": "data", "split": "split", "target": "target", "predictions": "more", "review": "more",
+                   "options": "more"}
+
+    def _form_error(self, where: str, message: str) -> None:
+        """Write a mistake in the form under the question it belongs to, in red, and bring it into view.
+        No pop-up: the message sits where the answer is given."""
+        self._clear_form_error()
+        self.form_error = (where, message)
+        if where == "predictions" and not self.extras_shown:
+            self._show_extras(True)
+        if where == "review" and self.review_mode.get() != "review":
+            self._toggle_review()
+        if where == "options" and not self.advanced_open:
+            self.toggle_advanced()
+        self.form_error = (where, message)          # opening a part of the form may have cleared it
+        note = self.form_notes[self.FORM_PLACES.get(where, "more")]
+        note.configure(text=message)
+        if note is self.form_notes["more"]:
+            note.grid(row=4, column=0, sticky="w", pady=(10, 0))
+        elif where == "data":
+            note.pack(anchor="w", pady=(6, 0), after=self.data_entry.master)
+        else:
+            note.pack(anchor="w", pady=(6, 0))
+        self.show_step("inputs")
+        self.status.set(ctl.FORM_ERROR_STATUS)
+        self.update_idletasks()
+        body, canvas = self.inputs_scroll.body, self.inputs_scroll.canvas
+        if body.winfo_height() > canvas.winfo_height() > 1:        # scroll so the note is on screen
+            top = (note.winfo_rooty() - body.winfo_rooty() - canvas.winfo_height() / 2) / body.winfo_height()
+            canvas.yview_moveto(max(0.0, min(1.0, top)))
+
+    def _clear_form_error(self) -> None:
+        if self.form_error is None:
+            return
+        self.form_error = None
+        if self.status.get() == ctl.FORM_ERROR_STATUS:
+            self.status.set(self._resting_status(self.step))
+        for name, note in self.form_notes.items():
+            note.configure(text="")
+            if name == "more":
+                note.grid_remove()
+            else:
+                note.pack_forget()
 
     # ----------------------------------------------------- answers that changed after the checks
     def _values_of(self, names) -> tuple[str, ...]:
@@ -573,7 +669,7 @@ class App(tk.Tk):
         self.advanced_open = not self.advanced_open
         self.advanced_button.configure(selected=self.advanced_open)
         if self.advanced_open:
-            self.advanced_body.grid(row=4, column=0, sticky="ew", pady=(16, 20))
+            self.advanced_body.grid(row=5, column=0, sticky="ew", pady=(16, 20))
         else:
             self.advanced_body.grid_remove()
 
@@ -769,18 +865,21 @@ class App(tk.Tk):
         self._text(body, "TAKE IT WITH YOU", "LDKicker", theme.HINT).pack(anchor="w", pady=(0, 12))
         self.export_button = PillButton(body, "Export the report", self._export, kind="primary", height=46)
         self.export_button.pack(fill="x")
+        # shown under the note below, once a report has been saved
+        self.open_folder_button = PillButton(body, "Open the report's folder", self._open_folder, height=46)
         self.copy_button = PillButton(body, "Copy the summary", self._copy_summary, height=46)
         self.copy_button.pack(fill="x", pady=(12, 0))
         self.sensitivity_button = PillButton(body, "Check the preprocessing", self._sensitivity, height=46)
         self.sensitivity_button.pack(fill="x", pady=(12, 0))
+        self._text(body, font="LDCaption", colour=theme.HINT, textvariable=self.sensitivity_hint,
+                   wraplength=px(RAIL - 48)).pack(anchor="w", pady=(4, 0))
         self.copy_inputs_box = CheckBox(body, "Include the input files", self.copy_inputs)
         self.copy_inputs_box.pack(anchor="w", pady=(16, 0))
         self._text(body, "A copy of them goes into the zip.", "LDCaption", theme.HINT,
                    wraplength=px(RAIL - 48)).pack(anchor="w", pady=(2, 0))
         self._rule(body, pady=14)
-        self._text(body, "Saves one zip file. Inside, report.html explains the result; the cleaned data and a "
-                         "script that reproduces the audit are in its files folder.", "LDSmall", theme.HINT,
-                   wraplength=px(RAIL - 48)).pack(anchor="w")
+        self.export_note = self._text(body, ctl.EXPORT_NOTE, "LDSmall", theme.HINT, wraplength=px(RAIL - 48))
+        self.export_note.pack(anchor="w")
         self.restart_button = PillButton(body, "Start another audit", self._restart, height=46)
         self.restart_button.pack(fill="x", pady=(14, 0))
 
@@ -1031,7 +1130,7 @@ class App(tk.Tk):
         self.reported_entry.configure(state="normal" if review else "disabled")
         self.reported_combo.configure(state="readonly" if review else "disabled")
         if review:                          # the published score is asked for in a review only
-            self.reported_row.grid(row=1, column=0, sticky="w", pady=(14, 0))
+            self.reported_row.grid(row=1, column=0, sticky="ew", pady=(14, 0))
             self.metric.set("auto")         # a review is scored with the reported metric
         else:
             self.reported_row.grid_remove()
@@ -1113,12 +1212,12 @@ class App(tk.Tk):
             note += "; rows are matched by their 'row_id' column (Advanced options)"
         self.data_note.set(note)
         self._answers_changed()
-        self.status.set(f"Loaded {info.n_rows} rows and {len(columns)} columns. Choose the target column.")
+        self.status.set(self._resting_status("inputs"))     # the note under the box says what was read
 
     def _suggest_groups(self) -> None:
         path, target = self.data_path.get().strip(), self.target.get()
         if not path or not target:
-            self._error("Choose the data file and the target column first.")
+            self._form_error("target", "Choose the data file and the target column first.")
             return
         self._start("Looking for entity columns…", lambda cancel, progress: ctl.group_suggestions(path, target),
                     self._groups_suggested, cancellable=False)
@@ -1164,11 +1263,15 @@ class App(tk.Tk):
         if self._path_unread() and Path(self.data_path.get().strip()).is_file():
             self._load_columns(then=self._detect)    # a typed path is read first, so the form knows its columns
             return
+        self._clear_form_error()
         try:
             req = self.request()
-            req.validate()
-        except InputError as exc:
-            self._error(str(exc))
+        except InputError as exc:                   # a number box that does not hold a number
+            self._form_error("options", str(exc))
+            return
+        problem = req.problem()
+        if problem is not None:
+            self._form_error(*problem)
             return
 
         def work(cancel, progress):
@@ -1196,14 +1299,7 @@ class App(tk.Tk):
         self._update_fixes()
         self.reachable.add("findings")
         self.show_step("findings")
-        if self.proxy_vars and self.audit.estimand == "reviewer_filter":
-            self.status.set("The checks are done. Tick the flagged features to check with a stand-in model, then "
-                            "measure the inflation.")
-        elif self.proxy_vars:
-            self.status.set("The checks are done. Tick the flagged features to leave out, then measure the "
-                            "inflation.")
-        else:
-            self.status.set("The checks are done. Measure the inflation when you are ready.")
+        self.status.set(self._resting_status("findings"))
 
     def confirmed_proxies(self) -> list[str]:
         return [name for name, var in self.proxy_vars.items() if var.get()]
@@ -1260,14 +1356,12 @@ class App(tk.Tk):
         self.copy_inputs.set(result.review is not None)
         self.reachable.add("results")
         self.show_step("results")
-        self.status.set("Done. Export the report to save the numbers and a script that reproduces them.")
+        self.status.set(ctl.DONE_STATUS)
 
     def _result_summary(self) -> str:
-        """The result's summary, with the stand-in proxy check when it was run."""
-        summary = self.result.summary()
-        if self.audit.proxy_check is not None:
-            summary += "\n\n" + ctl.proxy_check_text(self.audit.proxy_check)
-        return summary
+        """The result's summary in the page's words, with the stand-in proxy check when it was run."""
+        check = self.audit.proxy_check
+        return ctl.plain_summary(self.result, ctl.proxy_check_text(check) if check is not None else "")
 
     def _set_summary(self, text: str) -> None:
         self._summary_text = text
@@ -1311,6 +1405,10 @@ class App(tk.Tk):
         under "Advanced options" stay as they are set."""
         self.audit = self.result = self.table_info = None
         self.loaded_path = self.audit_answers = self.measure_options = self._measuring = None
+        self.exported_folder = None
+        self.export_note.configure(text=ctl.EXPORT_NOTE)
+        self.open_folder_button.pack_forget()
+        self._clear_form_error()
         self.reachable = {"inputs"}
         for var in (self.data_path, self.split_file, self.split_column, self.predictions_path, self.script_path,
                     self.target, self.reported_text, self.reported_metric, self.date_format, self.data_note):
@@ -1334,7 +1432,7 @@ class App(tk.Tk):
             var.set("")
         self.show_step("inputs")
         self._set_controls("normal")
-        self.status.set("Start with your data file.")
+        self.status.set(ctl.START_STATUS)
 
     def _export(self) -> None:
         if self.result is None:
@@ -1359,7 +1457,17 @@ class App(tk.Tk):
             return
         title, message = ctl.exported_message(paths)
         self.status.set(title)
+        self.exported_folder = Path(paths[0]).parent
+        self.export_note.configure(text=ctl.exported_note(paths))      # where it went, in place of what it holds
+        self.open_folder_button.pack(fill="x", pady=(10, 0), after=self.export_note)
         messagebox.showinfo(title, message, parent=self)
+
+    def _open_folder(self) -> None:
+        """Show the folder of the last saved report in the computer's file manager."""
+        if self.exported_folder is None:
+            return
+        if not ctl.open_folder(self.exported_folder):
+            self.status.set(f"Could not open the folder. The report is in {self.exported_folder}")
 
     # ------------------------------------------------------- background tasks
     def _start(self, message, work, on_done, cancellable: bool) -> None:
@@ -1450,6 +1558,7 @@ class App(tk.Tk):
             button.configure(state=state)
         if state == "normal" and (self.result is None or self.result.mode != "retrain"):
             self.sensitivity_button.configure(state="disabled")
+        self.sensitivity_hint.set(ctl.sensitivity_hint(self.result))
         if state == "normal" and self.result is None:
             self.export_button.configure(state="disabled")
             self.copy_button.configure(state="disabled")
@@ -1481,6 +1590,10 @@ class App(tk.Tk):
          "results": self.export_button}[self.step].invoke()
 
     def _on_close(self) -> None:
+        """Close the window. While a step runs, ask first: closing stops it and its result is lost."""
+        if self.busy and not messagebox.askokcancel(
+                "Close LeakDeflator", "A step is still running. Close the window and stop it?", parent=self):
+            return
         if self.cancel_event is not None:
             self.cancel_event.set()
         self.destroy()

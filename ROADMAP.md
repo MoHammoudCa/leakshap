@@ -168,11 +168,13 @@ desktop window. No separate note to him is needed.
 
 *Depends on:* A3 and the decisions in B. *Done when:* every user-facing document and paper table matches `main`.
 - [x] The new desktop window (Mohammad, #21, 10 December 2026), with the user guide and the screenshots.
-- [~] Window fixes from the UI/UX review of 10 December 2026 — Mohammad, branch `window-review-fixes`: the seven
-  high items (wheel on drop-downs, typed paths, findings cleared when an answer changes, "Check" for flagged
-  columns, the answer's title, key warnings under the numbers, window size), #25; then the 14 medium items,
-  branch `window-review-medium` (*plan v2*; one optional `progress`/`cancel` pair on `Audit.detect`). No number,
-  export or CLI output changes. Still to check: the text size on a Windows laptop at 150% (U26).
+- [x] Window fixes from the UI/UX review of 10 December 2026 — Mohammad: the seven high items (#25, *plan
+  v1*), the 14 medium items (#27, *plan v2*; one optional `progress`/`cancel` pair on `Audit.detect`) and the
+  nine low items (branch `window-review-low`, *plan v3*), with the user guide and the screenshots. No number
+  changes. #25 and #27 were merged before the other author had reviewed them; their decisions (D1–D4, E1–E4)
+  and those of the low items (F1–F3) are listed in the pull requests for Mahdi to confirm or reverse.
+- [ ] Windows text size: look at the window on a Windows laptop at 150% display scaling (U26 of the review;
+  the scaling could only be tested by arithmetic on Linux). *Before:* the screenshots for the paper.
 - [ ] User guide (`docs/README.md`): the three new leaks in "What each leak means"; the confirmation of ID and
   missingness columns; the "Script or notebook (optional)" field, what "found" and "possible" mean, and that
   script findings are reported, not fixed; the new limits.
@@ -409,7 +411,8 @@ and for the supervisor's review `benchmarks/results/review/review_tables.md`.
   tool's output to a leak type uses rules fixed before the run, two of them lenient; every tool ran with default
   settings; oversampling in 0/1 data is not assessed; the script check follows one file only, not
   deep-learning loaders or R, and its score measurement is not yet validated against scripts run both ways;
-  two datasets have a negative clean R²; the truth uses LeakDeflator's own reference model.
+  two datasets have a negative clean R²; the truth uses LeakDeflator's own reference model; the window draws
+  its own controls, which screen readers cannot read (`report.html` and the command line carry every result).
 
 ---
 

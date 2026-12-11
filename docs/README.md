@@ -60,8 +60,12 @@ takes you back. Long steps run in the background, show their progress at the bot
 
 ![The set-up step, auditing your own work on the Parkinson's example](images/gui_inputs_own_work.png)
 
-The first step asks three questions. Each number turns into a tick once it is answered, and the panel on the
-right repeats your answers.
+The first step asks three questions. Each number turns into a tick once it is answered. The panel on the
+right says who is being audited, what the scores will describe, and which answers are still missing.
+
+If an answer is missing or does not fit (no data file, the same column chosen twice, a word where a number
+belongs), the reason is written in red under the question it concerns, and the line at the bottom points to
+it. The note goes away once you change an answer.
 
 1. **Where is your data?** Click **Choose file** and pick your data. The columns are read in a moment.
 2. **How was it split into training and test rows?** Choose **In a column of the data** and pick the column, or
@@ -162,10 +166,13 @@ the panel **Before you quote these numbers**.
 
 **Check the preprocessing** estimates how much scaling or feature selection fitted on all the data could have
 added. Such steps happen in code and leave no trace in the files, so this is a separate estimate with a panel
-of its own, not part of the shares.
+of its own, not part of the shares. It needs LeakDeflator's own model, so the button is off when predictions
+are scored; the line under it says so.
 
 **Copy the summary** puts the result on the clipboard as plain text; **Show the summary as plain text** shows
-the same text on the page. **Start another audit** clears the window after asking.
+the same text on the page. It opens with the title of the page and uses the same names ("Group leakage",
+"R²"). After an export, **Open the report's folder** shows where the zip was saved. **Start another audit**
+clears the window after asking. Closing the window while a step is running asks first.
 
 **Keys.** Ctrl+Enter (Cmd+Enter on macOS) presses the step's main button, Escape cancels what is running, and
 Ctrl+1, 2 or 3 opens a step that is open to you. Tab moves between the fields and buttons; Space or Enter
@@ -173,6 +180,10 @@ presses a button or ticks a box.
 
 **Text size.** On Windows the window follows the display scaling (for example 150%). To set the size by hand on
 any computer, start it with the environment variable `LEAKDEFLATOR_UI_SCALE`, for example `1.25`.
+
+**Screen readers.** The window draws its own buttons, tick boxes and bars, and a screen reader cannot read
+them. Everything the window shows is also in `report.html` of an export and in the output of the
+`leakdeflator` command, which a screen reader can read.
 
 ## Save the results
 

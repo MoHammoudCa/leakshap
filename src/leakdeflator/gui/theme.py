@@ -20,15 +20,17 @@ ACCENT = "#0f766e"            # the main button, the current step, a tick
 ACCENT_DARK = "#0b534d"       # the same, pressed or as text on a light ground
 ACCENT_SOFT = "#cfe7e4"       # the ring around the current step
 ACCENT_FADED = "#9cc5c0"      # the main button when it cannot be pressed
-LINE = "#c9d2d6"              # the outline of a quiet button or a box
+LINE = "#c9d2d6"              # the outline of a box, and of a button that cannot be pressed
+BUTTON_LINE = "#7d8a91"       # the outline of a quiet button and of an empty tick box: 3:1 on every ground
+HOVER = "#eef2f3"             # a quiet button under the pointer
 RULE = "#e4e9eb"              # a thin line between two groups
 TRACK = "#eceff1"             # the empty part of a bar
 LOCKED = "#aeb9bf"            # a step that cannot be opened yet
 INFLATION = "#b4321f"         # the number leakage added, and the bar of the largest leak
-INFLATION_SOFT = "#d9765f"    # the bars of the other leaks
+INFLATION_SOFT = "#c45a43"    # the bars of the other leaks (3.7:1 on the track; shapes need 3:1)
 FOUND_FILL, FOUND_TEXT = "#fbe3de", "#8f2716"
 CHECK_FILL, CHECK_TEXT = "#fdf0d5", "#7a4d00"   # a column waiting for the user's call; a warning to read first
-LOWERS = "#8b979e"            # the bar of a fix that raised the score: neither inflation nor the accent
+LOWERS = "#76838a"            # the bar of a fix that raised the score: neither inflation nor the accent
 NOTE_FILL = "#f4f6f7"         # a box inside a panel
 
 # The first family the computer has is used. Tk's own default is hard to read at these sizes.
