@@ -262,28 +262,46 @@ class App(tk.Tk):
         entry.pack(side="left", fill="x", expand=True, padx=(0, 10), ipady=4)
         return line, entry, button
 
-    def _stack_when_narrow(self, holder, parts, gap: int = 12) -> None:
+    def _stack_when_narrow(self, holder, parts, gap: int = 12, anchor: str = "w"):
         """Lay `parts` (widget, fill) side by side in `holder`, or one under the other when `holder` is narrower
-        than their widths together. Nothing is then cut off at the smallest window size."""
+        than their widths together. Nothing is then cut off at the smallest window size. `anchor` says how
+        parts of different heights line up side by side. Returns the function that does the fitting.
+
+        The parts are stacked only when the window decides the holder's width. While the form's scroll area has
+        no width of its own (a hidden window on Windows, a window that is not laid out yet), the holder is as
+        wide as its content asks, so stacking would change the very width it is judged by, and the layout would
+        go back and forth without end. As a second guard, a holder that still flips four times at one window
+        width stays stacked until the window is resized.
+        """
+        seen = {"window": None, "flips": 0}
+
         def fit(_event=None) -> None:
             width = holder.winfo_width()
             need = sum(widget.winfo_reqwidth() for widget, _ in parts) + gap * (len(parts) - 1)
-            # A holder that has no width yet (not on screen, or sized by its content) gets its parts side by
-            # side: left unpacked they would never show, and the holder would never get a width to fit to.
-            side = "left" if width <= 1 or need <= width else "top"
-            if parts[0][0].winfo_manager() and parts[0][0].pack_info().get("side") == side:
+            window = self.winfo_width()
+            if window != seen["window"]:
+                seen.update(window=window, flips=0)
+            sized = self.inputs_scroll.canvas.winfo_width() > 1
+            side = "left" if width <= 1 or not sized or need <= width else "top"
+            packed = parts[0][0].winfo_manager() and parts[0][0].pack_info().get("side")
+            if packed == side:
                 return
+            if packed:                                   # a change of mind, not the first layout
+                if side == "left" and seen["flips"] >= 4:
+                    return
+                seen["flips"] += 1
             for position, (widget, fill) in enumerate(parts):
                 last = position == len(parts) - 1
                 widget.pack_forget()
                 if side == "left":
-                    widget.pack(side="left", anchor="w", fill="x" if fill else None, expand=bool(fill),
+                    widget.pack(side="left", anchor=anchor, fill="x" if fill else None, expand=bool(fill),
                                 padx=(0, 0 if last else gap))
                 else:
                     widget.pack(side="top", anchor="w", fill="x" if fill else None, pady=(0, 0 if last else 8))
 
         holder.bind("<Configure>", fit, add="+")
         fit()
+        return fit
 
     def _question(self, parent, number: int, text: str) -> tk.Frame:
         """A numbered question. Returns the frame its answer goes into; the mark turns into a tick later."""
@@ -388,17 +406,19 @@ class App(tk.Tk):
 
         self.reported_row = tk.Frame(more, background=theme.BACKGROUND)      # shown in a review only
         score = tk.Frame(self.reported_row, background=theme.BACKGROUND)
-        self._text(score, "Reported score", "LDStrong").pack(side="left")
+        self._text(score, "Reported score", "LDStrong").grid(row=0, column=0, sticky="w")
         self.reported_entry = ttk.Entry(score, textvariable=self.reported_text, width=10)
-        self.reported_entry.pack(side="left", padx=(8, 0), ipady=3)
+        self.reported_entry.grid(row=0, column=1, sticky="w", padx=(8, 0), ipady=3)
+        # Under the box, not beside it: beside it the row is wider than the smallest window.
         self.reported_hint = self._text(score, "e.g. 0.80 or 80%", "LDCaption", theme.HINT)
-        self.reported_hint.pack(side="left", padx=(8, 0))
+        self.reported_hint.grid(row=1, column=1, sticky="w", padx=(8, 0), pady=(2, 0))
         which = tk.Frame(self.reported_row, background=theme.BACKGROUND)
         self._text(which, "Reported metric", "LDStrong").pack(side="left")
         self.reported_combo = self._labelled_combo(which, self.reported_metric, "metric",
                                                    ctl.REPORTED_METRIC_CHOICES, width=18)
         self.reported_combo.pack(side="left", padx=(8, 0), ipady=3)
-        self._stack_when_narrow(self.reported_row, [(score, False), (which, False)], gap=20)
+        # By their tops: the score has its hint under it, and the two boxes should stay on one line.
+        self._stack_when_narrow(self.reported_row, [(score, False), (which, False)], gap=20, anchor="nw")
 
         self.extras_row = tk.Frame(more, background=theme.BACKGROUND)        # predictions and the script
         self.extras_shown = False

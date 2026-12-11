@@ -323,6 +323,8 @@ def test_the_reported_score_fields_are_on_screen_in_a_review(app):
     and a reviewer could not type the score."""
     app.deiconify()
     app.update()
+    if app.winfo_width() < round(ctl.SMALLEST_SIZE[0] * theme.SCALE):
+        pytest.skip("this screen is smaller than the smallest window the form is laid out for")
     app._toggle_review()
     for _ in range(5):
         app.update()
@@ -375,3 +377,45 @@ def test_u29_the_line_on_set_up_keeps_up_with_the_answers(app, tmp_path):
     assert app.status.get() == ctl.READY_STATUS
     app.target.set("")
     assert app.status.get() == ctl.ANSWERING_STATUS
+
+
+# ------------------------------------------------------------------- parts that stack on a narrow window
+def stacking(app, monkeypatch, scroll_area=600):
+    """Two labels in a holder whose width the test sets, and the function that fits them."""
+    holder = tk.Frame(app)
+    first, second = tk.Label(holder, text="one"), tk.Label(holder, text="two")
+    width = {"holder": 1000}
+    monkeypatch.setattr(holder, "winfo_width", lambda: width["holder"], raising=False)
+    monkeypatch.setattr(app.inputs_scroll.canvas, "winfo_width", lambda: scroll_area, raising=False)
+    fit = app._stack_when_narrow(holder, [(first, False), (second, False)])
+
+    def side_at(pixels):
+        width["holder"] = pixels
+        fit()
+        return first.pack_info()["side"]
+    return side_at
+
+
+def test_parts_stack_when_their_holder_is_too_narrow_for_them(app, monkeypatch):
+    side_at = stacking(app, monkeypatch)
+    assert side_at(1000) == "left"
+    assert side_at(5) == "top"
+    assert side_at(1000) == "left"
+
+
+def test_parts_do_not_stack_while_the_scroll_area_has_no_width(app, monkeypatch):
+    # A hidden window on Windows: the form is as wide as its content asks, and stacking by that width made
+    # the layout go back and forth for ever (the Windows checks of #29 timed out on it).
+    side_at = stacking(app, monkeypatch, scroll_area=1)
+    assert side_at(5) == "left"
+
+
+def test_parts_that_keep_flipping_stay_stacked_until_the_window_is_resized(app, monkeypatch):
+    side_at = stacking(app, monkeypatch)
+    for _ in range(2):
+        assert side_at(5) == "top"
+        assert side_at(1000) == "left"
+    assert side_at(5) == "top"
+    assert side_at(1000) == "top"                              # the fifth change of mind is not followed
+    monkeypatch.setattr(app, "winfo_width", lambda: 1234, raising=False)
+    assert side_at(1000) == "left"                             # a resized window is judged afresh

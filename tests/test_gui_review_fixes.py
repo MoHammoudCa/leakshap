@@ -366,7 +366,7 @@ def test_u24_the_window_fits_the_screen(screen, size):
 
 
 def test_u24_the_window_opens_no_larger_than_the_screen(app):
-    width, height, _, _ = ctl.initial_size(app.winfo_screenwidth(), app.winfo_screenheight())
+    width, height, _, _ = ctl.initial_size(app.winfo_screenwidth(), app.winfo_screenheight(), theme.SCALE)
     app.deiconify()
     app.update()
     assert app.winfo_width() <= width and app.winfo_height() <= height
