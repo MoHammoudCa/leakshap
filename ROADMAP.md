@@ -55,8 +55,8 @@ Kadry. **Target:** a software paper in *SoftwareX*.
 
 ## Where we are
 
-The repository is `github.com/leakdeflator/leakdeflator` (moved on 10 December 2026, E1). `main` is at `957c9e7`
-(merge of PR #22, WP10a). Under way: WP10, Dr. Kadry's review (this pull request is WP10b).
+The repository is `github.com/leakdeflator/leakdeflator` (moved on 10 December 2026, E1). `main` is at `be9c0f6`
+(merge of PR #30). Under way: WP10, Dr. Kadry's review; next WP10c (*WP10c plan v2*).
 
 | Pull request | Work package | Content |
 | --- | --- | --- |
@@ -75,7 +75,15 @@ The repository is `github.com/leakdeflator/leakdeflator` (moved on 10 December 2
 | #20 | WP9 | Detection improvements: near-copy threshold by number of features, proxy rule for weak regression models, LeakBench measurements; judged on held-back seeds 200–209 |
 | #21 | Window | Mohammad's new desktop window: three steps down a side bar, panels and bars, the Sun Valley theme (`sv-ttk`); the user guide and screenshots follow it |
 | #22 | WP10a | The new repository address everywhere, macOS in CI, how the near-copy and hidden-group checks decide |
-| (this pull request) | WP10b | The evidence for Dr. Kadry's review (test-row control, leave-one-dataset-out, a second model family, grouped cross-validation, run times, false alarms); the likely fix for the macOS window hang |
+| #23 | Export | Mohammad: the export can be one zip with a plain-language `report.html` on top |
+| #24 | Window | Mohammad: everything that can be clicked in the window is a button |
+| #25 | Window | Mohammad: the seven high-severity issues of the window review (mouse wheel, typed paths, stale results, warnings, window size) |
+| #26 | WP10b | The evidence for Dr. Kadry's review (test-row control, leave-one-dataset-out, a second model family, grouped cross-validation, run times, false alarms); the fix for the macOS window hang. Its merge commit's title says "#NN" by mistake |
+| #27 | Window | Mohammad: the 14 medium items of the window review (layout at small sizes, worded options, progress and cancel for the checks, keyboard) |
+| #28 | Window | Mohammad: the keyboard tests pass on macOS |
+| #29 | Window | Mohammad: the nine low items of the window review |
+| #30 | Window | Mohammad: a question's heading wraps in a narrow window |
+| (this pull request) | macOS | The macOS check blocks a merge again, now that it passes |
 
 ---
 
@@ -208,15 +216,14 @@ Plan: *WP10 plan v1* (approved 10 December 2026). The text-only points of the re
 final numbers (*Report draft 1 review v2*).
 - [x] **WP10a. Housekeeping** (#22): the new address everywhere and the old one no longer allowed by the name
   test; macOS in CI; the user guide explains how the near-copy and hidden-group checks decide.
-- [x] **WP10b. Evidence** (this pull request; *WP10b plan v1*, decisions P1 to P3): the random-removal control
+- [x] **WP10b. Evidence** (#26; *WP10b plan v1*, decisions P1 to P3): the random-removal control
   and the clean split spread (A1); leave-one-dataset-out choice of the two tuned thresholds (A2); LeakBench with
   the linear model (A3); grouped cross-validation on the Parkinson's example (A4, B14); run times (A5); the false
   alarms on clean cases (B12). All tables in `results/review/review_tables.md`. Also the likely fix for the
-  macOS window hang (Tk kept busy by pending theme work), not yet confirmed (see *macOS check* below).
-- [ ] **macOS check** (open): GitHub had no free Mac runner for the run after the fix (10 December 2026), so
-  the macOS check reports without blocking a merge. When a full macOS run passes, make it block again
-  (remove `experimental` in `tests.yml`). If it fails, diagnose on the runner from the failing test's trace.
-  *Blocks:* naming macOS as tested in the paper (C7 says Windows and Linux).
+  macOS window hang (Tk kept busy by pending theme work).
+- [x] **macOS check** (this pull request): the full macOS runs on `main` after #26 (10 December 2026) and after #30
+  (11 December 2026) passed, so
+  the macOS check blocks a merge again, and the paper can name macOS as tested (C7).
 - [ ] **WP10c. Comparison**: leakr and BORG (D2), and `benchmarks/compare/PROTOCOL.md` (how the cases are built,
   how each tool is run, what counts as found). *Depends on:* WP10a; R for the two tools.
 
@@ -341,7 +348,7 @@ On a 2-core machine, run the setups one after another with `OMP_NUM_THREADS=1`: 
   `LEAKBENCH_YANG_DIR`, `LEAKBENCH_YANG_PYTHON`, `LEAKBENCH_SOUFFLE`, `LEAKBENCH_LEAKAGEDETECTOR`,
   `LEAKBENCH_RSCRIPT`. **Script-tool comparison:** `benchmarks/run_script_compare.py` and
   `benchmarks/compare/setup/script_tools.sh`.
-- **CI** (`.github/workflows/tests.yml`): Ubuntu and Windows × 3.10, 3.12, 3.14, macOS × 3.12 (not blocking until a full run passes), and a quick
+- **CI** (`.github/workflows/tests.yml`): Ubuntu and Windows × 3.10, 3.12, 3.14, macOS × 3.12, and a quick
   LeakBench run that checks `results/paper` is untouched: 16 checks (each job runs on push and on the pull request). Never fix a failing check by loosening a test without both
   authors' agreement.
 
