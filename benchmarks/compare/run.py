@@ -1,9 +1,14 @@
 """The tool comparison: every case, every installed tool, one row per (case, tool).
 
 python benchmarks/run_compare.py --config paper | quick [--jobs N] [--resume] [--bioleak-permutations fixed|refit]
+    [--tools leakr,borg]
+
+With --tools, only the named data tools run, on the same cases, and their rows are added to the committed
+comparison_runs.csv: the rows of the other tools are kept exactly as they are (checked after writing).
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import multiprocessing
 import time
@@ -24,7 +29,7 @@ from .cases import SPLIT, code_case, data_case
 from .categories import found
 from .environment import record
 from .report import summarise
-from .tools import bioleak, deepchecks_
+from .tools import bioleak, borg_, deepchecks_, leakr_
 from .tools.yang import StaticTool
 
 CONFIGS = {
@@ -37,7 +42,8 @@ PARTIAL = "comparison.partial.jsonl"
 LEAKDEFLATOR = {"exact_duplicates": "overlap", "near_duplicates": "overlap", "group_leakage": "group",
                 "hidden_groups": "group", "temporal_leakage": "time", "target_proxy": "proxy",
                 "oversampling": "oversampling"}
-DATA_TOOLS = ["leakdeflator", "deepchecks", "bioleak"]
+DATA_TOOLS = ["leakdeflator", "deepchecks", "bioleak", "leakr", "borg"]
+R_TOOLS = {"bioleak": bioleak, "leakr": leakr_, "borg": borg_}
 CODE_TOOLS = ["yang", "leakagedetector"]
 SPLIT_LEAKS = ("group", "hidden", "temporal")
 
@@ -98,12 +104,21 @@ def run_tool(tool: str, case: Path, meta: dict, permutations: str) -> dict:
     if tool == "bioleak":
         ok, why = bioleak.available()
         return bioleak.run(case, "audit", permutations) if ok else {"status": why}
+    if tool in ("leakr", "borg"):
+        ok, why = R_TOOLS[tool].available()
+        return R_TOOLS[tool].run(case) if ok else {"status": why}
     static = StaticTool(tool)
     ok, why = static.available()
     return static.run(case / "script.py") if ok else {"status": why}
 
 
-def run_task(task: tuple, root: Path, permutations: str, delta: bool) -> tuple[str, list[dict]]:
+def case_sha(case: Path) -> str:
+    """SHA-256 of the case's data.csv, kept with each row so that a later run can show it used the same rows."""
+    return hashlib.sha256((case / "data.csv").read_bytes()).hexdigest()
+
+
+def run_task(task: tuple, root: Path, permutations: str, delta: bool,
+             only: list[str] | None = None) -> tuple[str, list[dict]]:
     kind = task[0]
     if kind == "data":
         _, name, scenario, seed = task
@@ -118,6 +133,9 @@ def run_task(task: tuple, root: Path, permutations: str, delta: bool) -> tuple[s
         planted, tools = ([scenario] if variant == "leaky" else []), DATA_TOOLS + CODE_TOOLS
         base = {"kind": "code", "dataset": name, "scenario": scenario, "seed": 0, "variant": variant,
                 "script_score": meta.get("score")}
+    if only:
+        tools, delta = [t for t in tools if t in only], False
+    sha = case_sha(case)
     rows = []
     for tool in tools:
         result = run_tool(tool, case, meta, permutations)
@@ -126,8 +144,10 @@ def run_task(task: tuple, root: Path, permutations: str, delta: bool) -> tuple[s
         row = {**base, "tool": tool, "status": result.get("status"), "planted": "+".join(planted),
                "reported": "+".join(sorted(reported)), "any_alarm": bool(reported),
                "found_all": all(hits.values()) if planted else None,
-               "seconds": result.get("seconds"), "detail": json.dumps(
-                   {k: v for k, v in result.items() if k not in ("status", "reported", "seconds")}, default=str)}
+               "seconds": result.get("seconds"),
+               "detail": json.dumps({"case_sha256": sha, **{k: v for k, v in result.items()
+                                                            if k not in ("status", "reported", "seconds")}},
+                                    default=str)}
         for leak, hit in hits.items():
             row[f"found_{leak}"] = hit
         rows.append(row)
@@ -147,9 +167,31 @@ def _one_thread():
     _one_thread.limit = threadpool_limits(limits=1)
 
 
+def merge(existing: pd.DataFrame, added: pd.DataFrame, only: list[str]) -> pd.DataFrame:
+    """The committed rows, minus earlier rows of the re-run tools, then the new rows; columns in the old order."""
+    kept = existing[~existing["tool"].isin(only)]
+    columns = list(existing.columns) + [c for c in added.columns if c not in existing.columns]
+    return pd.concat([kept, added], ignore_index=True)[columns]
+
+
+def check_kept(path: Path, existing: pd.DataFrame, only: list[str], old_text: str) -> None:
+    """After writing: every row of the other tools reads back exactly as before. When the file had no rows of the
+    added tools, the old file must be the first part of the new one, byte for byte."""
+    if not existing["tool"].isin(only).any() and not path.read_text(encoding="utf-8").startswith(old_text):
+        raise RuntimeError("adding tools changed the bytes of the committed rows")
+    before = existing[~existing["tool"].isin(only)].astype(str).reset_index(drop=True)
+    after = pd.read_csv(path, low_memory=False)
+    after = after[~after["tool"].isin(only)][list(existing.columns)].astype(str).reset_index(drop=True)
+    if not before.equals(after):
+        raise RuntimeError("adding tools changed rows of the other tools")
+
+
 def run_comparison(config_name: str = "quick", out=None, jobs: int = 1, resume: bool = False,
-                   permutations: str = "fixed", echo=print) -> pd.DataFrame:
+                   permutations: str = "fixed", echo=print, only: list[str] | None = None) -> pd.DataFrame:
     config = CONFIGS[config_name]
+    unknown = set(only or []) - set(DATA_TOOLS)
+    if unknown:
+        raise ValueError(f"--tools takes data tools only: {', '.join(DATA_TOOLS)}; not {', '.join(sorted(unknown))}")
     out = Path(out) if out is not None else default_out(config_name)
     out.mkdir(parents=True, exist_ok=True)
     root = cases_dir(config_name)
@@ -177,16 +219,30 @@ def run_comparison(config_name: str = "quick", out=None, jobs: int = 1, resume: 
         if jobs > 1 and len(todo) > 1:
             with ProcessPoolExecutor(max_workers=jobs, mp_context=multiprocessing.get_context("spawn"),
                                      initializer=_one_thread) as pool:
-                futures = [pool.submit(run_task, t, root, permutations, delta) for t in todo]
+                futures = [pool.submit(run_task, t, root, permutations, delta, only) for t in todo]
                 for future in as_completed(futures):
                     keep(*future.result())
         else:
             for t in todo:
-                keep(*run_task(t, root, permutations, delta))
+                keep(*run_task(t, root, permutations, delta, only))
     rows = [r for t in tasks(config) for r in done[key(t)]]
     table = pd.DataFrame(rows)
-    table.to_csv(out / "comparison_runs.csv", index=False)
+    path = out / "comparison_runs.csv"
     env = record(config_name, config, jobs, permutations, started, git)
+    if only:
+        old_text = path.read_text(encoding="utf-8")
+        existing = pd.read_csv(path, low_memory=False)
+        table = merge(existing, table, only)
+        table.to_csv(path, index=False)
+        check_kept(path, existing, only, old_text)
+        old = json.loads((out / "environment.json").read_text(encoding="utf-8"))
+        old.setdefault("tools", {}).update({t: env["tools"][t] for t in only})
+        old.setdefault("added", []).append({"tools": only, "git": env.get("git"), "finished": env["finished"],
+                                            "minutes": env["minutes"], "jobs": jobs,
+                                            "python": env.get("python"), "platform": env.get("platform")})
+        env = old
+    else:
+        table.to_csv(path, index=False)
     (out / "environment.json").write_text(json.dumps(env, indent=1, default=str), encoding="utf-8")
     (out / "comparison_summary.md").write_text(summarise(table, env), encoding="utf-8")
     partial.unlink()        # the finished table replaces it, as in LeakBench

@@ -203,7 +203,8 @@ The full benchmark is not part of the test suite because of its run time; CI run
 
 # Tool comparison
 
-`run_compare.py` runs LeakDeflator next to four other leakage tools on the same cases (WP4b):
+`run_compare.py` runs LeakDeflator next to six other leakage tools on the same cases (WP4b; leakr and BORG
+since WP10c). How the cases are built, how each tool is run and what counts as found: `compare/PROTOCOL.md`.
 
 | Tool | Reads | Version |
 | --- | --- | --- |
@@ -211,11 +212,18 @@ The full benchmark is not part of the test suite because of its run time; CI run
 | Yang et al., ASE 2022 (static analysis) | a Python script | commit `a7d038b` |
 | LeakageDetector 2.0 (VS Code extension) | a Jupyter notebook; its pre-built program runs Yang et al.'s analysis | extension 1.1.4 |
 | bioLeak (R) | data, metadata and resampling pipelines | 0.4.1 |
+| leakr (R) | data and the split | 0.1.0 |
+| BORG (R) | data, the split, and the group or time column | 0.3.1 |
 
 ```bash
 python benchmarks/run_compare.py --config quick               # 13 cases, about 5 minutes
 python benchmarks/run_compare.py --config paper --jobs 2      # 322 cases, about 90 minutes on 2 cores
+python benchmarks/run_compare.py --config paper --jobs 2 --tools leakr,borg   # add tools to the results
 ```
+
+`--tools` runs only the named data tools on the same cases and adds their rows to the committed results; the
+other tools' rows stay byte for byte as they were (the run checks it), and each row records the SHA-256 of its
+case's data.
 
 The tools are installed separately (`compare/setup/`, one script per tool with the exact versions) and found
 through environment variables. A tool that is not installed is recorded and skipped.
@@ -257,6 +265,14 @@ through environment variables. A tool that is not installed is recorded and skip
     different folds.
   - It cannot estimate hidden-group leaks, because no group column exists.
   - Only LeakDeflator builds the corrected evaluation itself and splits the inflation between several leaks.
+- **leakr and BORG** (added 11 December 2026, WP10c, on the same 322 cases, all checked identical to the
+  original run's):
+  - leakr 0.1.0's `leakr_audit()` runs no detector as published, so its two detectors in the package are run as
+    its README shows (train/test contamination; time, with a time column).
+  - Exact copies: leakr 37%, BORG 56%. Both compare whole rows, so they miss copies whose group or time column
+    differs; leakr also misses copies when the data has a text column.
+  - Known groups: BORG 100%, leakr 0%. Time leaks: both 100%. Near copies, hidden groups, proxies and
+    oversampling: 0% for both. No false alarm on clean data for either.
 
 The summary (`comparison_summary.md`) holds the capability matrix (documented and observed), the detection and
 false-alarm tables and bioLeak's estimates; every case is in `comparison_runs.csv`, and `environment.json`

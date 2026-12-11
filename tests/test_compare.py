@@ -1,8 +1,8 @@
-"""The tool comparison (WP4b): script generation, the adapters' reading of recorded tool outputs, the runner
-without the tools installed, and the report.
+"""The tool comparison (WP4b, WP10c): script generation, the adapters' reading of recorded tool outputs, the
+runner without the tools installed, adding tools to committed results, and the report.
 
-The four tools are not installed in CI. Their outputs here were recorded from real runs (tests/fixtures/compare):
-Deepchecks 0.19.1, Yang et al. at a7d038b and bioLeak 0.4.1.
+The six tools are not installed in CI. Their outputs here were recorded from real runs (tests/fixtures/compare):
+Deepchecks 0.19.1, Yang et al. at a7d038b, bioLeak 0.4.1, leakr 0.1.0 and BORG 0.3.1.
 """
 import importlib.util
 import json
@@ -20,9 +20,9 @@ from compare import codegen  # noqa: E402
 from compare.categories import ACCEPTED, CATEGORIES, found  # noqa: E402
 from compare.matrix import ROWS, TOOLS  # noqa: E402
 from compare.report import summarise  # noqa: E402
-from compare.run import run_leakdeflator, run_task, tasks, CONFIGS  # noqa: E402
+from compare.run import CONFIGS, check_kept, merge, run_comparison, run_leakdeflator, run_task, tasks  # noqa: E402
 from compare.cases import data_case  # noqa: E402
-from compare.tools import bioleak, deepchecks_, yang  # noqa: E402
+from compare.tools import bioleak, borg_, deepchecks_, leakr_, yang  # noqa: E402
 
 FIXTURES = Path(__file__).parent / "fixtures" / "compare"
 BUILTIN_SCRIPTS = [s for s in codegen.all_scripts() if s.dataset in ("breast_cancer", "synthetic", "diabetes")]
@@ -105,6 +105,55 @@ def test_bioleak_findings_map_to_categories():
     assert "proxy" in bioleak.categories(json.loads((FIXTURES / "bioleak_proxy.json").read_text()))
 
 
+def fixture(name: str) -> dict:
+    return json.loads((FIXTURES / f"{name}.json").read_text())
+
+
+def test_leakr_findings_map_to_categories():
+    assert leakr_.categories(fixture("leakr_dup")) == {"overlap"}
+    assert leakr_.categories(fixture("leakr_time")) == {"time"}
+    assert leakr_.categories(fixture("leakr_clean")) == set()
+    # leakr 0.1.0 formats training and test rows separately before hashing them, so with a text column the
+    # planted copies (wine, 50 rows) hash differently and are not found: recorded as leakr reports it
+    assert leakr_.categories(fixture("leakr_text_column")) == set()
+    for name in ("leakr_dup", "leakr_time", "leakr_clean"):
+        assert fixture(name)["audit_detectors_run"] == []        # leakr_audit() runs no detector in 0.1.0
+
+
+def test_borg_findings_map_to_categories():
+    assert borg_.categories(fixture("borg_dup")) == {"overlap"}
+    assert borg_.categories(fixture("borg_group")) == {"group"}          # BORG stops: a hard violation
+    assert borg_.categories(fixture("borg_time")) == {"time"}
+    assert borg_.categories(fixture("borg_clean")) == set()
+    assert borg_.categories({"risks": [{"type": "target_leakage_proxy"}, {"type": "feature_engineering_lag"},
+                                       {"type": "spatial_proximity"}]}) == {"proxy", "preprocessing", "other"}
+    assert borg_.categories({"hard_violation": "BORG HARD VIOLATION: something new"}) == {"other"}
+
+
+def test_adding_tools_keeps_the_other_rows_byte_for_byte(tmp_path):
+    old = pd.DataFrame([{"kind": "data", "tool": "leakdeflator", "status": "ok", "reported": "overlap",
+                         "found_dup": True, "seconds": 1.25},
+                        {"kind": "data", "tool": "bioleak", "status": "ok", "reported": None, "found_dup": False,
+                         "seconds": 3.5}])
+    path = tmp_path / "comparison_runs.csv"
+    old.to_csv(path, index=False)
+    text = path.read_text()
+    old = pd.read_csv(path)                    # as the run reads the committed file
+    added = pd.DataFrame([{"kind": "data", "tool": "borg", "status": "ok", "reported": "overlap", "found_dup": True,
+                           "seconds": 0.01}])
+    merge(old, added, ["borg"]).to_csv(path, index=False)
+    check_kept(path, old, ["borg"], text)
+    assert path.read_text().startswith(text)
+    pd.DataFrame([{**old.iloc[0].to_dict(), "seconds": 9.0}, added.iloc[0].to_dict()]).to_csv(path, index=False)
+    with pytest.raises(RuntimeError):
+        check_kept(path, old, ["borg"], text)
+
+
+def test_only_data_tools_can_be_added(tmp_path):
+    with pytest.raises(ValueError, match="data tools only"):
+        run_comparison("quick", out=tmp_path, only=["yang"])
+
+
 def test_leakdeflator_finds_planted_copies(tmp_path):
     case, meta = data_case(tmp_path / "case", "synthetic", {"dup": "high"}, seed=0)
     result = run_leakdeflator(case, meta)
@@ -113,14 +162,18 @@ def test_leakdeflator_finds_planted_copies(tmp_path):
 
 
 def test_missing_tools_are_recorded_not_fatal(tmp_path, no_tools):
-    for tool in (deepchecks_, bioleak):
+    for tool in (deepchecks_, bioleak, leakr_, borg_):
         assert tool.available()[0] is False and "not installed" in tool.available()[1]
     assert yang.StaticTool("yang").available()[0] is False
     _, rows = run_task(("data", "synthetic", "dup:high", 0), tmp_path, "fixed", delta=False)
     status = {r["tool"]: r["status"] for r in rows}
     assert status["leakdeflator"] == "ok"
-    assert status["deepchecks"].startswith("not installed") and status["bioleak"].startswith("not installed")
+    for tool in ("deepchecks", "bioleak", "leakr", "borg"):
+        assert status[tool].startswith("not installed")
     assert next(r for r in rows if r["tool"] == "leakdeflator")["found_dup"] is True
+    assert all(len(json.loads(r["detail"])["case_sha256"]) == 64 for r in rows)
+    _, only = run_task(("data", "synthetic", "dup:high", 0), tmp_path, "fixed", delta=False, only=["borg"])
+    assert [r["tool"] for r in only] == ["borg"]
 
 
 def test_configurations_list_every_case():
@@ -139,7 +192,9 @@ def test_report_has_every_section(tmp_path, no_tools):
     text = summarise(pd.DataFrame(rows), {"tools": {}, "bioleak_permutations": "fixed", "minutes": 0.1, "jobs": 1})
     for heading in ("Capability matrix", "Planted data", "false alarms"):
         assert heading in text
-    assert len(ROWS) >= 10 and len(TOOLS) == 5
+    assert len(ROWS) >= 10 and len(TOOLS) == 7
+    for _, _, documented in ROWS:
+        assert set(documented) == set(TOOLS)
 
 
 @pytest.mark.skipif(shutil.which("souffle") is None and not __import__("os").environ.get("LEAKBENCH_YANG_DIR"),

@@ -1,0 +1,1 @@
+{"version":"0.3.1","given":[],"risks":[{"type":"duplicate_rows","severity":"hard_violation","description":"Test set contains 50 rows identical to training rows (memorization risk)"}],"is_valid":false,"seconds":0.00822353}

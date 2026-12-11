@@ -49,9 +49,28 @@
   "deepchecks": "0.19.1",
   "yang": "commit a7d038b",
   "leakagedetector": "program main",
-  "bioleak": "0.4.1"
+  "bioleak": "0.4.1",
+  "leakr": "0.1.0",
+  "borg": "0.3.1"
  },
  "bioleak_permutations": "labels shuffled without refitting (perm_refit = FALSE)",
  "minutes": 88.8,
- "git_note": "This run recorded the Git state after writing this folder, so 'uncommitted_changes' counts its own new result files. The run started from a clean copy of commit 9020169 (checked before starting); commit 0f3b184 makes later runs record the state before writing."
+ "git_note": "This run recorded the Git state after writing this folder, so 'uncommitted_changes' counts its own new result files. The run started from a clean copy of commit 9020169 (checked before starting); commit 0f3b184 makes later runs record the state before writing.",
+ "added": [
+  {
+   "tools": [
+    "leakr",
+    "borg"
+   ],
+   "git": {
+    "commit": "be9c0f6e807e89d3eff2c71666faa3442bed2886",
+    "uncommitted_changes": true
+   },
+   "finished": "2026-12-11T18:45:05+00:00",
+   "minutes": 4.5,
+   "jobs": 2,
+   "python": "3.13.14",
+   "platform": "Linux-6.18.44-fc-v1523-x86_64-with-glibc2.39"
+  }
+ ]
 }
