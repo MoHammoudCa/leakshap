@@ -316,6 +316,7 @@ class App(tk.Tk):
         answer.pack(side="left", fill="x", expand=True)
         label = self._text(answer, text, "LDQuestion")
         label.pack(anchor="w", pady=(2, 8))
+        self._wrap(label, answer)                 # onto a second line in a narrow window, not cut off
         self.marks.append(mark)
         self.questions.append(label)
         return answer

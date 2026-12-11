@@ -19,6 +19,8 @@
   - the copied summary opens with the page's title and uses the page's names for leaks and the metric; after
     an export, **Open the report's folder** shows where it was saved;
   - opening a step sets the status line to what that step waits for;
+  - a question's heading goes onto a second line in a narrow window; at the smallest size "How was it split
+    into training and test rows?" had lost its question mark;
   - the bars of smaller leaks, the bar of a fix that raised the score and the outlines of quiet buttons and
     empty tick boxes are darker, to reach 3:1 against what they sit on.
 - The desktop window, after a review of its use (10 December 2026, *Window review fixes plan v1*); no number,

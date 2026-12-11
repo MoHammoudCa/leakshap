@@ -419,3 +419,19 @@ def test_parts_that_keep_flipping_stay_stacked_until_the_window_is_resized(app, 
     assert side_at(1000) == "top"                              # the fifth change of mind is not followed
     monkeypatch.setattr(app, "winfo_width", lambda: 1234, raising=False)
     assert side_at(1000) == "left"                             # a resized window is judged afresh
+
+
+# --------------------------------------------------------------- left open by #29: a heading that was cut off
+def test_no_question_is_cut_off_in_the_smallest_window(app):
+    """With the scroll bar showing, "How was it split into training and test rows?" was 15 pixels wider than
+    its place at the smallest window size, and lost its question mark."""
+    width, height = (round(side * theme.SCALE) for side in ctl.SMALLEST_SIZE)
+    app.deiconify()
+    app.geometry(f"{width}x{height}")
+    for _ in range(10):
+        app.update()
+    if app.winfo_width() != width:
+        pytest.skip("this screen cannot show the window at its smallest size")
+    assert app.questions
+    for question in app.questions:
+        assert question.winfo_reqwidth() <= question.master.winfo_width(), question.cget("text")
