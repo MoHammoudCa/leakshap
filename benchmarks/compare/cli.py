@@ -1,5 +1,5 @@
 """Command line: python benchmarks/run_compare.py --config paper | quick [--jobs N] [--resume]
-[--bioleak-permutations fixed | refit]. The tools are found through the environment variables listed in
+[--bioleak-permutations fixed | refit] [--tools leakr,borg]. The tools are found through the environment variables listed in
 benchmarks/compare/setup/README.md; a tool that is not installed is recorded as such and skipped."""
 from __future__ import annotations
 
@@ -18,9 +18,12 @@ def main(argv=None) -> None:
     parser.add_argument("--bioleak-permutations", choices=["fixed", "refit"], default="fixed",
                         help="fixed: shuffle labels without refitting (fast, the default); "
                              "refit: bioLeak's own default, about 30 times slower")
+    parser.add_argument("--tools", help="run only these data tools (comma-separated) and add their rows to the "
+                                        "existing results, keeping the other tools' rows as they are")
     args = parser.parse_args(argv)
+    only = [t.strip() for t in args.tools.split(",") if t.strip()] if args.tools else None
     table = run_comparison(args.config, out=args.out, jobs=args.jobs, resume=args.resume,
-                           permutations=args.bioleak_permutations)
+                           permutations=args.bioleak_permutations, only=only)
     out = args.out or default_out(args.config)
     print(f"\n{len(table)} rows written to {out}")
     print((__import__("pathlib").Path(out) / "comparison_summary.md").read_text(encoding="utf-8"))

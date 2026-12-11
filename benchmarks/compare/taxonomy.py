@@ -7,8 +7,7 @@ Each cell has two parts:
   vs. other preprocessing; a known vs. a hidden group), the parts are counted separately, so a pooled number
   cannot hide a blind spot.
 
-leakr and BORG are described from their documentation only. They are run in WP4c, and their cells then get
-observed numbers in the same way.
+leakr and BORG have been run since WP10c (Dr. Kadry's review, A6), like the other tools.
 """
 from __future__ import annotations
 
@@ -20,16 +19,11 @@ from .matrix import NAMES as RUN_NAMES
 from .matrix import SOURCES as RUN_SOURCES
 from .matrix import TOOLS as RUN_TOOLS
 
-DOCUMENTATION_ONLY = ["leakr", "borg"]
-TOOLS = RUN_TOOLS + DOCUMENTATION_ONLY
-NAMES = {**RUN_NAMES, "leakr": "leakr", "borg": "BORG"}
-SOURCES = {
-    **RUN_SOURCES,
-    "leakr": "leakr 0.1.0 reference manual and README on CRAN (published 26 October 2025), "
-             "github.com/cherylisabella/leakr",
-    "borg": "BORG reference manual and README on CRAN (version 0.3.1, 29 March 2026), github.com/gcol33/BORG",
-}
-NOT_RUN = "not run yet (WP4c)"
+DOCUMENTATION_ONLY: list[str] = []          # every tool is run (leakr and BORG since WP10c)
+TOOLS = RUN_TOOLS
+NAMES = RUN_NAMES
+SOURCES = RUN_SOURCES
+NOT_RUN = "not run"
 
 
 @dataclass(frozen=True)
@@ -154,7 +148,7 @@ def notes() -> str:
             "cases of that type it reported (counted separately where a type has parts that tools see differently; "
             f"no cases were planted for L1.1 and L3.3). L2 uses the lenient rule: any flagged feature counts in a case "
             "with a planted proxy, because the WP4b records do not name the flagged column; strict counts come "
-            f"from WP4c. leakr and BORG are described from their documentation and are run in WP4c. Sources: "
+            f"from the final run. Sources: "
             + "; ".join(f"{NAMES[t]}: {SOURCES[t]}" for t in TOOLS) + ".")
 
 

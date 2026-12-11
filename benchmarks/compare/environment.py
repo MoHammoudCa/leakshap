@@ -5,7 +5,7 @@ import time
 
 from leakbench import environment
 
-from .tools import bioleak, deepchecks_, yang
+from .tools import bioleak, borg_, deepchecks_, leakr_, yang
 
 
 def record(config_name: str, config: dict, jobs: int, permutations: str, started: float,
@@ -19,6 +19,8 @@ def record(config_name: str, config: dict, jobs: int, permutations: str, started
         "yang": yang.version("yang"),
         "leakagedetector": yang.version("leakagedetector"),
         "bioleak": bioleak.version(),
+        "leakr": leakr_.version(),
+        "borg": borg_.version(),
     }
     env["bioleak_permutations"] = {"fixed": "labels shuffled without refitting (perm_refit = FALSE)",
                                    "refit": "bioLeak's default (refits up to 200 times)"}[permutations]

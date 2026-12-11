@@ -1,0 +1,1 @@
+{"version":"0.3.1","given":"groups","hard_violation":"BORG HARD VIOLATION: Groups appear in both train and test (39 overlapping: 33, 19, 5, 27, 29...)","risks":[],"seconds":0.00197625}

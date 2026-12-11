@@ -1,7 +1,7 @@
 """The leakage taxonomy table for the paper (WP6, step 6.3).
 
-Kapoor & Narayanan's 8 leakage types, plus test-set reuse, against the five tools that were run and the two
-that are described from their documentation only until WP4c runs them (leakr and BORG).
+Kapoor & Narayanan's 8 leakage types, plus test-set reuse, against the seven tools of the comparison (leakr and
+BORG have been run since WP10c).
 """
 import sys
 from pathlib import Path
@@ -33,7 +33,7 @@ def test_the_table_has_the_nine_types_in_order():
 
 
 def test_every_tool_has_a_documented_cell_and_a_source_for_every_type():
-    assert taxonomy.TOOLS == TOOLS + ["leakr", "borg"]
+    assert taxonomy.TOOLS == TOOLS and {"leakr", "borg"} <= set(TOOLS)
     for kind in taxonomy.TYPES:
         for tool in taxonomy.TOOLS:
             assert kind.documented[tool].strip(), (kind.code, tool)
@@ -51,13 +51,13 @@ def test_observed_counts_keep_the_parts_of_a_type_apart():
     assert rows["L1.4"]["observed"]["leakdeflator"] == [("", 1, 2)]   # one part: pooled
 
 
-def test_tools_not_run_are_marked_and_never_get_numbers():
-    table = runs([("leakdeflator", "dup", True)])
-    for row in taxonomy.build(table):
-        for tool in taxonomy.DOCUMENTATION_ONLY:
-            assert row["observed"][tool] is None
-    text = taxonomy.to_markdown(taxonomy.build(table))
-    assert "not run yet (WP4c)" in text
+def test_every_tool_is_run_and_gets_numbers():
+    assert taxonomy.DOCUMENTATION_ONLY == []
+    table = runs([("leakr", "dup", True), ("borg", "group", True)])
+    rows = {r["code"]: r for r in taxonomy.build(table)}
+    assert rows["L1.4"]["observed"]["leakr"] == [("", 1, 1)]
+    assert rows["L3.2"]["observed"]["borg"] == [("group column known", 1, 1)]
+    assert "not run" not in taxonomy.to_markdown(taxonomy.build(table))
 
 
 def test_types_without_planted_cases_say_so():
@@ -89,3 +89,6 @@ def test_the_committed_results_give_the_known_headline_rates():
     assert by_code["L2"]["observed"]["leakdeflator"][0][2] == 108
     parts = dict((label, (h, n)) for label, h, n in by_code["L1.2"]["observed"]["leakdeflator"])
     assert parts["other preprocessing"] == (0, 3)         # the code-level blind spot stays visible
+    borg = dict((label, (h, n)) for label, h, n in by_code["L3.2"]["observed"]["borg"])
+    assert borg["group column known"] == (88, 88)         # BORG, given the group column (WP10c)
+    assert by_code["L2"]["observed"]["leakr"] == [("", 0, 108)]   # leakr 0.1.0 ships no target-leakage check

@@ -117,7 +117,7 @@ def table_comparison(results: Path) -> tuple[str, str]:
     note = ("Share of cases where the tool reported the planted leak's kind (number of cases). A dash: the tool "
             "does not take that input. Target proxy uses the lenient rule (any flagged feature counts in a case "
             "with a planted proxy), because these records do not name the flagged column; the strict counts come "
-            "from WP4c. LeakDeflator's strict rate on LeakBench is 70% (Table T3).")
+            "from the final run. LeakDeflator's strict rate on LeakBench is 70% (Table T3).")
     return _markdown(header, rows) + "\n" + note + "\n", _latex(header, rows) + "% " + note + "\n"
 
 
