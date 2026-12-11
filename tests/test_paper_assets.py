@@ -15,6 +15,7 @@ pytest.importorskip("matplotlib")
 import paper_assets  # noqa: E402
 
 RESULTS = Path(__file__).resolve().parents[1] / "benchmarks" / "results" / "paper"
+JUDGED = RESULTS.parent / "detection"
 pytestmark = pytest.mark.skipif(not (RESULTS / "leakbench_runs.csv").exists(), reason="paper results not present")
 
 
@@ -30,23 +31,31 @@ def test_every_asset_is_written(built):
     expected = {"T1_taxonomy.md", "T1_taxonomy.tex", "T2_comparison.md", "T2_comparison.tex",
                 "T3_leakbench.md", "T3_leakbench.tex", "F3_detection.pdf", "F3_detection.png",
                 "F4_oversampling_robustness.pdf", "F4_oversampling_robustness.png",
-                "F5_recovery.pdf", "F5_recovery.png", "README.md"}
+                "F5_recovery.pdf", "F5_recovery.png", "T4_new_leaks.md", "T4_new_leaks.tex", "README.md"}
     assert expected <= {p.name for p in written}
     for name in expected:
         assert (out / name).stat().st_size > 200, name
 
 
 def test_leakbench_table_matches_the_summary(built):
+    """T3 comes from the judged run (seeds 200 to 209), the one the paper quotes."""
     out, _ = built
     table = (out / "T3_leakbench.md").read_text(encoding="utf-8")
-    summary = (RESULTS / "leakbench_summary.md").read_text(encoding="utf-8")
-    for line in ("| exact_duplicates | 100% (390 runs) | 0% (590 runs) |", "| target_proxy | 70% (360 runs) | 0% (620 runs) |"):
+    summary = (JUDGED / "leakbench_summary.md").read_text(encoding="utf-8")
+    for line in ("| exact_duplicates | 100% (390 runs) | 0% (590 runs) |", "| target_proxy | 78% (360 runs) | 0% (620 runs) |"):
         assert line in summary
     assert "| Exact duplicates | 100% (390) | 0% (590) |" in table
-    assert "| Target proxy | 70% (360) | 0% (620) |" in table
-    # The recovery headline quoted in the plans and the status report.
-    assert "| Every planted leak detected | 738 | 0.002 | 93.5% | 86.6% |" in table
-    assert "| All runs with a planted leak | 880 | 0.005 | 84.0% | 78.3% |" in table
+    assert "| Target proxy | 78% (360) | 0% (620) |" in table
+    # The recovery headline quoted in the report: 97.2% when every leak is found, 89.4% over all runs.
+    assert "| Every planted leak detected | 762 | 0.002 | 97.2% |" in table
+    assert "| All runs with a planted leak | 880 | 0.004 | 89.4% |" in table
+
+
+def test_the_new_leaks_table_comes_from_their_judged_run(built):
+    out, _ = built
+    table = (out / "T4_new_leaks.md").read_text(encoding="utf-8")
+    assert "| ID leakage | 67% (120) | 95% (40) |" in table
+    assert "| Target encoding | 100% (120) | 100% (40) |" in table
 
 
 def test_comparison_table_matches_the_summary(built):
