@@ -31,6 +31,7 @@ from leakdeflator import Audit  # noqa: E402
 from leakdeflator.core.errors import AuditCancelled  # noqa: E402
 from leakdeflator.gui import controller as ctl  # noqa: E402
 from leakdeflator.gui import theme  # noqa: E402
+from leakdeflator.gui.app import SHORTCUT_KEY  # noqa: E402
 from leakdeflator.gui.widgets import CheckBox, PillButton  # noqa: E402
 
 
@@ -304,35 +305,55 @@ def test_u21_a_lowering_share_is_grey_not_the_accent():
 
 
 # ------------------------------------------------------------------------------------------ U25. keyboard
+def give_focus(widget) -> None:
+    """Put the keyboard on `widget` the same way on every system.
+
+    Tk moves the focus at once only when the widget is already on screen. Asked earlier, it waits for an event
+    that macOS never sends, and a key sent to a window without the focus is dropped without a word. A test
+    machine also may not make this window the active one, so the focus is forced, not asked for.
+    """
+    for _ in range(20):
+        widget.update()
+        if widget.winfo_ismapped():
+            break
+    widget.focus_force()
+    widget.update()
+
+
+def press(app, key: str) -> None:
+    """Send a key to the window, as `<Escape>` or `Return` with the system's shortcut key held."""
+    give_focus(app)
+    app.event_generate(key if key.startswith("<") else f"<{SHORTCUT_KEY}-{key}>")
+    app.update()
+
+
 def test_u25_tick_boxes_show_keyboard_focus(app):
     holder = tk.Toplevel(app)
     box = CheckBox(holder, "a column", tk.BooleanVar(value=False))
     box.pack()
     app.deiconify()
-    box.focus_force()
-    app.update()
+    assert not box.find_withtag("focus")                      # no ring until the keyboard is on the box
+    give_focus(box)
     assert box.find_withtag("focus")
     box.event_generate("<Return>")
     assert box.variable.get() is True
+    give_focus(app)
+    assert not box.find_withtag("focus")                      # and the ring goes when the keyboard leaves
     assert isinstance(app.advanced_button, PillButton) and int(app.advanced_button.cget("takefocus")) == 1
 
 
 def test_u25_keys_run_the_main_button_cancel_and_open_steps(app, tmp_path):
-    app.deiconify()                                           # keys reach a window that is on screen
-    app.update()
-    app.event_generate("<Control-Return>")
-    app.update()
+    app.deiconify()
+    press(app, "Return")
     assert app.errors == ["Choose a data file."]               # the step's main button ran
     app.errors.clear()
     detect(app, _write_case(tmp_path), group="pid")
-    app.event_generate("<Control-Key-1>")
-    app.update()
+    press(app, "Key-1")
     assert app.step == "inputs"
-    app.event_generate("<Control-Key-2>")
-    app.update()
+    press(app, "Key-2")
     assert app.step == "findings"
     app._quantify()
-    app.event_generate("<Escape>")
+    press(app, "<Escape>")
     wait(app)
     assert app.status.get() == "Cancelled." or app.result is not None
 
