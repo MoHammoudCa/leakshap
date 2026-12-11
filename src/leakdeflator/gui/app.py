@@ -25,6 +25,9 @@ from leakdeflator.gui.widgets import (Bar, CheckBox, Mark, Panel, PillButton, Sc
 
 DATA_TYPES = [("Data files", "*.csv *.tsv *.txt *.data *.dat *.xlsx *.xls *.parquet"), ("All files", "*.*")]
 SCRIPT_TYPES = [("Python scripts and notebooks", "*.py *.ipynb"), ("All files", "*.*")]
+# The key held with Enter or 1, 2, 3. Command exists on macOS only; elsewhere Tk may read it as Control and run
+# each key twice, so only one of the two is ever bound.
+SHORTCUT_KEY = "Command" if sys.platform == "darwin" else "Control"
 PAD = 6
 POLL_MS = 100
 EDGE = 40        # space between the window's edge and its content
@@ -1468,11 +1471,9 @@ class App(tk.Tk):
             except tk.TclError:              # a modifier this platform does not have
                 pass
 
-        # Command exists on macOS only; elsewhere Tk may read it as Control and run each key twice.
-        for modifier in ("Command",) if sys.platform == "darwin" else ("Control",):
-            bind(f"<{modifier}-Return>", self._main_action)
-            for number, step in enumerate(PAGE_TITLES, start=1):
-                bind(f"<{modifier}-Key-{number}>", lambda step=step: self.show_step(step))
+        bind(f"<{SHORTCUT_KEY}-Return>", self._main_action)
+        for number, step in enumerate(PAGE_TITLES, start=1):
+            bind(f"<{SHORTCUT_KEY}-Key-{number}>", lambda step=step: self.show_step(step))
         bind("<Escape>", lambda: self._cancel() if self.busy else None)
 
     def _main_action(self) -> None:
