@@ -51,7 +51,7 @@ def run(case: Path) -> dict:
     if result.returncode != 0 or not path.exists():
         return {"status": "error", "error": (result.stderr or result.stdout)[-300:]}
     report = json.loads(path.read_text())
-    return {"status": "ok", "reported": sorted(categories(report)), **report}
+    return {"status": "ok", "reported": sorted(categories(report)), "proxy_columns": [], **report}
 
 
 def version() -> str:

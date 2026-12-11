@@ -91,7 +91,9 @@ def run_leakdeflator(case: Path, meta: dict) -> dict:
                              task=meta["task"])
     findings = [f for f in audit.detect() if f.detected]
     reported = sorted({LEAKDEFLATOR[f.leak_type] for f in findings if f.leak_type in LEAKDEFLATOR})
+    proxy = next((f for f in findings if f.leak_type == "target_proxy"), None)
     return {"status": "ok", "reported": reported, "findings": sorted(f.leak_type for f in findings),
+            "proxy_columns": sorted(proxy.details.get("flagged", [])) if proxy else [],
             "seconds": round(time.time() - start, 2)}
 
 
@@ -110,6 +112,17 @@ def run_tool(tool: str, case: Path, meta: dict, permutations: str) -> dict:
     static = StaticTool(tool)
     ok, why = static.available()
     return static.run(case / "script.py") if ok else {"status": why}
+
+
+PLANTED_PROXY = "proxy"      # the column LeakBench plants (leakbench.plant)
+
+
+def strict_proxy(result: dict) -> bool | None:
+    """The strict rule: the tool named the planted proxy column itself (not just any column). None when the tool's
+    output does not name its flagged columns."""
+    if result.get("status") != "ok" or result.get("proxy_columns") is None:
+        return None
+    return PLANTED_PROXY in result["proxy_columns"]
 
 
 def case_sha(case: Path) -> str:
@@ -150,6 +163,8 @@ def run_task(task: tuple, root: Path, permutations: str, delta: bool,
                                     default=str)}
         for leak, hit in hits.items():
             row[f"found_{leak}"] = hit
+        if "proxy" in planted and tool in DATA_TOOLS:
+            row["found_proxy_strict"] = strict_proxy(result)
         rows.append(row)
     if kind == "data" and delta and any(leak in leaks for leak in SPLIT_LEAKS):
         ok, why = bioleak.available()

@@ -51,7 +51,8 @@ def run(case: Path, mode: str = "audit", permutations: str = "fixed") -> dict:
     if report.get("error"):
         return {"status": "not possible", "error": report["error"], **report}
     if mode == "audit":
-        return {"status": "ok", "reported": sorted(categories(report)), **report}
+        return {"status": "ok", "reported": sorted(categories(report)),
+                "proxy_columns": sorted(report.get("proxy_features") or []), **report}
     return {"status": "ok", **report}
 
 

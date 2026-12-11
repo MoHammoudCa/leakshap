@@ -35,6 +35,16 @@ def category(risk_type: str) -> str:
     return "other"
 
 
+def proxy_columns(report: dict) -> list[str]:
+    """The columns of BORG's target-leakage risks (its source_object names them: "data.frame$<column>")."""
+    names = set()
+    for risk in report.get("risks") or []:
+        source = risk.get("source_object") or ""
+        if risk["type"].startswith("target_leakage") and "$" in str(source):
+            names.add(str(source).split("$", 1)[1])
+    return sorted(names)
+
+
 def categories(report: dict) -> set[str]:
     found = {category(risk["type"]) for risk in report.get("risks") or []}
     violation = report.get("hard_violation") or ""
@@ -63,7 +73,7 @@ def run(case: Path) -> dict:
     report = json.loads(path.read_text())
     if report.get("error"):
         return {"status": "error", **report}
-    return {"status": "ok", "reported": sorted(categories(report)), **report}
+    return {"status": "ok", "reported": sorted(categories(report)), "proxy_columns": proxy_columns(report), **report}
 
 
 def version() -> str:

@@ -44,7 +44,8 @@ LEAK_LABELS = {"dup": "Exact duplicates", "near": "Near duplicates", "group": "G
                "smote": "Oversampling before the split"}
 COMPARISON_DATA_ROWS = [("dup", "Exact copies"), ("near", "Near copies"), ("group", "Group leakage (column known)"),
                         ("hidden", "Hidden groups (no column)"), ("temporal", "Temporal leakage"),
-                        ("proxy", "Target proxy (lenient rule)"), ("smote", "SMOTE before the split")]
+                        ("proxy", "Target proxy (lenient rule)"), ("proxy_strict", "Target proxy (strict rule)"),
+                        ("smote", "SMOTE before the split")]
 COMPARISON_CODE_ROWS = [(("preprocessing_code", "selection_code"), "Script: preprocessing or selection on all data"),
                         (("multi_test_code",), "Script: test set reused"),
                         (("oversampling_code",), "Script: oversampling before the split"),
@@ -101,7 +102,10 @@ def table_comparison(results: Path) -> tuple[str, str]:
     header = ["Planted leak"] + [NAMES[t] for t in TOOLS]
     rows = []
     for leak, label in COMPARISON_DATA_ROWS:
-        rows.append([label] + [_rate(data.loc[data["tool"] == t, f"found_{leak}"]) for t in TOOLS])
+        column = f"found_{leak}"
+        if column not in data.columns:            # the strict rule is recorded from the final run on
+            continue
+        rows.append([label] + [_rate(data.loc[data["tool"] == t, column]) for t in TOOLS])
     clean = data[data["scenario"] == "clean"]
     rows.append(["Nothing planted: false alarm"] + [_rate(clean.loc[clean["tool"] == t, "any_alarm"]) for t in TOOLS])
     leaky = code[code["variant"] == "leaky"]
@@ -115,9 +119,9 @@ def table_comparison(results: Path) -> tuple[str, str]:
     twins = code[code["variant"] == "clean"]
     rows.append(["Script, clean twin: any alarm"] + [_rate(twins.loc[twins["tool"] == t, "any_alarm"]) for t in TOOLS])
     note = ("Share of cases where the tool reported the planted leak's kind (number of cases). A dash: the tool "
-            "does not take that input. Target proxy uses the lenient rule (any flagged feature counts in a case "
-            "with a planted proxy), because these records do not name the flagged column; the strict counts come "
-            "from the final run. LeakDeflator's strict rate on LeakBench is 70% (Table T3).")
+            "does not take that input. Target proxy, lenient rule: any flagged feature counts in a case with a "
+            "planted proxy; strict rule: only the planted column itself counts (a dash where the tool's records do "
+            "not name the flagged columns).")
     return _markdown(header, rows) + "\n" + note + "\n", _latex(header, rows) + "% " + note + "\n"
 
 

@@ -20,7 +20,8 @@ from compare import codegen  # noqa: E402
 from compare.categories import ACCEPTED, CATEGORIES, found  # noqa: E402
 from compare.matrix import ROWS, TOOLS  # noqa: E402
 from compare.report import summarise  # noqa: E402
-from compare.run import CONFIGS, check_kept, merge, run_comparison, run_leakdeflator, run_task, tasks  # noqa: E402
+from compare.run import (CONFIGS, check_kept, merge, run_comparison, run_leakdeflator, run_task,  # noqa: E402
+                         strict_proxy, tasks)
 from compare.cases import data_case  # noqa: E402
 from compare.tools import bioleak, borg_, deepchecks_, leakr_, yang  # noqa: E402
 
@@ -128,6 +129,27 @@ def test_borg_findings_map_to_categories():
     assert borg_.categories({"risks": [{"type": "target_leakage_proxy"}, {"type": "feature_engineering_lag"},
                                        {"type": "spatial_proximity"}]}) == {"proxy", "preprocessing", "other"}
     assert borg_.categories({"hard_violation": "BORG HARD VIOLATION: something new"}) == {"other"}
+
+
+def test_the_strict_proxy_rule_needs_the_planted_column_by_name():
+    assert strict_proxy({"status": "ok", "proxy_columns": ["proxy", "f3"]}) is True
+    assert strict_proxy({"status": "ok", "proxy_columns": ["f3"]}) is False      # a genuine column: lenient only
+    assert strict_proxy({"status": "ok", "proxy_columns": None}) is None         # the tool does not name columns
+    assert strict_proxy({"status": "error"}) is None
+    report = {"results": [{"check": "FeatureLabelCorrelation", "on": "train", "conditions": [{"passed": False}],
+                           "value": {"proxy": 0.93, "f1": 0.12}},
+                          {"check": "FeatureLabelCorrelation", "on": "test", "conditions": [{"passed": True}],
+                           "value": {"f2": 0.85}}]}
+    assert deepchecks_.proxy_columns(report) == ["proxy"]
+    assert deepchecks_.proxy_columns(fixture("deepchecks_dup")) is None             # recorded before the values were
+    assert borg_.proxy_columns({"risks": [{"type": "target_leakage_proxy", "source_object": "data.frame$proxy"},
+                                          {"type": "duplicate_rows", "source_object": "data.frame"}]}) == ["proxy"]
+
+
+def test_leakdeflator_names_the_proxy_it_flags(tmp_path):
+    case, meta = data_case(tmp_path / "case", "synthetic", {"proxy": "high"}, seed=0)
+    result = run_leakdeflator(case, meta)
+    assert "proxy" in result["proxy_columns"] and strict_proxy(result) is True
 
 
 def test_adding_tools_keeps_the_other_rows_byte_for_byte(tmp_path):

@@ -39,6 +39,22 @@ def categories(report: dict) -> set[str]:
     return {CATEGORY[name] for name in fired(report)}
 
 
+PPS_THRESHOLD = 0.8     # FeatureLabelCorrelation's default condition: every feature's PPS below 0.8
+
+
+def proxy_columns(report: dict) -> list[str] | None:
+    """The features FeatureLabelCorrelation flags (PPS at or above its condition's threshold, on the training or
+    the test data); None when the report does not hold the per-feature values (runs before E2)."""
+    entries = [r for r in report["results"] if r["check"] == "FeatureLabelCorrelation" and "error" not in r]
+    if not entries or any("value" not in r for r in entries):
+        return None
+    flagged = set()
+    for entry in entries:
+        if any(not c["passed"] for c in entry.get("conditions", [])):
+            flagged |= {name for name, pps in entry["value"].items() if pps >= PPS_THRESHOLD}
+    return sorted(flagged)
+
+
 def available() -> tuple[bool, str]:
     python = os.environ.get("LEAKBENCH_DEEPCHECKS_PYTHON")
     if not python or not Path(python).exists():
@@ -55,7 +71,7 @@ def run(case: Path) -> dict:
         return {"status": "error", "error": (result.stderr or result.stdout)[-300:]}
     report = json.loads(path.read_text())
     return {"status": "ok", "fired": fired(report), "reported": sorted(categories(report)),
-            "seconds": report["seconds"], "version": report["version"]}
+            "proxy_columns": proxy_columns(report), "seconds": report["seconds"], "version": report["version"]}
 
 
 def version() -> str:
