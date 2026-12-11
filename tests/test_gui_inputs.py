@@ -37,25 +37,26 @@ def test_a_question_gets_its_tick_once_it_is_answered(app, tmp_path):
     assert app.marks[1].done
 
 
-def test_the_panel_repeats_the_answers(app, tmp_path):
-    assert app.summary_vars["data"].get() == "Not chosen yet"
+def test_the_panel_says_what_the_form_still_lacks(app, tmp_path):
+    # Since the review of 10 December 2026 the panel no longer repeats the answers (the ticks on the questions
+    # show those); it says who is audited and what is still missing.
+    assert app.summary_vars["needed"].get().startswith("Still needed: your data file")
     path = _write_case(tmp_path)
     app.data_path.set(str(path))
     app._load_columns()
     wait(app)
     app.target.set("y")
     app.group_col.set("pid")
-    assert app.summary_vars["data"].get() == path.name
-    assert app.summary_vars["split"].get() == "Column 'split'"
-    assert app.summary_vars["target"].get() == "y"
-    assert app.summary_vars["group"].get() == "pid"
+    assert app.summary_vars["needed"].get().startswith("All three answers are in.")
+    assert app.summary_vars["group"].get() == ""
     assert app.summary_vars["mode"].get() == "My own work"
     app.group_col.set(ctl.NONE)
-    assert app.summary_vars["group"].get() == "Not set"
+    assert app.summary_vars["group"].get() == ctl.NO_GROUP_NOTE
     app.split_mode.set("file")
     app._split_mode_changed()
+    assert app.summary_vars["needed"].get() == "Still needed: how it was split."
     app.split_file.set(str(tmp_path / "my_split.csv"))
-    assert app.summary_vars["split"].get() == "my_split.csv"
+    assert app.summary_vars["needed"].get().startswith("All three answers are in.")
 
 
 def test_only_the_split_field_that_applies_is_shown(app):

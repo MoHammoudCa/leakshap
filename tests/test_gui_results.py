@@ -68,8 +68,8 @@ def test_what_to_take_away_is_on_the_right(answered, monkeypatch):
     assert isinstance(app.copy_inputs_box, CheckBox) and app.copy_inputs.get() is False
 
     app.copy_button.invoke()
-    assert app.clipboard_get() == app.result.summary()
-    assert app.summary.get("1.0", "end").strip() == app.result.summary()
+    assert app.clipboard_get() == ctl.plain_summary(app.result)     # the core's summary, in the page's names
+    assert app.summary.get("1.0", "end").strip() == ctl.plain_summary(app.result)
     assert not app.summary_panel.winfo_manager()                  # the plain text is folded away until asked for
     app.summary_button.invoke()
     assert app.summary_panel.winfo_manager()

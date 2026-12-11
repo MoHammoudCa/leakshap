@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import math
+import re
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -45,6 +46,20 @@ CHECK_LEAKS = tuple(FLAG_REASONS)
 # What the status line says when an answer changed after the checks or the measurement had run.
 CHANGED_STATUS = "Your answers changed, so the earlier findings were cleared. Look for leaks again."
 OPTIONS_CHANGED_STATUS = "An option of the measurement changed, so the earlier answer was cleared. Measure again."
+# What the status line says on each step when nothing else is going on (see `resting_status`).
+START_STATUS = "Start with your data file."
+ANSWERING_STATUS = "Answer the three questions, then look for leaks."
+READY_STATUS = "The three answers are in. Look for leaks when you are ready."
+BACK_ON_SET_UP_STATUS = "These answers are what the findings were built from. Changing one clears them."
+DONE_STATUS = "Done. Export the report to save the numbers and a script that reproduces them."
+FORM_ERROR_STATUS = "One answer needs a look: see the note in red."
+
+# The side panel of the first step, when no column says which rows belong together.
+NO_GROUP_NOTE = ("No column says which rows belong together. That is fine when every row is a different person "
+                 "or item.")
+# Under the button of the preprocessing check: what it does, and why it may be off.
+SENSITIVITY_HINT = "Would preparing the data before the split have changed the score?"
+SENSITIVITY_OFF_HINT = ("Needs LeakDeflator's own model, so it is not offered when predictions are scored.")
 
 # How the warnings that change what the numbers mean begin, as core/audit.py writes them: too few test rows or
 # groups to trust the interval, and a fixed model that does no better than one with no skill. They are shown
@@ -121,6 +136,63 @@ def initial_size(screen_width: int, screen_height: int, scale: float = 1.0) -> t
             min(round(SMALLEST_SIZE[1] * scale), height))
 
 
+def still_needed(loaded: bool, split: bool, target: bool) -> str:
+    """What the first step still lacks, as one sentence for its side panel."""
+    missing = [words for done, words in ((loaded, "your data file"), (split, "how it was split"),
+                                         (target, "the column the model predicts")) if not done]
+    if not missing:
+        return "All three answers are in. Look for leaks when you are ready."
+    listed = missing[0] if len(missing) == 1 else ", ".join(missing[:-1]) + " and " + missing[-1]
+    return f"Still needed: {listed}."
+
+
+def checks_done_status(flagged: bool, stand_in: bool) -> str:
+    """The status line of the second step once the checks have run."""
+    if flagged and stand_in:
+        return ("The checks are done. Tick the flagged features to check with a stand-in model, then measure the "
+                "inflation.")
+    if flagged:
+        return "The checks are done. Tick the flagged features to leave out, then measure the inflation."
+    return "The checks are done. Measure the inflation when you are ready."
+
+
+def resting_status(step: str, loaded: bool, checked: bool, flagged: bool = False, stand_in: bool = False,
+                   ready: bool = False) -> str:
+    """What the status line says when a step is opened: what that step is waiting for, not the last message
+    of another step."""
+    if step == "inputs":
+        if checked:
+            return BACK_ON_SET_UP_STATUS
+        return READY_STATUS if ready else ANSWERING_STATUS if loaded else START_STATUS
+    if step == "findings":
+        return checks_done_status(flagged, stand_in)
+    return DONE_STATUS
+
+
+def sensitivity_hint(result) -> str:
+    """The line under the preprocessing button: what it does, or why it cannot be pressed."""
+    if result is not None and result.mode != "retrain":
+        return SENSITIVITY_OFF_HINT
+    return SENSITIVITY_HINT
+
+
+def open_folder(path) -> bool:
+    """Show a folder in the computer's file manager. False when that could not be started."""
+    import os
+    import subprocess
+    import sys
+
+    try:
+        if sys.platform == "win32":
+            os.startfile(str(path))                                  # noqa: S606  (the user's own folder)
+        else:
+            subprocess.Popen(["open" if sys.platform == "darwin" else "xdg-open", str(path)],
+                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    except OSError:
+        return False
+    return True
+
+
 def optional(value):
     """Turn an empty choice or "(none)" into None."""
     if value is None:
@@ -181,18 +253,28 @@ class AuditRequest:
 
     def validate(self) -> None:
         """Raise InputError with a plain message when the form is incomplete."""
+        problem = self.problem()
+        if problem is not None:
+            raise InputError(problem[1])
+
+    def problem(self) -> tuple[str, str] | None:
+        """What is wrong with the form, as (where, message), or None.
+
+        "where" is the part of the form the message belongs under, so the window can write it there instead of
+        in a pop-up: "data", "split", "target", "predictions", "review", or "options" for the advanced ones.
+        """
         if not self.data_path:
-            raise InputError("Choose a data file.")
+            return "data", "Choose a data file."
         if not Path(self.data_path).exists():
-            raise InputError(f"Data file not found: {self.data_path}")
+            return "data", f"Data file not found: {self.data_path}"
         if not self.target:
-            raise InputError("Choose the target column.")
+            return "target", "Choose the target column."
         if bool(self.split_column) == bool(self.split_file):
-            raise InputError("Give the split either as a column of the data file or as a separate split file.")
+            return "split", "Give the split either as a column of the data file or as a separate split file."
         if self.split_file and not Path(self.split_file).exists():
-            raise InputError(f"Split file not found: {self.split_file}")
+            return "split", f"Split file not found: {self.split_file}"
         if self.predictions_path and not Path(self.predictions_path).exists():
-            raise InputError(f"Predictions file not found: {self.predictions_path}")
+            return "predictions", f"Predictions file not found: {self.predictions_path}"
         roles = {"target": self.target, "split": self.split_column, "group": self.group_col,
                  "time": self.time_col, "ID": self.id_col, "batch": self.batch_col}
         used = {}
@@ -200,28 +282,34 @@ class AuditRequest:
             if column is None:
                 continue
             if column in used:
-                raise InputError(f"The column '{column}' is chosen as both the {used[column]} and the {role} column.")
+                advanced = {"time", "ID", "batch"}
+                where = "options" if {used[column], role} <= advanced else "target"
+                return where, f"The column '{column}' is chosen as both the {used[column]} and the {role} column."
             used[column] = role
         if self.n_boot < 0 or self.n_repeats < 0:
-            raise InputError("The numbers of bootstrap samples and seed repeats cannot be negative.")
+            return "options", "The numbers of bootstrap samples and seed repeats cannot be negative."
         if self.metric not in METRIC_CHOICES:
-            raise InputError(f"Unknown metric '{self.metric}'.")
+            return "options", f"Unknown metric '{self.metric}'."
         if self.model not in MODEL_CHOICES:
-            raise InputError(f"Unknown model '{self.model}'.")
+            return "options", f"Unknown model '{self.model}'."
         if self.ci_method not in CI_METHOD_CHOICES:
-            raise InputError(f"Unknown interval method '{self.ci_method}': choose bca or percentile.")
+            return "options", f"Unknown interval method '{self.ci_method}': choose bca or percentile."
         if self.date_format is not None and "%" not in self.date_format:
-            raise InputError(f"Write the date format with codes such as %d/%m/%Y (day/month/year), "
-                             f"not '{self.date_format}'.")
+            return "options", (f"Write the date format with codes such as %d/%m/%Y (day/month/year), "
+                               f"not '{self.date_format}'.")
         if self.review:
             if not (self.reported_text or "").strip():
-                raise InputError("Enter the reported score as the paper writes it, such as 0.97 or 97%.")
+                return "review", "Enter the reported score as the paper writes it, such as 0.97 or 97%."
             if self.reported_metric not in REPORTED_METRIC_CHOICES:
-                raise InputError("Choose the metric of the reported score.")
-            ReviewInfo.parse(self.reported_text, self.reported_metric)  # a plain message when it is not a number
+                return "review", "Choose the metric of the reported score."
+            try:
+                ReviewInfo.parse(self.reported_text, self.reported_metric)  # a plain message when not a number
+            except InputError as exc:
+                return "review", str(exc)
             if self.metric not in ("auto", self.reported_metric):
-                raise InputError(f"A review is scored with the reported metric ({self.reported_metric}); "
-                                 f"set the metric option to auto.")
+                return "options", (f"A review is scored with the reported metric ({self.reported_metric}); "
+                                   f"set the metric option to auto.")
+        return None
 
 
 def build_audit(request: AuditRequest) -> Audit:
@@ -327,6 +415,45 @@ def _in_fix_order(findings) -> list:
     return sorted(findings, key=lambda f: ORDER.index(f.leak_type) if f.leak_type in ORDER else len(ORDER))
 
 
+# A verb after "1 feature(s)" and the like, and its form for one.
+ONE_FORMS = {"predict": "predicts", "hold": "holds", "appear": "appears"}
+# Advice at the end of a check's sentence that the "Your call" box under it already gives.
+REPEATED_ADVICE = (" Check whether each one is available at prediction time before dropping it.",)
+_COUNTED = re.compile(r"\b(\d+) ((?:\w+ )?\w+)\(s\)(,?) (\w+)")
+# A count of 1,000 or more: a whole number followed by what is counted, so a year or a seed is not touched.
+_BIG_COUNT = re.compile(r"(?<![\w.,/:-])(\d{4,})(?= (?:test |training |train |of the )?"
+                        r"(?:rows?|groups?|features?|columns?|values?|cells?|samples?|copies|pairs?)\b)")
+
+
+def tidy(message: str, said_below: bool = False) -> str:
+    """A check's sentence as the window shows it.
+
+    The core writes "1 feature(s) predict" and "1199 test rows"; on screen that reads "1 feature predicts" and
+    "1,199 test rows", like the number beside it. Names in quotes, dates and decimals are left as they are.
+    With `said_below`, advice that the "Your call" box repeats is left out. The core's message itself, the JSON
+    report and the command line keep their wording.
+    """
+    if said_below:
+        for advice in REPEATED_ADVICE:
+            message = message.replace(advice, "")
+
+    def counted(match) -> str:
+        count, noun, comma, verb = match.groups()
+        if count != "1":
+            return f"{count} {noun}s{comma} {verb}"
+        return f"{count} {noun}{comma} {verb if comma else ONE_FORMS.get(verb, verb)}"
+
+    parts = re.split(r"('[^']*')", message)          # the odd parts are names in quotes
+    one = False
+    for position in range(0, len(parts), 2):
+        one = one or bool(re.search(r"\b1 (?:\w+ )?\w+\(s\) ", parts[position]))
+        text = _COUNTED.sub(counted, parts[position])
+        parts[position] = _BIG_COUNT.sub(lambda m: f"{int(m.group(1)):,}", text)
+    if one:
+        parts[0] = parts[0].replace("on their own", "on its own")
+    return "".join(parts)
+
+
 def finding_cards(findings) -> list[FindingCard]:
     """A card per finding that was detected, in the order the fixes are applied."""
     cards = []
@@ -335,19 +462,21 @@ def finding_cards(findings) -> list[FindingCard]:
             tag = "Reported"
         else:
             tag = "Check" if finding.leak_type in CHECK_LEAKS else "Found"
-        cards.append(FindingCard(finding.leak_type, label(finding.leak_type), tag, finding.message, *_count(finding)))
+        sentence = tidy(finding.message, said_below=finding.leak_type in CHECK_LEAKS)
+        cards.append(FindingCard(finding.leak_type, label(finding.leak_type), tag, sentence, *_count(finding)))
     return cards
 
 
 def clean_checks(findings) -> list[tuple[str, str]]:
     """The checks that ran and found nothing: name and what the check said."""
-    return [(label(f.leak_type), f.message) for f in findings
+    return [(label(f.leak_type), tidy(f.message)) for f in findings
             if not f.detected and not f.message.startswith(NOT_RUN)]
 
 
 def skipped_checks(findings) -> list[tuple[str, str]]:
     """The checks that could not be run, each with its reason."""
-    return [(label(f.leak_type), f.message) for f in findings if not f.detected and f.message.startswith(NOT_RUN)]
+    return [(label(f.leak_type), tidy(f.message)) for f in findings
+            if not f.detected and f.message.startswith(NOT_RUN)]
 
 
 def leak_count(findings) -> int:
@@ -755,7 +884,7 @@ def interaction_lines(result: AuditResult) -> list[str]:
 def sensitivity_text(sensitivity) -> str:
     """The preprocessing check in a few lines."""
     lines = [
-        f"{sensitivity.metric}: leaky preprocessing {fmt(sensitivity.leaky)}, "
+        f"{metric_name(sensitivity.metric)}: leaky preprocessing {fmt(sensitivity.leaky)}, "
         f"correct preprocessing {fmt(sensitivity.correct)}",
         f"Difference {fmt(sensitivity.delta, True)} {fmt_ci(sensitivity.delta_ci)}",
     ]
@@ -775,6 +904,44 @@ def export_name(audit: Audit) -> str:
     stem = Path(data).stem if isinstance(data, str) else ""
     stem = "".join(c if c.isalnum() or c in "-_" else "_" for c in stem)[:40]
     return " ".join(part for part in ("LeakDeflator report", stem, date.today().isoformat()) if part) + ".zip"
+
+
+def plain_summary(result: AuditResult, extra: str = "") -> str:
+    """The result as plain text, for the clipboard and the page.
+
+    It opens with the page's own title and line. Under them comes the core's summary, line for line, with the
+    names used on the page ("Group leakage", "R²") in place of the codes (`group_leakage`, `r2`). `extra` is
+    added at the end (the stand-in check, the preprocessing check).
+    """
+    words, number = answer_title(result)
+    codes = sorted(set(result.shapley) | set(LEAK_LABELS), key=len, reverse=True)
+    lines = []
+    for position, line in enumerate(result.summary().splitlines()):
+        if position == 0 and line.startswith(f"{result.metric}:"):
+            line = metric_name(result.metric) + line[len(result.metric):]
+        line = line.replace(f"({result.metric}).", f"({metric_name(result.metric)}).")
+        share = re.fullmatch(r"  (\w+)\s+(\S+)", line)
+        if share and share.group(1) in codes:                    # a leak's share: its name, the number in line
+            line = f"  {label(share.group(1)):<24} {share.group(2)}"
+        else:
+            for code in codes:
+                line = re.sub(rf"\b{re.escape(code)}\b", _lower_first(label(code)), line)
+        lines.append(line)
+    text = "\n".join([(words + number).strip(), answer_lead(result), "", *lines])
+    return text + ("\n\n" + extra if extra else "")
+
+
+# Under the export button: what an export holds and, once one is saved, where it went.
+EXPORT_NOTE = ("Saves one zip file. Inside, report.html explains the result; the cleaned data and a script that "
+               "reproduces the audit are in its files folder.")
+
+
+def exported_note(paths) -> str:
+    """The line under the export button once a report is saved."""
+    first = Path(paths[0])
+    if first.suffix == ".zip":
+        return f"Saved {first.name}. Unzip it and open report.html first."
+    return "Saved. Open report.html first."
 
 
 def exported_message(paths) -> tuple[str, str]:

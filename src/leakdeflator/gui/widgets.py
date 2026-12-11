@@ -165,7 +165,8 @@ class PillButton(tk.Canvas):
             return fill, fill, "#ffffff"
         if self.kind == "toggle" and self.selected:
             return theme.ACCENT_SOFT, theme.ACCENT, theme.ACCENT_DARK
-        return ("#eef2f3" if self.hover else theme.PANEL), theme.LINE, (theme.LOCKED if off else theme.INK)
+        return ((theme.HOVER if self.hover else theme.PANEL), theme.LINE if off else theme.BUTTON_LINE,
+                theme.LOCKED if off else theme.INK)
 
     def _draw(self) -> None:
         self.delete("all")
@@ -316,8 +317,8 @@ class CheckBox(tk.Canvas):
             rounded(self, edge, edge + 1, box + edge, box + edge + 1, px(5), fill=theme.ACCENT, outline=theme.ACCENT)
             draw_tick(self, edge, edge + 1, box)
         else:
-            rounded(self, edge + 1, edge + 2, box + edge - 1, box + edge, px(5), fill=theme.PANEL, outline="#8b979e",
-                    width=2)
+            rounded(self, edge + 1, edge + 2, box + edge - 1, box + edge, px(5), fill=theme.PANEL,
+                    outline=theme.BUTTON_LINE, width=2)
         self.create_text(box + px(14), box / 2 + edge + 1, text=self.text, anchor="w", font=self.font,
                          fill=theme.INK)
 
