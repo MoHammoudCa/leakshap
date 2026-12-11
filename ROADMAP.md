@@ -56,7 +56,7 @@ Kadry. **Target:** a software paper in *SoftwareX*.
 ## Where we are
 
 The repository is `github.com/leakdeflator/leakdeflator` (moved on 10 December 2026, E1). `main` is at `be9c0f6`
-(merge of PR #30). Under way: WP10, Dr. Kadry's review; next WP10c (*WP10c plan v2*).
+(merge of PR #30). Under way: WP10, Dr. Kadry's review (this pull request is WP10c); next: Report Draft 2.
 
 | Pull request | Work package | Content |
 | --- | --- | --- |
@@ -83,7 +83,8 @@ The repository is `github.com/leakdeflator/leakdeflator` (moved on 10 December 2
 | #28 | Window | Mohammad: the keyboard tests pass on macOS |
 | #29 | Window | Mohammad: the nine low items of the window review |
 | #30 | Window | Mohammad: a question's heading wraps in a narrow window |
-| (this pull request) | macOS | The macOS check blocks a merge again, now that it passes |
+| #31 | macOS | The macOS check blocks a merge again, now that it passes |
+| (this pull request) | WP10c | leakr and BORG in the tool comparison, and its protocol (`benchmarks/compare/PROTOCOL.md`) |
 
 ---
 
@@ -200,13 +201,10 @@ desktop window. No separate note to him is needed.
   its structure follows *Report structure v2* from now on. SoftwareX *Original Software Publication* template
   (LaTeX), code metadata table, section headings pointing to the generated tables and figures; outside the
   repository until acceptance. *Depends on:* nothing; can run beside C.
-- [ ] **D2. WP4c: two more tools and the strict proxy rule** — Mahdi. *Now part of WP10 (WP10c).* Plan first (*WP4c plan v1*). Run **leakr**
-  and **BORG** on the data scenarios (both take data plus a split); record **which column each tool flags as a
-  proxy** so the strict rule can be reported for every tool; add the three new leaks if B2 says so. *Code:* an
-  adapter per tool in `benchmarks/compare/tools/` (model: `bioleak.py`), the mapping in
-  `compare/categories.py` (fixed before the run), capabilities in `compare/matrix.py`, a setup script in
-  `compare/setup/`, recorded outputs in `tests/fixtures/compare/`; then remove both from `DOCUMENTATION_ONLY` in
-  `compare/taxonomy.py`. *Depends on:* A3, B2.
+- [x] **D2. WP4c: two more tools** — done in WP10c (11 December 2026, see below). leakr and BORG run on the 322
+  comparison cases. The strict proxy rule for every tool (record which column each tool flags) moves to the final
+  run (E2), where all seven tools run again; leakr and BORG flagged no planted proxy, so for them the strict and
+  lenient counts are the same (0 of 108). The three new leaks (B2) are not in the comparison.
 - [?] **D3. A second published case** — to decide. A published notebook where a leak clearly inflates the
   reported score, ideally one where the script check and the data audit both fire. *Depends on:* D2.
 
@@ -221,11 +219,18 @@ final numbers (*Report draft 1 review v2*).
   the linear model (A3); grouped cross-validation on the Parkinson's example (A4, B14); run times (A5); the false
   alarms on clean cases (B12). All tables in `results/review/review_tables.md`. Also the likely fix for the
   macOS window hang (Tk kept busy by pending theme work).
-- [x] **macOS check** (this pull request): the full macOS runs on `main` after #26 (10 December 2026) and after #30
+- [x] **macOS check** (#31): the full macOS runs on `main` after #26 (10 December 2026) and after #30
   (11 December 2026) passed, so
   the macOS check blocks a merge again, and the paper can name macOS as tested (C7).
-- [ ] **WP10c. Comparison**: leakr and BORG (D2), and `benchmarks/compare/PROTOCOL.md` (how the cases are built,
-  how each tool is run, what counts as found). *Depends on:* WP10a; R for the two tools.
+- [x] **WP10c. Comparison** (this pull request; *WP10c plan v3*, decisions D1 to D5): leakr 0.1.0 and BORG 0.3.1
+  run on the 322 comparison cases and added to the committed results, the other tools' rows unchanged byte for
+  byte, and every case checked identical to the original run's; `benchmarks/compare/PROTOCOL.md` says how the
+  cases are built, how each of the seven tools is run and what counts as found (A6, A7). leakr's `leakr_audit()`
+  runs no detector in 0.1.0, so its two working detectors are run as its README shows. Results: exact copies
+  leakr 37%, BORG 56% (both compare whole rows, so they miss copies whose group or time column differs, and
+  leakr also misses copies in data with a text column); known groups BORG 100%;
+  time leaks both 100%; near copies, hidden groups, proxies and oversampling 0% for both; no false alarm on
+  clean data for either.
 
 ### Phase E: move, final run, release, paper
 

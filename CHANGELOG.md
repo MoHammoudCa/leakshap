@@ -249,6 +249,12 @@
   coverage import numpy early. The source is now the folder `src/leakshap/core` in pyproject.toml, CI and README.
 
 ### Added
+- The tool comparison runs leakr 0.1.0 and BORG 0.3.1 too (WP10c, the supervisor's review A6): adapters in
+  `benchmarks/compare/tools/`, an install script (`setup/leakr_borg.sh`), their rows added to the committed
+  comparison with `run_compare.py --tools leakr,borg` (the other tools' rows unchanged byte for byte), and every
+  case's data checked identical to the original run's (each row now records its case's SHA-256).
+  `benchmarks/compare/PROTOCOL.md` describes how the cases are built, how each of the seven tools is run and what
+  counts as found (A7). The paper's tables T1 and T2 have the two new columns.
 - The evidence asked for by Dr. Kadry's review of the first report draft (WP10b), with every table built by
   `benchmarks/review_assets.py` into `results/review/review_tables.md`:
   - each LeakBench row records the effect of the duplicate filters beside removing as many random test rows,
