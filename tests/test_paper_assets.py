@@ -75,3 +75,15 @@ def test_the_index_names_each_asset_and_its_source(built):
                  "F5_recovery"):
         assert name in index
     assert "python benchmarks/paper_assets.py" in index
+
+
+def test_the_script_table_is_read_from_a_script_comparison(tmp_path):
+    second_run = RESULTS.parent / "script_checks" / "second_run"
+    markdown, latex = paper_assets.table_script_checks(second_run)
+    lines = [line for line in markdown.splitlines() if line.startswith("|")]
+    assert lines[0].startswith("| Level | Tool |") and "\\begin{tabular}" in latex
+    assert sum("| Found level | leakdeflator |" in line for line in lines) == 1
+    assert sum("| Found or possible | leakdeflator |" in line for line in lines) == 1
+    assert not any("| Tool |" in line for line in lines[1:])
+    written = paper_assets.build(RESULTS, tmp_path, script_checks=second_run)
+    assert {"T5_script_checks.md", "T5_script_checks.tex"} <= {p.name for p in written}
