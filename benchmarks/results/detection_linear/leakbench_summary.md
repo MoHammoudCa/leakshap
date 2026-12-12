@@ -244,4 +244,4 @@ Error: median absolute difference over seeds. A negative interaction means fixin
 | abalone | dup:low+proxy:high | +0.323 | +0.323 | 0.547 |
 | abalone | group:high+proxy:high | +0.404 | +0.360 | 0.479 |
 
-Median run time 1.1 s, at most 4 model fits per audit.
+Median run time 0.8 s, at most 4 model fits per audit.

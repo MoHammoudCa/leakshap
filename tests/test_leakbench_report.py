@@ -69,16 +69,17 @@ def test_older_results_without_the_new_checks_still_summarise(runs):
 
 
 def test_the_paper_run_gives_the_numbers_of_the_status_report():
-    """738 runs with every leak detected, 93.5% of their intervals hold the truth; 84% over all 880."""
+    """Since the final run (E2) with the WP9 rules: 770 runs with every leak detected, 96.2% of their intervals hold
+    the truth; 89.5% over all 880 (the run of 4 December, before WP9: 738, 93.5% and 84.0%)."""
     paper = pd.read_csv(PAPER)
     text = summarise(paper)
-    assert "| Every planted leak detected | 738 | 0.002 | 93.5% | 86.6% |" in text          # as in the paper table
+    assert "| Every planted leak detected | 770 | 0.002 | 96.2% | 89.2% |" in text
     rows = {line.split("|")[1].strip(): int(line.split("|")[2]) for line in text.splitlines()
             if line.startswith(("| Every planted leak detected", "| A planted leak missed",
                                 "| All runs with a planted leak"))}
     assert rows["Every planted leak detected"] + rows["A planted leak missed"] == rows["All runs with a planted leak"]
     assert rows["All runs with a planted leak"] == 880
-    assert "| All runs with a planted leak | 880 | 0.005 | 84.0% | 78.3% |" in text
+    assert "| All runs with a planted leak | 880 | 0.003 | 89.5% | 83.6% |" in text
 
 
 # ---- measured before any rule changes: how many planted rows a check finds, and what a planted proxy scores
@@ -134,5 +135,8 @@ def test_the_summary_shows_the_planted_rows_and_the_proxy_scores(runs):
 
 
 def test_results_from_before_these_measurements_still_summarise():
-    text = summarise(pd.read_csv(PAPER))
+    paper = pd.read_csv(PAPER)
+    older = paper.drop(columns=[c for c in paper.columns if c.startswith(("rows_", "proxy_alone", "proxy_full",
+                                                                          "proxy_without"))])
+    text = summarise(older)              # a results file written before these columns existed
     assert "## Planted rows found" not in text and "## The planted proxy" not in text

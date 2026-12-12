@@ -26,3 +26,4 @@ benchmarks/results/*
 !benchmarks/results/runtime/
 !benchmarks/results/review/
 benchmarks/results/script_checks/work/
+benchmarks/results/script_checks/*/work/

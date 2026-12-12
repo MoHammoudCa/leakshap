@@ -63,7 +63,7 @@ def summarise(table: pd.DataFrame, env: dict) -> str:
               "| Planted | " + " | ".join(NAMES[t] for t in TOOLS if t in set(data["tool"])) + " |",
               "|---" * (1 + len(set(data["tool"]) & set(TOOLS))) + "|"]
     present = [t for t in TOOLS if t in set(data["tool"])]
-    for leak in ["dup", "near", "group", "hidden", "temporal", "proxy", "smote"]:
+    for leak in ["dup", "near", "group", "hidden", "temporal", "proxy", "proxy_strict", "smote"]:
         col = f"found_{leak}"
         if col not in data.columns or data[col].dropna().empty:
             continue

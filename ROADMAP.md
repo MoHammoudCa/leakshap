@@ -55,8 +55,9 @@ Kadry. **Target:** a software paper in *SoftwareX*.
 
 ## Where we are
 
-The repository is `github.com/leakdeflator/leakdeflator` (moved on 10 December 2026, E1). `main` is at `be9c0f6`
-(merge of PR #30). Under way: WP10, Dr. Kadry's review (this pull request is WP10c); next: Report Draft 2.
+The repository is `github.com/leakdeflator/leakdeflator` (moved on 10 December 2026, E1). `main` is at `acf6fca`
+(merge of PR #32). Under way: E2, the final run (this pull request); Report Draft 2 is with Dr. Kadry; next: E3,
+the release.
 
 | Pull request | Work package | Content |
 | --- | --- | --- |
@@ -84,7 +85,8 @@ The repository is `github.com/leakdeflator/leakdeflator` (moved on 10 December 2
 | #29 | Window | Mohammad: the nine low items of the window review |
 | #30 | Window | Mohammad: a question's heading wraps in a narrow window |
 | #31 | macOS | The macOS check blocks a merge again, now that it passes |
-| (this pull request) | WP10c | leakr and BORG in the tool comparison, and its protocol (`benchmarks/compare/PROTOCOL.md`) |
+| #32 | WP10c | leakr and BORG in the tool comparison, and its protocol (`benchmarks/compare/PROTOCOL.md`) |
+| (this pull request) | E2 | The final run: every result of the paper again from one commit per stage, compared with the committed ones; the strict proxy rule for every tool; LeakDeflator gets the script on the script cases; tables T4 and T5 |
 
 ---
 
@@ -222,7 +224,7 @@ final numbers (*Report draft 1 review v2*).
 - [x] **macOS check** (#31): the full macOS runs on `main` after #26 (10 December 2026) and after #30
   (11 December 2026) passed, so
   the macOS check blocks a merge again, and the paper can name macOS as tested (C7).
-- [x] **WP10c. Comparison** (this pull request; *WP10c plan v3*, decisions D1 to D5): leakr 0.1.0 and BORG 0.3.1
+- [x] **WP10c. Comparison** (#32; *WP10c plan v3*, decisions D1 to D5): leakr 0.1.0 and BORG 0.3.1
   run on the 322 comparison cases and added to the committed results, the other tools' rows unchanged byte for
   byte, and every case checked identical to the original run's; `benchmarks/compare/PROTOCOL.md` says how the
   cases are built, how each of the seven tools is run and what counts as found (A6, A7). leakr's `leakr_audit()`
@@ -240,12 +242,25 @@ final numbers (*Report draft 1 review v2*).
   `CITATION.cff`, `README.md`, `docs/README.md` and this file, and removed the old-address exception from
   `tests/test_name.py`. Each author runs once:
   `git remote set-url origin https://github.com/leakdeflator/leakdeflator.git`.
-- [ ] **E2. Final paper run** — Mahdi (the UCI data files are on his computer). When all code is final:
-  `python benchmarks/run_leakbench.py --config detection --jobs N` (the main LeakBench table, B8) and
-  `--config paper` (development, beside it), the `new_leaks` configuration on all ten datasets, `python benchmarks/run_compare.py --config paper --jobs N`, the script comparison,
-  `python benchmarks/oversampling_robustness.py`, then `python benchmarks/paper_assets.py`. Announced first with
-  a time estimate (the paper LeakBench run and the comparison alone took about 2.7 hours on 2 cores). This
-  replaces a separate UCI run of `new_leaks`. Since WP10 it also runs the WP10b analyses. *Depends on:* C, WP10.
+- [x] **E2. Final paper run** (this pull request; *E2 plan v2*, decisions G1 to G4) — run on 12 December 2026
+  in the assistant's workspace, about 8 hours on 2 cores. Stage 1 (LeakBench `detection`, `detection_linear`,
+  `paper`, `new_leaks` on all ten datasets, leave one dataset out, run times) from `0f5c950`; stage 2 (the
+  7-tool comparison, the script comparison, oversampling robustness, false alarms, grouped CV, both examples,
+  the review and paper tables) from `b07eb91`; `src/` and `benchmarks/leakbench/` are the same at both.
+  - **F1, strict proxy rule:** each data tool's adapter records the columns it flags; strict counts beside the
+    lenient ones (T2). Target proxies, lenient and strict: LeakDeflator 81% and 79%, Deepchecks 63% and 42%,
+    bioLeak 81% and 8%, leakr and BORG 0%.
+  - **LeakDeflator gets the script** on the 28 script cases (decided 12 December 2026, mapping fixed before the
+    run): it now finds all 9 preprocessing, selection and test-reuse leaks (0 of 9 without the script).
+  - **F2, tables:** T3 and the figures from the judged run; T4 (new leaks) and T5 (script check) added.
+  - **F5, against the committed results:** the judged run, `detection_linear`, leave one dataset out and the
+    script comparison are identical; `new_leaks` is identical on the four built-in datasets; the `paper` run and
+    LeakDeflator's comparison rows changed only where the code had changed since they were made. Table in
+    `benchmarks/README.md` ("The final run").
+  - **Found during the run:** Yang et al.'s analysis and LeakageDetector read a script's imports with the
+    `python` on PATH; without imbalanced-learn there, both missed the oversampling scripts. Both now run with
+    their own Python first on PATH (`b07eb91`), which restores the 5 December result. Deepchecks' predictive power
+    score is not seeded: two runs of the same code differ on 39 of 322 cases, its rates by up to 3 points.
 - [ ] **E3. Release** — both. Authors' names, emails, affiliations and ORCIDs in `pyproject.toml` and
   `CITATION.cff` (still "YOUR NAME"); final related-work check in the week before submission; version `0.1.0` in
   both files (with `date-released`), CHANGELOG release section; repository public; Zenodo connected **before**
@@ -407,21 +422,24 @@ and for the supervisor's review `benchmarks/results/review/review_tables.md`.
 - **LeakBench, judged** (WP9 rules, held-back seeds 200–209, 1,040 audits, 10 datasets): every planted exact or
   near duplicate, group leak and temporal leak found; oversampling 81%, target proxies 78%, hidden groups 50%.
   When every planted leak is found, the median error of the estimated inflation is 0.002 and the 95% interval
-  contains the truth in 97.2% of runs (89.4% over all runs with a planted leak). Development (seeds 0–9, before
-  WP9): proxies 70%, oversampling 86%, coverage 93.5%.
-- **New leaks** (judged run, seeds 100–109, four built-in datasets, 560 audits): every strong leak found; weak
-  leaks 38 of 40 (ID), 33 of 40 (missingness), 40 of 40 (target encoding); no control or genuine column flagged.
-  The six UCI datasets are still to run (E2).
-- **Comparison with data tools** (322 cases): among the data tools, LeakDeflator finds the most leak types with
-  the fewest false alarms on clean data, and only it builds the corrected evaluation itself and splits the
-  inflation between leaks.
-- **Script checks** (99 notebooks labelled by Yang et al., judged run): preprocessing leaks 12 of 20, overlap
-  4 of 8, multi-test 5 of 32, against Yang et al.'s 15, 7 and 18; level with the other syntax-based tools,
-  with fewer overlap false alarms.
+  contains the truth in 97.2% of runs (89.4% over all runs with a planted leak). Development (seeds 0–9, run
+  again with the WP9 rules in E2): proxies 79%, oversampling 86%, coverage 96.2%.
+- **New leaks** (judged run, seeds 100–109, all ten datasets, 1,400 audits, E2): strong leaks found ID 67% (with
+  duplicates the proxy check flags the ID column instead), missingness 90% (Appliances missed), target encoding
+  100%; weak leaks 77%, 55% and 100%; no genuine column flagged; 5 of 100 encoding controls flagged as possible
+  proxies (Wine), none by the encoding check.
+- **Comparison** (322 cases, 7 tools, E2): among the data tools, LeakDeflator finds the most leak types with
+  the fewest false alarms on clean data besides leakr and BORG (which find far fewer leaks), and only it builds
+  the corrected evaluation itself and splits the inflation between leaks; with the script it also finds the
+  code-level leaks the code tools find.
+- **Script checks** (99 notebooks labelled by Yang et al.; development material since the quick wins):
+  preprocessing leaks 12 of 20, overlap 5 of 8, multi-test 8 of 32, against Yang et al.'s 15, 7 and 18; level
+  with the other syntax-based tools.
 - **Limits the paper must state:** LeakBench is the authors' own benchmark; near copies with noise of 2% of a
   feature's spread or more are mostly missed in tightly packed data (Abalone 6%, Bike 17% found); some groups are small; mapping each
   tool's output to a leak type uses rules fixed before the run, two of them lenient; every tool ran with default
-  settings; oversampling in 0/1 data is not assessed; the script check follows one file only, not
+  settings, and Deepchecks' counts move by a few points between runs (its PPS is not seeded); oversampling in
+  0/1 data is not assessed; the script check follows one file only, not
   deep-learning loaders or R, and its score measurement is not yet validated against scripts run both ways;
   two datasets have a negative clean R²; the truth uses LeakDeflator's own reference model; the window draws
   its own controls, which screen readers cannot read (`report.html` and the command line carry every result).

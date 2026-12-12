@@ -35,7 +35,7 @@ for all: the target, and the group or time column when the case's user would kno
 
 | Tool | Version | Input | How it runs |
 | --- | --- | --- | --- |
-| LeakDeflator | this repository | data, split, group or time column | `Audit.from_files(...).detect()`, seed 0; detection only (no score) |
+| LeakDeflator | this repository | data, split, group or time column; on the 28 script cases also the script (since E2) | `Audit.from_files(..., script=...).detect()`, seed 0; detection only (no score); the script check's rules count by `SCRIPT_RULES` in `run.py` |
 | Deepchecks | 0.19.1 | the training and test rows as two `Dataset`s | the leakage checks of its default suites, with their default conditions (`tools/deepchecks_runner.py`) |
 | Yang et al. | commit `a7d038b` | the script | its static analysis on the command line (`python -m src.main script.py -o`) |
 | LeakageDetector | 2.0 (extension 1.1.4, `b296a02`) | the script | its pre-built analysis program, the one its VS Code extension calls |
@@ -84,9 +84,14 @@ A planted leak counts as found when the tool reports a category that `ACCEPTED` 
 identical rows). A finding counts at any severity the tool gives it. A false alarm is any reported category on a
 case with nothing planted (the 30 clean data cases and the 14 clean script twins).
 
-**Target proxies, lenient rule.** For the five tools of the original run, any flagged feature counts in a case
-with a planted proxy, because their records do not name the flagged column. The strict rule (only the planted
-column counts) is applied when all seven tools are run again for the final results.
+**Target proxies, two rules.** Lenient: any flagged feature counts in a case with a planted proxy. Strict (since
+the final run, E2): only the planted column itself counts; each data tool's adapter records the columns it flags
+(`proxy_columns`), and `found_proxy_strict` says whether the planted one is among them.
+
+**LeakDeflator's script check.** Since the final run, LeakDeflator also gets the script on the 28 script cases, as
+a user would give it, and the rules it reports count by a mapping fixed before that run (`SCRIPT_RULES` in
+`run.py`): S1, S2, S3, S6 and S7 preprocessing; S4 and S5 oversampling; S11 test-set reuse; S12 group; S13 time;
+S14 proxy; S16 overlap; any other rule "other". A rule counts at either of its levels (found or possible).
 
 ## 4. Where the results are
 
@@ -97,14 +102,26 @@ column counts) is applied when all seven tools are run again for the final resul
 | `results/paper/comparison/environment.json` | versions, settings, Git state and run times; `added` lists tools added to the run later |
 | `results/paper/paper_assets/T1_taxonomy.*`, `T2_comparison.*` | the paper's tables, built from the rows above by `paper_assets.py` |
 
-**When each tool was run.** LeakDeflator, Deepchecks, Yang et al., LeakageDetector and bioLeak: 5 December 2026
-(WP4b). leakr and BORG: 11 December 2026 (WP10c), with `run_compare.py --config paper --tools leakr,borg`, which
-runs only those tools on the same cases and adds their rows; the rows of the other tools stay byte for byte as
-they were (checked by the run). All seven tools are run again together at the final run.
+**When each tool was run.** All seven tools together, in the final run (E2, 12 December 2026, commit `b07eb91`,
+61 minutes on 2 cores; `environment.json`). Before that: LeakDeflator, Deepchecks, Yang et al., LeakageDetector
+and bioLeak on 5 December 2026 (WP4b), leakr and BORG on 11 December 2026 (WP10c, `--tools leakr,borg`).
+
+**Run to run.** bioLeak, leakr, BORG, Yang et al. and LeakageDetector report the same on every case in the final
+run as before; LeakDeflator differs only where its code changed (the script check, the WP9 proxy rule, the
+near-copy bar). Deepchecks does not repeat itself: its predictive power score (PPS) is not seeded, so a
+feature's score moves by a few hundredths between two runs on the same data (0.756 to 0.797 on one case), and
+features near the 0.8 condition pass in one run and fail in the next. Two complete runs from the same code
+differ on 39 of 322 cases in what Deepchecks reports; its rates in the comparison table move by up to
+3 percentage points (target proxy 62% and 63%, false alarms on clean data 63% and 60%). The committed run is
+the later of the two; the earlier one, made before the fix for the code tools above, is not kept.
 
 ## 5. What this comparison cannot show
 
 - Each tool runs with its defaults; a user who tunes a tool may get more out of it.
+- Deepchecks' counts carry a run-to-run spread of a few points (section 4).
+- Yang et al.'s analysis and LeakageDetector read a script's imports with their own Python 3.8 environment,
+  which has the scripts' libraries; with a Python that lacks them, both miss the oversampling scripts
+  (`tools/yang.py`).
 - The cases are planted leaks of the kinds LeakDeflator was designed for; leaks only the code tools can see
   (preprocessing, test-set reuse) are covered by 9 script cases only.
 - bioLeak and BORG answer a different question in their main use (how to resample, how to split); here they are

@@ -55,6 +55,8 @@ def main(case: Path) -> None:
                 result = check.run(*args)
                 entry["conditions"] = [{"passed": bool(c.is_pass()), "details": str(c.details)}
                                        for c in result.conditions_results]
+                if name == "FeatureLabelCorrelation":    # per-feature PPS, so the flagged columns can be named
+                    entry["value"] = {str(k): float(v) for k, v in dict(result.value).items()}
             except Exception as error:  # a check that does not apply (no date column, ...) reports why
                 entry["error"] = f"{type(error).__name__}: {error}"[:300]
             results.append(entry)

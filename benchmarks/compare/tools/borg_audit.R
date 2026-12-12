@@ -33,7 +33,8 @@ if (inherits(result, "error")) {
   out$risks <- list()
 } else {
   out$risks <- lapply(result@risks, function(r) list(type = r$type, severity = r$severity,
-                                                     description = r$description))
+                                                     description = r$description,
+                                                     source_object = r$source_object))
   out$is_valid <- result@is_valid
 }
 out$seconds <- as.numeric(Sys.time() - start, units = "secs")

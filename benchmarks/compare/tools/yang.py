@@ -12,6 +12,11 @@ Configuration (environment variables):
     LEAKBENCH_YANG_PYTHON    its Python 3.8 interpreter
     LEAKBENCH_SOUFFLE        folder holding the `souffle` program
     LEAKBENCH_LEAKAGEDETECTOR  LeakageDetector's pre-built analysis program (`main`)
+
+Both tools infer types with their Pyright fork, which resolves a script's imports with the `python` found on PATH.
+If that Python lacks the script's libraries (imbalanced-learn, scikit-learn), a call such as `fit_resample` has no
+known type and its overlap leak is not seen. So both run with the folder of LEAKBENCH_YANG_PYTHON (whose environment
+has Yang et al.'s requirements) first on PATH (found during the final run, E2, 12 December 2026).
 """
 from __future__ import annotations
 
@@ -62,6 +67,9 @@ class StaticTool:
         souffle = os.environ.get("LEAKBENCH_SOUFFLE")
         if souffle:
             env["PATH"] = souffle + os.pathsep + env.get("PATH", "")
+        analysis_python = os.environ.get("LEAKBENCH_YANG_PYTHON")
+        if analysis_python:      # the Python whose libraries Pyright reads the script's imports from (see above)
+            env["PATH"] = str(Path(analysis_python).parent) + os.pathsep + env["PATH"]
         if self.name == "yang":
             repo, python = os.environ.get("LEAKBENCH_YANG_DIR"), os.environ.get("LEAKBENCH_YANG_PYTHON")
             if not repo or not python:

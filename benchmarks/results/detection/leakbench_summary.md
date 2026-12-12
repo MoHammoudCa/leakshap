@@ -278,4 +278,4 @@ Noise as a share of each numeric feature's spread. The share of planted copies f
 
 6 ordinary rows flagged as a near copy, in 6 of 600 sweep runs.
 
-Median run time 1.9 s, at most 4 model fits per audit.
+Median run time 2.5 s, at most 4 model fits per audit.

@@ -37,21 +37,24 @@ class LeakType:
 
 TYPES = [
     LeakType("L1.1", "No test set", (), {
-        "leakdeflator": "refuses a split without test rows; a test set copied from training shows as exact copies",
+        "leakdeflator": "refuses a split without test rows; a test set copied from training shows as exact copies; "
+                        "the script check reads it in code (S10)",
         "deepchecks": "partly (exact copies of training rows in the test set)",
         "yang": "no", "leakagedetector": "no",
         "bioleak": "prevents (builds the resampling plan itself)",
         "leakr": "partly (train/test contamination)",
         "borg": "partly (index overlap and duplicate rows)"}),
     LeakType("L1.2", "Preprocessing on training and test data", (("oversampling", ("smote", "oversampling_code")), ("other preprocessing", ("preprocessing_code",))), {
-        "leakdeflator": "oversampling: finds and fixes it in the data; other preprocessing: sensitivity analysis only",
+        "leakdeflator": "oversampling: finds and fixes it in the data; a target encoding computed with the test rows: "
+                        "finds it and rebuilds it from training rows; other preprocessing: the script check reads it "
+                        "in code (S1, S3, S6; reported, not fixed), and a sensitivity analysis",
         "deepchecks": "no",
         "yang": "finds it in the code", "leakagedetector": "finds it in the code",
         "bioleak": "prevents (fits preprocessing inside folds); does not check user code",
         "leakr": "not documented",
         "borg": "finds it in fitted preprocessing objects (scaler, PCA, recipe)"}),
     LeakType("L1.3", "Feature selection on training and test data", (("", ("selection_code",)),), {
-        "leakdeflator": "no (a code-level leak; script checks are planned)",
+        "leakdeflator": "the script check reads it in code (S2; reported, not fixed)",
         "deepchecks": "no",
         "yang": "finds it in the code (reported as preprocessing)",
         "leakagedetector": "finds it in the code (reported as preprocessing)",
@@ -66,7 +69,7 @@ TYPES = [
         "leakr": "finds exact and near duplicates",
         "borg": "finds duplicate rows and index overlap"}),
     LeakType("L2", "Illegitimate features", (("", ("proxy",)),), {
-        "leakdeflator": "partly: flags target proxies for the user to confirm",
+        "leakdeflator": "flags target proxies, ID columns and missingness proxies for the user to confirm",
         "deepchecks": "finds features strongly tied to the label",
         "yang": "no", "leakagedetector": "no",
         "bioleak": "finds them (target-leakage scan)",
@@ -91,7 +94,7 @@ TYPES = [
         "deepchecks": "no", "yang": "no", "leakagedetector": "no", "bioleak": "no",
         "leakr": "no", "borg": "no"}),
     LeakType("reuse", "Test-set reuse (outside the 8 types)", (("", ("multi_test_code",)),), {
-        "leakdeflator": "no",
+        "leakdeflator": "the script check reads it in code (S11; reported, not fixed)",
         "deepchecks": "no",
         "yang": "finds it in the code", "leakagedetector": "finds it in the code",
         "bioleak": "prevents (nested resampling)",
@@ -147,8 +150,8 @@ def notes() -> str:
             "Each cell gives the tool's documented capability, then, for the tools that were run, how many planted "
             "cases of that type it reported (counted separately where a type has parts that tools see differently; "
             f"no cases were planted for L1.1 and L3.3). L2 uses the lenient rule: any flagged feature counts in a case "
-            "with a planted proxy, because the WP4b records do not name the flagged column; strict counts come "
-            f"from the final run. Sources: "
+            "with a planted proxy; the strict counts (only the planted column counts) are in the comparison table "
+            f"(T2). Sources: "
             + "; ".join(f"{NAMES[t]}: {SOURCES[t]}" for t in TOOLS) + ".")
 
 

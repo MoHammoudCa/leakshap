@@ -20,8 +20,9 @@ from compare import codegen  # noqa: E402
 from compare.categories import ACCEPTED, CATEGORIES, found  # noqa: E402
 from compare.matrix import ROWS, TOOLS  # noqa: E402
 from compare.report import summarise  # noqa: E402
-from compare.run import CONFIGS, check_kept, merge, run_comparison, run_leakdeflator, run_task, tasks  # noqa: E402
-from compare.cases import data_case  # noqa: E402
+from compare.run import (CONFIGS, SCRIPT_RULES, check_kept, merge, run_comparison, run_leakdeflator,  # noqa: E402
+                         run_task, script_categories, strict_proxy, tasks)
+from compare.cases import code_case, data_case  # noqa: E402
 from compare.tools import bioleak, borg_, deepchecks_, leakr_, yang  # noqa: E402
 
 FIXTURES = Path(__file__).parent / "fixtures" / "compare"
@@ -130,6 +131,41 @@ def test_borg_findings_map_to_categories():
     assert borg_.categories({"hard_violation": "BORG HARD VIOLATION: something new"}) == {"other"}
 
 
+def test_the_strict_proxy_rule_needs_the_planted_column_by_name():
+    assert strict_proxy({"status": "ok", "proxy_columns": ["proxy", "f3"]}) is True
+    assert strict_proxy({"status": "ok", "proxy_columns": ["f3"]}) is False      # a genuine column: lenient only
+    assert strict_proxy({"status": "ok", "proxy_columns": None}) is None         # the tool does not name columns
+    assert strict_proxy({"status": "error"}) is None
+    report = {"results": [{"check": "FeatureLabelCorrelation", "on": "train", "conditions": [{"passed": False}],
+                           "value": {"proxy": 0.93, "f1": 0.12}},
+                          {"check": "FeatureLabelCorrelation", "on": "test", "conditions": [{"passed": True}],
+                           "value": {"f2": 0.85}}]}
+    assert deepchecks_.proxy_columns(report) == ["proxy"]
+    assert deepchecks_.proxy_columns(fixture("deepchecks_dup")) is None             # recorded before the values were
+    assert borg_.proxy_columns({"risks": [{"type": "target_leakage_proxy", "source_object": "data.frame$proxy"},
+                                          {"type": "duplicate_rows", "source_object": "data.frame"}]}) == ["proxy"]
+
+
+def test_the_script_check_rules_map_to_the_comparison_categories():
+    assert set(SCRIPT_RULES.values()) <= set(CATEGORIES)
+    assert script_categories(["S1", "S2"]) == {"preprocessing"}
+    assert script_categories(["S11", "S10"]) == {"multi_test", "other"}
+
+
+def test_leakdeflator_reads_the_script_of_a_script_case(tmp_path):
+    case, meta = code_case(tmp_path, codegen.script("preprocessing_code", "synthetic", "leaky"))
+    result = run_leakdeflator(case, meta)
+    assert "S1" in result["script_rules"] and "preprocessing" in result["reported"]
+    clean, meta = code_case(tmp_path, codegen.script("preprocessing_code", "synthetic", "clean"))
+    assert run_leakdeflator(clean, meta)["script_rules"] == []
+
+
+def test_leakdeflator_names_the_proxy_it_flags(tmp_path):
+    case, meta = data_case(tmp_path / "case", "synthetic", {"proxy": "high"}, seed=0)
+    result = run_leakdeflator(case, meta)
+    assert "proxy" in result["proxy_columns"] and strict_proxy(result) is True
+
+
 def test_adding_tools_keeps_the_other_rows_byte_for_byte(tmp_path):
     old = pd.DataFrame([{"kind": "data", "tool": "leakdeflator", "status": "ok", "reported": "overlap",
                          "found_dup": True, "seconds": 1.25},
@@ -203,3 +239,19 @@ def test_yang_tool_runs_when_installed(tmp_path):
     case = codegen.write(codegen.script("preprocessing_code", "synthetic", "leaky"), tmp_path)
     result = yang.StaticTool("yang").run(case / "script.py")
     assert result["status"] == "ok" and result["reported"] == ["preprocessing"]
+
+
+def test_code_tools_read_imports_with_the_analysis_python(monkeypatch, tmp_path):
+    python = tmp_path / "y38" / "bin" / "python"
+    monkeypatch.setenv("LEAKBENCH_YANG_DIR", str(tmp_path))
+    monkeypatch.setenv("LEAKBENCH_YANG_PYTHON", str(python))
+    monkeypatch.setenv("LEAKBENCH_LEAKAGEDETECTOR", str(tmp_path / "main"))
+    for name in ("yang", "leakagedetector"):
+        _, env, _ = yang.StaticTool(name).command(tmp_path / "s.py")
+        assert env["PATH"].split(__import__("os").pathsep)[0] == str(python.parent)
+
+
+@pytest.mark.skipif(not __import__("os").environ.get("LEAKBENCH_YANG_DIR"), reason="Yang et al.'s tool is not installed")
+def test_yang_sees_the_overlap_of_oversampling_before_the_split(tmp_path):
+    case = codegen.write(codegen.script("oversampling_code", "synthetic", "leaky"), tmp_path)
+    assert yang.StaticTool("yang").run(case / "script.py")["reported"] == ["overlap"]
