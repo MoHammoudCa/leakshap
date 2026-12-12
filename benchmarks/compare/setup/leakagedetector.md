@@ -21,6 +21,11 @@ Files used in the paper (downloaded 5 December 2026):
    export LEAKBENCH_LEAKAGEDETECTOR=$PWD/leakagedetector/main/main
    ```
 
+   The bundled Pyright reads a script's imports with the `python` on PATH, so that Python needs the libraries the
+   scripts use (imbalanced-learn, scikit-learn). Without them LeakageDetector misses the overlap leak of
+   `fit_resample`. The comparison puts the folder of `LEAKBENCH_YANG_PYTHON` (Yang et al.'s environment, which has
+   them) first on PATH for both tools; when running the program by hand, activate that environment first.
+
 2. The comparison runs it on every generated script, as the extension does after converting a notebook.
 3. Five notebooks (`script.ipynb` in the case folders: one per code-level leak type and one clean twin) are also
    opened in VS Code with the extension, to confirm that it shows the same findings as the program.

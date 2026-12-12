@@ -239,3 +239,19 @@ def test_yang_tool_runs_when_installed(tmp_path):
     case = codegen.write(codegen.script("preprocessing_code", "synthetic", "leaky"), tmp_path)
     result = yang.StaticTool("yang").run(case / "script.py")
     assert result["status"] == "ok" and result["reported"] == ["preprocessing"]
+
+
+def test_code_tools_read_imports_with_the_analysis_python(monkeypatch, tmp_path):
+    python = tmp_path / "y38" / "bin" / "python"
+    monkeypatch.setenv("LEAKBENCH_YANG_DIR", str(tmp_path))
+    monkeypatch.setenv("LEAKBENCH_YANG_PYTHON", str(python))
+    monkeypatch.setenv("LEAKBENCH_LEAKAGEDETECTOR", str(tmp_path / "main"))
+    for name in ("yang", "leakagedetector"):
+        _, env, _ = yang.StaticTool(name).command(tmp_path / "s.py")
+        assert env["PATH"].split(__import__("os").pathsep)[0] == str(python.parent)
+
+
+@pytest.mark.skipif(not __import__("os").environ.get("LEAKBENCH_YANG_DIR"), reason="Yang et al.'s tool is not installed")
+def test_yang_sees_the_overlap_of_oversampling_before_the_split(tmp_path):
+    case = codegen.write(codegen.script("oversampling_code", "synthetic", "leaky"), tmp_path)
+    assert yang.StaticTool("yang").run(case / "script.py")["reported"] == ["overlap"]
