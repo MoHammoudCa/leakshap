@@ -54,8 +54,8 @@ def test_leakbench_table_matches_the_summary(built):
 def test_the_new_leaks_table_comes_from_their_judged_run(built):
     out, _ = built
     table = (out / "T4_new_leaks.md").read_text(encoding="utf-8")
-    assert "| ID leakage | 67% (120) | 95% (40) |" in table
-    assert "| Target encoding | 100% (120) | 100% (40) |" in table
+    assert "| ID leakage | 67% (300) | 77% (100) |" in table              # all ten datasets since E2
+    assert "| Target encoding | 100% (300) | 100% (100) |" in table
 
 
 def test_comparison_table_matches_the_summary(built):
@@ -64,7 +64,9 @@ def test_comparison_table_matches_the_summary(built):
     summary = (RESULTS / "comparison" / "comparison_summary.md").read_text(encoding="utf-8")
     assert "| dup | 100% (117), any alarm 100% (117) | 62% (117)" in summary
     assert "| Exact copies | 100% (117) | 62% (117) | – | – | 100% (117) |" in table
-    assert "| Nothing planted: false alarm | 20% (30) | 67% (30) | – | – | 60% (30) |" in table
+    assert "| Nothing planted: false alarm | 20% (30) | 60% (30) | – | – | 60% (30) |" in table
+    assert "| Target proxy (strict rule) | 79% (108) | 42% (108) | – | – | 8% (108) | 0% (108) | 0% (108) |" in table
+    assert "| Script: test set reused | 100% (3) | 0% (3) | 100% (3) | 100% (3) |" in table   # LeakDeflator reads the script
     assert "lenient" in table                         # the proxy rule is named (WP6 plan v4)
 
 

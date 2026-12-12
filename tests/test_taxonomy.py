@@ -88,7 +88,7 @@ def test_the_committed_results_give_the_known_headline_rates():
     assert by_code["reuse"]["observed"]["yang"] == [("", 3, 3)]
     assert by_code["L2"]["observed"]["leakdeflator"][0][2] == 108
     parts = dict((label, (h, n)) for label, h, n in by_code["L1.2"]["observed"]["leakdeflator"])
-    assert parts["other preprocessing"] == (0, 3)         # the code-level blind spot stays visible
+    assert parts["other preprocessing"] == (3, 3)         # seen by the script check, given the script (E2)
     borg = dict((label, (h, n)) for label, h, n in by_code["L3.2"]["observed"]["borg"])
     assert borg["group column known"] == (88, 88)         # BORG, given the group column (WP10c)
     assert by_code["L2"]["observed"]["leakr"] == [("", 0, 108)]   # leakr 0.1.0 ships no target-leakage check

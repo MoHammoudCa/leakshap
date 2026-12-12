@@ -115,7 +115,26 @@ audits; `results/new_leaks/`, run on 6 December 2026 at commit `4238d3a`):
 - Not from the new checks: the hidden-group check flagged digits in 6 of the 560 audits, one of them a
   clean run (reported inflation 0.010).
 - The strength tables in `leakbench_summary.md` show where each check stops seeing its leak.
-- The six UCI datasets are still to do.
+
+**On all ten datasets** (the final run, E2: the same configuration on 12 December 2026 at commit `0f5c950`, 1,400
+audits; this replaces the table above in `results/new_leaks/`). The rows of the four built-in datasets are
+identical to the run above, cell for cell; the six UCI datasets are new (table T4 of the paper):
+
+| Leak | Found, strong | Found, weak | Missed, but another check flags the column | Control flagged | Median recovery error | Interval holds the truth |
+| --- | --- | --- | --- | --- | --- | --- |
+| ID leakage | 67% (300) | 77% (100) | 80% (123) | 0% (100) | 0.000 | 88% |
+| Missingness proxy | 90% (300) | 55% (100) | 0% (75) | 0% (100) | 0.000 | 73% |
+| Target encoding | 100% (300) | 100% (100) | – | 5% (100) | 0.010 | 100% |
+
+- ID leakage, strong: found alone and together with the other two new leaks on every dataset, but with duplicates the proxy
+  check flags the ID column instead (the same 67% on every dataset). Weak: missed mostly on Appliances (0 of
+  10) and Parkinson's (3 of 10).
+- Missingness proxy, strong: found everywhere but Appliances (0 of 30). Weak: missed on Abalone, Appliances
+  and Parkinson's (0 of 10 each) and Bike (2 of 10). A missed missingness column is not caught by another
+  check, so it stays in the model.
+- The 5 flagged controls are all Wine's training-only encoding, flagged by the proxy check as a possible
+  proxy for the user to review (never dropped); the encoding check itself flags no control.
+- No genuine column was flagged by the three checks in any of the 1,400 audits.
 
 The clean twin has none of the planted columns. For an encoding that means the corrected model still has the
 category and the rebuilt encoding, two columns of noise the twin does not have, so a small recovery error is
@@ -166,6 +185,10 @@ two checks the paper configuration's seeds are development material and this run
 | Oversampling found | 86% (100) | 81% (100) |
 | Every planted leak found: median error, coverage | 0.002, 93.5% (738) | 0.002, 97.2% (762) |
 | All runs with a planted leak: coverage | 84.0% (880) | 89.4% (880) |
+
+Since the final run (E2, 12 December 2026) the paper configuration is also run with the WP9 rules: target proxy
+79%, oversampling 86%, coverage 96.2% when every leak is found (770 runs) and 89.5% over all 880. The judged run
+above is the paper's result; seeds 0 to 9 stay development material.
 
 ```bash
 python benchmarks/run_leakbench.py --config detection --jobs 2 --resume    # about 1.5 hours on 2 cores
@@ -246,19 +269,30 @@ through environment variables. A tool that is not installed is recorded and skip
   - bioLeak audits with its own 5-fold cross-validation, as its guide shows.
 - LeakDeflator's "possible proxy, please review" flags count as alarms, like the other tools' feature warnings.
 
-**Results** (`results/paper/comparison/`, run 5 December 2026):
+**Results** (`results/paper/comparison/`, the final run: all seven tools on 12 December 2026 from commit
+`b07eb91`, 61 minutes on 2 cores; table T2 of the paper):
 - **Planted data:**
   - LeakDeflator reports the planted kind of leak for every duplicate, near-duplicate, group and time leak, and
-    97% of oversampling cases. Hidden groups: 50%.
-  - Deepchecks has no check for near copies, groups or oversampling (0%).
-  - bioLeak finds copies and oversampled rows, but has no time check (0%).
+    97% of oversampling cases. Hidden groups: 50%. Target proxies: 81% (lenient rule), 79% (strict rule: the
+    planted column itself is flagged).
+  - Deepchecks has no check for near copies, groups or oversampling (0%); target proxies 63% lenient, 42%
+    strict.
+  - bioLeak finds copies and oversampled rows, but has no time check (0%); target proxies 81% lenient but 8%
+    strict: it flags strong genuine features, rarely the planted one.
 - **False alarms on clean data:** LeakDeflator 20% (strong genuine features flagged for review, and one near
-  copy in Abalone), Deepchecks 67%, bioLeak 60%.
+  copy in Abalone), Deepchecks 60%, bioLeak 60%, leakr and BORG 0%.
 - **Generated scripts:**
   - Yang et al. and LeakageDetector find every code-level leak, with no false alarm. Their results are
     identical on all 28 scripts.
-  - They cannot see split or data leaks. The data tools cannot see preprocessing, feature selection or
-    multi-test leaks.
+  - LeakDeflator is given the script too, as a user would, since the final run: its script check finds the
+    preprocessing, feature-selection and test-reuse leaks of all 9 scripts (before, without the script, 0 of
+    9). Its alarms on the clean twins (8 of 14) all come from the data: genuine features flagged as
+    possible proxies for review; the script check flags no clean twin.
+  - The code tools cannot see split or data leaks. The other data tools cannot see preprocessing, feature
+    selection or multi-test leaks.
+- **Run to run:** every tool but Deepchecks reports the same as in the earlier runs on every case (LeakDeflator
+  where its code is unchanged). Deepchecks' predictive power score is not seeded, so its rates move by up to 3
+  points between two runs of the same code (`compare/PROTOCOL.md`, section 4).
 - **Inflation:**
   - bioLeak gives an estimate for every group and time case (Delta LSI). It needs the user to build both the
     naive and the guarded pipeline, and it gives no valid interval there, because the two pipelines use
@@ -428,3 +462,34 @@ did not see (`model.evaluate()`, accuracy worked out by hand, `validation_data` 
 multi-test leaks named 8 of 32 (5 before; 16 with "possible", 11 before), overlap 5 of 8 with 6 false alarms
 (4 and 3 before), preprocessing unchanged at 12 of 20 with 6 false alarms (7 before). Yang et al.'s analysis
 is still ahead on every kind. `results/script_checks/after_quick_wins_notes.md` has the table.
+
+## The final run (E2)
+
+The final run repeated the script comparison once more from commit `b07eb91` (12 December 2026, with the 99
+notebooks; `results/script_checks/final_run/`, table T5 of the paper). Its counts are identical, file for file,
+to the run after the quick wins above (`after_quick_wins/`). Because the quick wins were made after the second
+run had been seen, the 99 notebooks are development material for them, and the paper says so: preprocessing
+12 of 20 (6 false alarms on 79), overlap 5 of 8 (6 on 91), multi-test 8 of 32 (2 on 67), against Yang et al.'s
+15, 7 and 18 with one false alarm in total. One notebook could not be converted to Python (13 before the quick
+wins).
+
+# The final run (E2, 12 December 2026)
+
+Every number of the paper was produced again in one pass, in the order of *E2 plan v2*, and compared with the
+committed results, cell by cell in every column but run time.
+
+| Result | Commit | Against the committed result |
+| --- | --- | --- |
+| LeakBench `detection` (judged), sweeps, clean bases | `0f5c950` | identical |
+| LeakBench `detection_linear` | `0f5c950` | identical |
+| Leave one dataset out | `0f5c950` | identical |
+| Run times | `0f5c950` | same counts; seconds differ |
+| LeakBench `new_leaks` | `0f5c950` | the four built-in datasets identical; six UCI datasets added |
+| LeakBench `paper` (seeds 0–9) | `0f5c950` | changed, as expected: the committed run was from 4 December, before WP9 |
+| Tool comparison, 7 tools | `b07eb91` | bioLeak, leakr, BORG, Yang et al., LeakageDetector identical; LeakDeflator changed on 19 of 322 cases (9 script cases, 7 proxies after WP9, 3 near copies among oversampled rows); Deepchecks varies run to run |
+| Script comparison | `b07eb91` | identical to `after_quick_wins/` |
+| Oversampling robustness | `b07eb91` | identical (its summary counts LeakBench runs from the new `paper` run) |
+| False alarms, review tables, grouped CV, both examples | `b07eb91` | same results (the false-alarm table's copy of each comparison record now also names the flagged columns; the review tables' run times differ) |
+
+`src/` and `benchmarks/leakbench/` are the same at `0f5c950` and `b07eb91`; between the two, only the comparison
+(LeakDeflator gets the script, the code tools get their own Python on PATH) and the paper tables changed.

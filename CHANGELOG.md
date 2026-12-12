@@ -2,7 +2,25 @@
 
 ## [Unreleased]
 
+### Added
+- The final run (E2, 12 December 2026): every result of the paper produced again, LeakBench from `0f5c950` and
+  the comparison and the rest from `b07eb91` (the same `src/` and `benchmarks/leakbench/`), and compared with
+  the committed results; the table is in `benchmarks/README.md` ("The final run"). `new_leaks` now covers all ten
+  datasets (1,400 audits).
+- The strict proxy rule in the tool comparison: each data tool's adapter records the columns it flags
+  (`proxy_columns`), and a target proxy counts as found under the strict rule only when the planted column is
+  among them (`found_proxy_strict`, a row of table T2).
+- In the comparison, LeakDeflator also gets the script on the 28 script cases, as a user would; its script
+  check's rules count by a mapping fixed before the run (`SCRIPT_RULES`).
+- Paper tables T4 (the new leaks' judged run) and T5 (the script check next to the other script tools);
+  T3 and the LeakBench figures come from the judged run (`results/detection`).
+
 ### Fixed
+- Yang et al.'s analysis and LeakageDetector run with their own Python first on PATH: their Pyright fork reads a
+  script's imports with the `python` on PATH, and without imbalanced-learn there both missed the oversampling
+  scripts.
+- Table T5 read the second level's header as a row; it is now one table with the level as its first column.
+
 - In a review, the boxes for the reported score and its metric were not shown in the window (since #27): the
   row had no width of its own, so its fields were never laid out.
 

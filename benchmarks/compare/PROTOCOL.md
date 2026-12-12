@@ -102,13 +102,26 @@ S14 proxy; S16 overlap; any other rule "other". A rule counts at either of its l
 | `results/paper/comparison/environment.json` | versions, settings, Git state and run times; `added` lists tools added to the run later |
 | `results/paper/paper_assets/T1_taxonomy.*`, `T2_comparison.*` | the paper's tables, built from the rows above by `paper_assets.py` |
 
-**When each tool was run.** All seven tools together, in the final run (E2, December 2026), from one commit
-(`environment.json`). Before that: LeakDeflator, Deepchecks, Yang et al., LeakageDetector and bioLeak on 5
-December 2026 (WP4b), leakr and BORG on 11 December 2026 (WP10c, `--tools leakr,borg`).
+**When each tool was run.** All seven tools together, in the final run (E2, 12 December 2026, commit `b07eb91`,
+61 minutes on 2 cores; `environment.json`). Before that: LeakDeflator, Deepchecks, Yang et al., LeakageDetector
+and bioLeak on 5 December 2026 (WP4b), leakr and BORG on 11 December 2026 (WP10c, `--tools leakr,borg`).
+
+**Run to run.** bioLeak, leakr, BORG, Yang et al. and LeakageDetector report the same on every case in the final
+run as before; LeakDeflator differs only where its code changed (the script check, the WP9 proxy rule, the
+near-copy bar). Deepchecks does not repeat itself: its predictive power score (PPS) is not seeded, so a
+feature's score moves by a few hundredths between two runs on the same data (0.756 to 0.797 on one case), and
+features near the 0.8 condition pass in one run and fail in the next. Two complete runs from the same code
+differ on 39 of 322 cases in what Deepchecks reports; its rates in the comparison table move by up to
+3 percentage points (target proxy 62% and 63%, false alarms on clean data 63% and 60%). The committed run is
+the later of the two; the earlier one, made before the fix for the code tools above, is not kept.
 
 ## 5. What this comparison cannot show
 
 - Each tool runs with its defaults; a user who tunes a tool may get more out of it.
+- Deepchecks' counts carry a run-to-run spread of a few points (section 4).
+- Yang et al.'s analysis and LeakageDetector read a script's imports with their own Python 3.8 environment,
+  which has the scripts' libraries; with a Python that lacks them, both miss the oversampling scripts
+  (`tools/yang.py`).
 - The cases are planted leaks of the kinds LeakDeflator was designed for; leaks only the code tools can see
   (preprocessing, test-set reuse) are covered by 9 script cases only.
 - bioLeak and BORG answer a different question in their main use (how to resample, how to split); here they are

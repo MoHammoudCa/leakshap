@@ -236,15 +236,17 @@ another language, half-written code) is skipped, and the result says which cells
 ## Benchmark
 
 **LeakBench** (`benchmarks/run_leakbench.py`) plants leaks of known strength in 10 public datasets and compares
-what LeakDeflator reports with the truth, measured on a leak-free twin of each case. Over 1,040 audits it found
-every planted exact or near duplicate, group leak and temporal leak, 86% of oversampling, 70% of target proxies
-and 50% of hidden groups. When every planted leak was found, the median error of the estimated inflation was
-0.002 and its 95% interval contained the truth in 93.5% of runs.
+what LeakDeflator reports with the truth, measured on a leak-free twin of each case. Over 1,040 audits on seeds
+that no detection rule was set on, it found every planted exact or near duplicate, group leak and temporal leak,
+81% of oversampling, 78% of target proxies and 50% of hidden groups. When every planted leak was found, the
+median error of the estimated inflation was 0.002 and its 95% interval contained the truth in 97.2% of runs
+(89.4% over all runs with a planted leak).
 
 **The tool comparison** (`benchmarks/run_compare.py`) runs LeakDeflator next to Deepchecks, Yang et al.'s static
-analysis, LeakageDetector and bioLeak on 322 cases, including generated scripts with code-level leaks.
+analysis, LeakageDetector, bioLeak, leakr and BORG on 322 cases, including generated scripts with code-level
+leaks (`benchmarks/compare/PROTOCOL.md`).
 
-See `benchmarks/README.md`, `benchmarks/results/paper/leakbench_summary.md` and
+See `benchmarks/README.md`, `benchmarks/results/detection/leakbench_summary.md` and
 `benchmarks/results/paper/comparison/comparison_summary.md`. `python benchmarks/paper_assets.py` builds the
 paper's tables and figures from these results into `benchmarks/results/paper/paper_assets/`.
 
